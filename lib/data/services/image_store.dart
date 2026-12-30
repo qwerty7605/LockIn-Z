@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../domain/models/page_image.dart';
+import 'file_names.dart';
 import 'move_file.dart';
 
 /// The image files notebooks show, each named by its ID with its format's
@@ -21,6 +22,13 @@ class ImageStore {
 
   /// Keeps notebooks' cover pictures, apart from what's on their pages.
   ImageStore.covers() : _findDirectory = _coversDirectory;
+
+  /// Keeps the photos behind class schedules' pictures.
+  ImageStore.schedulePhotos() : _findDirectory = _schedulePhotosDirectory;
+
+  static Future<Directory> _schedulePhotosDirectory() async => Directory(
+    p.join((await getApplicationSupportDirectory()).path, 'schedule_photos'),
+  );
 
   static Future<Directory> _coversDirectory() async => Directory(
     p.join((await getApplicationSupportDirectory()).path, 'covers'),
@@ -44,7 +52,7 @@ class ImageStore {
 
   /// The name of the file kept for [fileId].
   static String fileName(String fileId, ImageFormat format) =>
-      '$fileId.${format.extension}';
+      '${safeFileId(fileId)}.${format.extension}';
 
   /// Keeps [bytes] as [fileId].
   Future<void> write(String fileId, ImageFormat format, Uint8List bytes) async {

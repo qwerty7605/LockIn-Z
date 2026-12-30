@@ -6,6 +6,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/ui/stickers/sticker_packs.dart';
 import 'package:lockin_z/ui/stickers/widgets/sticker_painter.dart';
 import 'package:lockin_z/ui/stickers/widgets/sticker_sheet.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,12 +28,12 @@ const _ink = [
   ),
 ];
 
-StickerRepository _stickers(AppDatabase db, {FakeClipboardImages? clipboard}) =>
+StickerRepository _stickers(AppDatabase db, {FakePhoneClipboard? clipboard}) =>
     StickerRepository(
       db,
       MemoryImageStore(),
       decoder: FakePictureDecoder(),
-      clipboardImages: clipboard,
+      phoneClipboard: clipboard,
     );
 
 /// Opens the sticker sheet from a button, and gives whether it closed and
@@ -70,6 +71,12 @@ final _tiles = find.byWidgetPredicate(
   (widget) => widget is CustomPaint && widget.painter is StickerPainter,
 );
 
+/// What's picked above the stickers.
+List<String?> _picked(WidgetTester tester) => [
+  for (final chip in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)))
+    if (chip.selected) (chip.label as Text).data,
+];
+
 void main() {
   late Directory temp;
 
@@ -82,15 +89,26 @@ void main() {
   String write(String name, List<int> bytes) =>
       (File('${temp.path}/$name')..writeAsBytesSync(bytes)).path;
 
-  testWidgetsWithDatabase('says how to make stickers when there are none', (
-    tester,
-    db,
-  ) async {
-    await _openSheet(tester, _stickers(db));
+  testWidgetsWithDatabase("starts with the app's own stickers while the user "
+      'has none, and says how to make some', (tester, db) async {
+    final result = await _openSheet(tester, _stickers(db));
 
     expect(find.text('Stickers'), findsOneWidget);
+    expect(_picked(tester), [StickerPack.all.first.name]);
+    expect(_tiles, findsWidgets);
+
+    await tester.tap(find.text('My stickers'));
+    await tester.pumpAndSettle();
+    expect(_picked(tester), ['My stickers']);
     expect(find.textContaining('No stickers yet.'), findsOneWidget);
     expect(_tiles, findsNothing);
+
+    await tester.tap(find.text(StickerPack.all.last.name));
+    await tester.pumpAndSettle();
+    expect(_picked(tester), [StickerPack.all.last.name]);
+    await tester.tap(_tiles.first);
+    await tester.pumpAndSettle();
+    expect(result().$2?.id, StickerPack.all.last.stickers.first.sticker.id);
   });
 
   testWidgetsWithDatabase('gives the sticker tapped, newest first', (
@@ -108,6 +126,7 @@ void main() {
     final newest = await older.addSticker(width: 20, height: 10, ink: _ink);
     final result = await _openSheet(tester, stickers);
 
+    expect(_picked(tester), ['My stickers']);
     expect(_tiles, findsNWidgets(2));
     final painter =
         tester.widget<CustomPaint>(_tiles.first).painter! as StickerPainter;
@@ -148,6 +167,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(picker.acceptedTypeGroups!.single.mimeTypes, ['image/*']);
+    expect(_picked(tester), ['My stickers']);
     expect(_tiles, findsOneWidget);
     expect(
       find.text("Couldn't add a picture. It may be too big, or not a picture."),
@@ -161,7 +181,7 @@ void main() {
     tester,
     db,
   ) async {
-    final clipboard = FakeClipboardImages()
+    final clipboard = FakePhoneClipboard()
       ..image = (path: write('copied', fakeImage(80, 40)), name: 'Copied.png');
     await _openSheet(tester, _stickers(db, clipboard: clipboard));
 
@@ -180,7 +200,7 @@ void main() {
     tester,
     db,
   ) async {
-    await _openSheet(tester, _stickers(db, clipboard: FakeClipboardImages()));
+    await _openSheet(tester, _stickers(db, clipboard: FakePhoneClipboard()));
 
     await tester.tap(find.byTooltip('Paste a picture'));
     await tester.pumpAndSettle();
@@ -189,7 +209,7 @@ void main() {
       find.text('No picture to paste. Copy one first, then paste it.'),
       findsOneWidget,
     );
-    expect(_tiles, findsNothing);
+    expect(await db.select(db.stickers).get(), isEmpty);
   });
 
   testWidgetsWithDatabase('deletes a sticker after asking', (tester, db) async {
@@ -209,6 +229,8 @@ void main() {
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
 
+    // It stays on the user's own ones, also without any left.
+    expect(_picked(tester), ['My stickers']);
     expect(_tiles, findsNothing);
     expect(find.textContaining('No stickers yet.'), findsOneWidget);
     expect(await stickers.stickers(), isEmpty);

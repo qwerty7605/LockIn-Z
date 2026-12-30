@@ -339,6 +339,10 @@ int _colorOf(_Ink ink, Color tape) {
   }.toARGB32();
 }
 
+/// The most pictures printed along one strip: enough for one that goes back
+/// and forth over a whole page. Drawing more would fill the memory.
+const _mostMotifs = 3000;
+
 /// The pictures printed along [stroke], if it's tape with a pattern, in
 /// page points. They follow the strip's direction and stay inside it.
 List<MotifShape> tapeMotifs(Stroke stroke) {
@@ -349,7 +353,7 @@ List<MotifShape> tapeMotifs(Stroke stroke) {
   }
   final motifs = _motifsOf(pattern);
   final size = stroke.width * 0.66;
-  final gap = stroke.width * 1.1;
+  var gap = stroke.width * 1.1;
   final tape = Color(stroke.color);
   final shapes = <MotifShape>[];
   var total = 0.0;
@@ -364,7 +368,8 @@ List<MotifShape> tapeMotifs(Stroke stroke) {
   final room = total - 2 * inset;
   // As many as fit whole, spread evenly from end to end.
   if (room < size) return const [];
-  final count = ((room - size) / gap).floor() + 1;
+  final count = math.min(((room - size) / gap).floor() + 1, _mostMotifs);
+  if (count == _mostMotifs) gap = (room - size) / (count - 1);
   var along = inset + (room - (count - 1) * gap) / 2;
   final last = along + (count - 1) * gap;
   var walked = 0.0;

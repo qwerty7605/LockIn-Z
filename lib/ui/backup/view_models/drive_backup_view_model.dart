@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/cover_repository.dart';
 import '../../../data/repositories/drive_backup_repository.dart';
+import '../../../data/repositories/schedule_photo_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/drive_backup.dart';
 
@@ -14,6 +15,7 @@ class DriveBackupViewModel extends ChangeNotifier {
     required this._driveBackupRepository,
     required this._settingsRepository,
     this._coverRepository,
+    this._schedulePhotoRepository,
   }) {
     _subscription = _driveBackupRepository.changes.listen((_) => _load());
     _load();
@@ -22,6 +24,7 @@ class DriveBackupViewModel extends ChangeNotifier {
   final DriveBackupRepository _driveBackupRepository;
   final SettingsRepository _settingsRepository;
   final CoverRepository? _coverRepository;
+  final SchedulePhotoRepository? _schedulePhotoRepository;
   late final StreamSubscription<void> _subscription;
   bool _isDisposed = false;
 
@@ -115,6 +118,7 @@ class DriveBackupViewModel extends ChangeNotifier {
     await _driveBackupRepository.backUp(
       settings: await _settingsRepository.userSettings(
         covers: _coverRepository,
+        schedulePhotos: _schedulePhotoRepository,
       ),
     );
   }

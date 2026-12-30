@@ -5,23 +5,32 @@ import 'package:provider/provider.dart';
 
 import '../../../data/repositories/sticker_repository.dart';
 import '../../../domain/models/sticker.dart';
+import '../../core/ask.dart';
 import '../../core/picture_files.dart';
+import '../../core/problem_text.dart';
+import '../../core/sheet.dart';
 import '../sticker_packs.dart';
 import '../view_models/stickers_view_model.dart';
 import 'sticker_painter.dart';
 
 /// Opens the sticker collection, and returns the sticker the user picks to
 /// put on the page, if any.
-Future<Sticker?> showStickerSheet(BuildContext context) =>
-    showModalBottomSheet<Sticker>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => ChangeNotifierProvider(
-        create: (context) =>
-            StickersViewModel(context.read<StickerRepository>()),
-        child: const StickerSheet(),
-      ),
-    );
+Future<Sticker?> showStickerSheet(BuildContext context) {
+  final height = MediaQuery.sizeOf(context).height;
+  return showSheet<Sticker>(
+    context,
+    constraints: BoxConstraints(
+      maxWidth: 640,
+      // The page stays in sight, except on a phone on its side, which is
+      // too short for both.
+      maxHeight: height < 500 ? height : height * 9 / 16,
+    ),
+    builder: (context) => ChangeNotifierProvider(
+      create: (context) => StickersViewModel(context.read<StickerRepository>()),
+      child: const StickerSheet(),
+    ),
+  );
+}
 
 /// The sticker collection, newest first: tap one to put it on the page,
 /// touch and hold one to delete it, or add pictures as stickers. The
@@ -38,8 +47,17 @@ class _StickerSheetState extends State<StickerSheet> {
   /// hidden behind the sheet.
   String? _problem;
 
-  /// The pack shown, or null for the user's own stickers.
+  /// The pack picked, or null for the user's own stickers.
   StickerPack? _pack;
+
+  /// Whether the user picked what's shown. Until then it's their own
+  /// stickers, or a pack while they have none.
+  bool _hasPicked = false;
+
+  void _show(StickerPack? pack) => setState(() {
+    _pack = pack;
+    _hasPicked = true;
+  });
 
   StickersViewModel get _viewModel => context.read<StickersViewModel>();
 
@@ -59,7 +77,7 @@ class _StickerSheetState extends State<StickerSheet> {
     if (files.isEmpty || !mounted) return;
     await _add([for (final file in files) (path: file.path, name: file.name)]);
     // Where the new ones are.
-    if (mounted) setState(() => _pack = null);
+    if (mounted) _show(null);
   }
 
   Future<void> _paste() async {
@@ -77,7 +95,7 @@ class _StickerSheetState extends State<StickerSheet> {
       return;
     }
     await _add([file]);
-    if (mounted) setState(() => _pack = null);
+    if (mounted) _show(null);
   }
 
   Future<void> _add(List<({String path, String name})> files) async {
@@ -105,24 +123,15 @@ class _StickerSheetState extends State<StickerSheet> {
 
   Future<void> _delete(Sticker sticker) async {
     final viewModel = _viewModel;
-    final delete = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete this sticker?'),
-        content: const Text('Copies of it already on pages stay.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final delete = await ask(
+      context,
+      title: 'Delete this sticker?',
+      text: 'Copies of it already on pages stay.',
+      yes: 'Delete',
     );
-    if (delete != true) return;
+    if (!delete || !mounted) return;
+    // Stays here, also without any left.
+    _show(null);
     try {
       await viewModel.delete(sticker);
       _say(null);
@@ -146,12 +155,29 @@ class _StickerSheetState extends State<StickerSheet> {
   Widget build(BuildContext context) {
     final viewModel = context.watch<StickersViewModel>();
     final stickers = viewModel.stickers;
+    final shown = !_hasPicked && stickers != null && stickers.isEmpty
+        ? StickerPack.all.first
+        : _pack;
+    // Nothing looks picked before it's known what's shown.
+    final isKnown = _hasPicked || stickers != null || viewModel.failed;
     final theme = Theme.of(context);
     Widget note(String text, {Color? color}) => Padding(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
       child: Text(
         text,
         style: theme.textTheme.bodyMedium?.copyWith(color: color),
+      ),
+    );
+    Widget grid(int count, NullableIndexedWidgetBuilder tile) => SliverPadding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+      sliver: SliverGrid.builder(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 112,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+        ),
+        itemCount: count,
+        itemBuilder: tile,
       ),
     );
     return SafeArea(
@@ -183,90 +209,88 @@ class _StickerSheetState extends State<StickerSheet> {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
             child: Wrap(
               spacing: 8,
-              runSpacing: 8,
               children: [
                 ChoiceChip(
                   label: const Text('My stickers'),
-                  selected: _pack == null,
-                  onSelected: (_) => setState(() => _pack = null),
+                  selected: isKnown && shown == null,
+                  onSelected: (_) => _show(null),
                 ),
                 for (final pack in StickerPack.all)
                   ChoiceChip(
                     label: Text(pack.name),
-                    selected: _pack == pack,
-                    onSelected: (_) => setState(() => _pack = pack),
+                    selected: shown == pack,
+                    onSelected: (_) => _show(pack),
                   ),
               ],
             ),
           ),
-          if (_problem case final problem?)
-            note(problem, color: theme.colorScheme.error),
-          if (_pack case final pack?) ...[
-            note(
-              'Tap a sticker to put it on the page.',
-              color: theme.colorScheme.onSurfaceVariant,
+          Flexible(
+            child: CustomScrollView(
+              shrinkWrap: true,
+              slivers: [
+                if (_problem case final problem?)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                      child: ProblemText(problem, isPage: true),
+                    ),
+                  ),
+                if (shown case final pack?) ...[
+                  SliverToBoxAdapter(
+                    child: note(
+                      'Tap a sticker to put it on the page.',
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  grid(pack.stickers.length, (context, index) {
+                    final (:name, :sticker) = pack.stickers[index];
+                    return _StickerTile(
+                      sticker: sticker,
+                      label: name,
+                      viewModel: viewModel,
+                      onTap: () => Navigator.pop(context, sticker),
+                    );
+                  }),
+                ] else if (viewModel.failed)
+                  SliverToBoxAdapter(
+                    child: note("Couldn't load your stickers."),
+                  )
+                else if (stickers == null)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                  )
+                else if (stickers.isEmpty)
+                  SliverToBoxAdapter(
+                    child: note(
+                      'No stickers yet. Select ink or pictures on a page and '
+                      'tap "Save as sticker", or add a picture with the '
+                      'buttons above.',
+                    ),
+                  )
+                else ...[
+                  SliverToBoxAdapter(
+                    child: note(
+                      'Tap a sticker to put it on the page. Touch and hold '
+                      'one to delete it.',
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  grid(stickers.length, (context, index) {
+                    final sticker = stickers[index];
+                    return _StickerTile(
+                      sticker: sticker,
+                      viewModel: viewModel,
+                      onTap: () => Navigator.pop(context, sticker),
+                      onLongPress: () => _delete(sticker),
+                    );
+                  }),
+                ],
+              ],
             ),
-            Flexible(
-              child: GridView.builder(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 112,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                ),
-                itemCount: pack.stickers.length,
-                itemBuilder: (context, index) {
-                  final (:name, :sticker) = pack.stickers[index];
-                  return _StickerTile(
-                    sticker: sticker,
-                    label: name,
-                    viewModel: viewModel,
-                    onTap: () => Navigator.pop(context, sticker),
-                  );
-                },
-              ),
-            ),
-          ] else if (viewModel.failed)
-            note("Couldn't load your stickers.")
-          else if (stickers == null)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (stickers.isEmpty)
-            note(
-              'No stickers yet. Select ink or pictures on a page and tap '
-              '"Save as sticker", or add a picture with the buttons above.',
-            )
-          else ...[
-            note(
-              'Tap a sticker to put it on the page. Touch and hold one to '
-              'delete it.',
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            Flexible(
-              child: GridView.builder(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 112,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                ),
-                itemCount: stickers.length,
-                itemBuilder: (context, index) {
-                  final sticker = stickers[index];
-                  return _StickerTile(
-                    sticker: sticker,
-                    viewModel: viewModel,
-                    onTap: () => Navigator.pop(context, sticker),
-                    onLongPress: () => _delete(sticker),
-                  );
-                },
-              ),
-            ),
-          ],
+          ),
         ],
       ),
     );

@@ -7,27 +7,41 @@ import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/domain/models/text_look.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
+import 'package:lockin_z/data/repositories/page_clip_repository.dart';
+import 'package:lockin_z/data/repositories/page_design_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/phone_calendar_repository.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/recording_repository.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/repositories/undo_repository.dart';
 import 'package:lockin_z/data/repositories/version_repository.dart';
 import 'package:lockin_z/data/repositories/writing_sound_repository.dart';
+import 'package:lockin_z/data/services/pdf_readings.dart';
+import 'package:lockin_z/data/services/phone_calendar_service.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
+import 'package:lockin_z/domain/models/page_clip.dart';
 import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
+import 'package:lockin_z/domain/models/phone_calendar.dart';
+import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/recording.dart';
 import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/text_preferences.dart';
+import 'package:lockin_z/domain/models/tool_bar_preferences.dart';
+import 'package:lockin_z/domain/models/tool_bars.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/editor/ink/ink_pointer.dart';
 import 'package:lockin_z/ui/editor/ink/page_image_frame.dart';
@@ -40,7 +54,9 @@ import '../../helpers/geometry.dart';
 import '../../helpers/handwriting.dart';
 import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
+import '../../helpers/phone_calendar.dart';
 import '../../helpers/recording.dart';
+import '../../helpers/reminders.dart';
 import '../../helpers/writing_sound.dart';
 
 InkPointer _finger(double x, double y, {int pointer = 1, int ms = 0}) =>
@@ -83,6 +99,8 @@ void main() {
   late MemoryImageStore stickerStore;
   late FakePictureDecoder pictureDecoder;
   late FakeDroppedImages droppedImages;
+  late FakePhoneClipboard phoneClipboard;
+  late PageClipRepository clips;
   late SettingsRepository settings;
   late String notebookId;
   late List<String> registeredFonts;
@@ -98,11 +116,14 @@ void main() {
     imageStore = MemoryImageStore();
     pictureDecoder = FakePictureDecoder();
     droppedImages = FakeDroppedImages();
+    phoneClipboard = FakePhoneClipboard();
+    clips = PageClipRepository(phoneClipboard: phoneClipboard);
     images = ImageRepository(
       db,
       imageStore,
       decoder: pictureDecoder,
       droppedImages: droppedImages,
+      phoneClipboard: phoneClipboard,
     );
     stickerStore = MemoryImageStore();
     stickers = StickerRepository(db, stickerStore, decoder: pictureDecoder);
@@ -116,24 +137,34 @@ void main() {
     String? notebook,
     FakePdfReader? pdfReader,
     FakePdfWriter? pdfWriter,
+    MemoryPdfStore? pdfStore,
     DateTime Function()? clock,
     WritingSoundRepository? writingSound,
+    PlannerRepository? plannerRepository,
+    PhoneCalendarRepository? phoneCalendarRepository,
+    ReminderRepository? reminderRepository,
+    RecordingRepository? recordings,
   }) => EditorViewModel(
     notebookRepository: NotebookRepository(db),
     pageRepository: pages,
     pdfRepository: PdfRepository(
       db,
-      MemoryPdfStore(),
+      pdfStore ?? MemoryPdfStore(),
       reader: pdfReader ?? FakePdfReader(),
       writer: pdfWriter ?? FakePdfWriter(),
     ),
-    recordingRepository: recordingParts.repository(db),
+    recordingRepository: recordings ?? recordingParts.repository(db),
     imageRepository: images,
     stickerRepository: stickers,
     fontRepository: fakeFonts(registered: registeredFonts),
     handwritingRepository: HandwritingRepository(reader: handwriting),
     settingsRepository: settings,
     writingSound: writingSound,
+    plannerRepository: plannerRepository,
+    phoneCalendarRepository: phoneCalendarRepository,
+    reminderRepository: reminderRepository,
+    designRepository: PageDesignRepository(db),
+    clipRepository: clips,
     notebookId: notebook ?? notebookId,
     clock: clock,
   );
@@ -142,13 +173,23 @@ void main() {
     String? notebook,
     FakePdfReader? pdfReader,
     FakePdfWriter? pdfWriter,
+    MemoryPdfStore? pdfStore,
     DateTime Function()? clock,
+    PlannerRepository? plannerRepository,
+    PhoneCalendarRepository? phoneCalendarRepository,
+    ReminderRepository? reminderRepository,
+    RecordingRepository? recordings,
   }) async {
     final viewModel = newEditor(
       notebook: notebook,
       pdfReader: pdfReader,
       pdfWriter: pdfWriter,
+      pdfStore: pdfStore,
       clock: clock,
+      plannerRepository: plannerRepository,
+      phoneCalendarRepository: phoneCalendarRepository,
+      reminderRepository: reminderRepository,
+      recordings: recordings,
     );
     addTearDown(viewModel.dispose);
     await viewModel.ready;
@@ -537,6 +578,29 @@ void main() {
     expect(page.active.value, isEmpty);
   });
 
+  test('no finger draws until fingers together all lift', () async {
+    final viewModel = await openEditor();
+    final page = viewModel.pages.single;
+
+    viewModel
+      ..pointerDown(page, _finger(10, 10))
+      ..pointerDown(page, _finger(80, 80, pointer: 2))
+      ..pointerDown(page, _finger(150, 80, pointer: 3))
+      ..pointerMove(_finger(160, 90, pointer: 3, ms: 8))
+      ..pointerUp(_finger(10, 10, ms: 16))
+      ..pointerUp(_finger(80, 80, pointer: 2, ms: 16))
+      ..pointerMove(_finger(170, 100, pointer: 3, ms: 24))
+      ..pointerUp(_finger(170, 100, pointer: 3, ms: 32));
+    expect(await savedStrokeCount(viewModel), 0);
+
+    // Then one finger draws again.
+    viewModel
+      ..pointerDown(page, _finger(10, 10, pointer: 4))
+      ..pointerMove(_finger(40, 40, pointer: 4, ms: 8))
+      ..pointerUp(_finger(40, 40, pointer: 4, ms: 16));
+    expect(await savedStrokeCount(viewModel), 1);
+  });
+
   test('the first pen turns finger drawing off, and says so once', () async {
     final viewModel = await openEditor();
     var announcements = 0;
@@ -683,6 +747,141 @@ void main() {
     expect(reopened.tool, EditorTool.brush);
     expect(reopened.toolSize, 10);
   });
+
+  test(
+    'favorite pens are saved, used and deleted, and go on the bar',
+    () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..setTool(EditorTool.brush)
+        ..setColorOf(EditorTool.brush, 0xFF1E5BD8)
+        ..setSizeOf(EditorTool.brush, 8);
+
+      final pen = viewModel.saveFavoritePen()!;
+      expect(viewModel.saveFavoritePen(), isNull, reason: 'saved already');
+      expect(viewModel.favoritePens, [pen]);
+      expect(viewModel.isUsingFavorite(pen), isTrue);
+      expect(
+        viewModel.toolBars.first.buttons.last,
+        ToolBarButton.favorite(pen.id),
+      );
+
+      viewModel
+        ..setTool(EditorTool.pen)
+        ..setColorOf(EditorTool.brush, 0xFFD32F2F);
+      expect(viewModel.isUsingFavorite(pen), isFalse);
+      viewModel.useFavoritePen(pen);
+      expect(viewModel.tool, EditorTool.brush);
+      expect(viewModel.colorOf(EditorTool.brush), 0xFF1E5BD8);
+      expect(viewModel.isUsingFavorite(pen), isTrue);
+
+      // The eraser can't be one.
+      viewModel.setTool(EditorTool.eraser);
+      expect(viewModel.saveFavoritePen(), isNull);
+
+      await viewModel.saved;
+      final reopened = await openEditor();
+      expect(reopened.favoritePens, [pen]);
+      reopened.deleteFavoritePen(pen.id);
+      expect(reopened.favoritePens, isEmpty);
+      expect(
+        reopened.toolBars.first.buttons,
+        isNot(contains(ToolBarButton.favorite(pen.id))),
+      );
+    },
+  );
+
+  test('quick touches switch to a tool and back, and are kept', () async {
+    final viewModel = await openEditor();
+    viewModel.setTool(EditorTool.highlighter);
+
+    viewModel.switchTool(EditorTool.eraser);
+    expect(viewModel.tool, EditorTool.eraser);
+    viewModel.switchTool(EditorTool.eraser);
+    expect(viewModel.tool, EditorTool.highlighter);
+    viewModel.switchTool(EditorTool.lasso);
+    viewModel.switchToToolBefore();
+    expect(viewModel.tool, EditorTool.highlighter);
+    viewModel.switchToToolBefore();
+    expect(viewModel.tool, EditorTool.lasso);
+
+    expect(
+      viewModel.quickTouches[QuickTouch.twoFingerTap],
+      QuickTouchAction.undo,
+    );
+    viewModel
+      ..setQuickTouch(QuickTouch.twoFingerTap, QuickTouchAction.nothing)
+      ..setQuickTouch(QuickTouch.fingerHold, QuickTouchAction.eraser);
+    await viewModel.saved;
+    final reopened = await openEditor();
+    expect(reopened.quickTouches.used, {
+      QuickTouch.threeFingerTap,
+      QuickTouch.fingerHold,
+    });
+    expect(
+      reopened.quickTouches[QuickTouch.fingerHold],
+      QuickTouchAction.eraser,
+    );
+  });
+
+  test(
+    "the tool bar's buttons keep a tool, and the picked one is on it",
+    () async {
+      final viewModel = await openEditor();
+      viewModel.setTool(EditorTool.brush);
+      const eraser = ToolBarButton.tool(EditorTool.eraser);
+      const pen = ToolBarButton.tool(EditorTool.pen);
+      const undo = ToolBarButton.shortcut(ToolBarShortcut.undo);
+
+      // The brush is taken off while picked, so the first tool left is.
+      viewModel.setToolBarButtons(WhichToolBar.first, [
+        undo,
+        eraser,
+        pen,
+        undo,
+      ]);
+      expect(viewModel.toolBars.first.buttons, [undo, eraser, pen]);
+      expect(viewModel.tool, EditorTool.eraser);
+
+      // Without a tool, nothing changes.
+      viewModel.setToolBarButtons(WhichToolBar.first, [undo]);
+      expect(viewModel.toolBars.first.buttons, [undo, eraser, pen]);
+
+      await viewModel.saved;
+      final reopened = await openEditor();
+      expect(reopened.toolBars.first.buttons, [undo, eraser, pen]);
+      expect(reopened.tool, EditorTool.eraser);
+    },
+  );
+
+  test(
+    'the picked tool stays picked when it moves to the second tool bar',
+    () async {
+      final viewModel = await openEditor();
+      const eraser = ToolBarButton.tool(EditorTool.eraser);
+      const pen = ToolBarButton.tool(EditorTool.pen);
+      viewModel
+        ..setToolBarButtons(WhichToolBar.first, [pen, eraser])
+        ..setSecondToolBar(true)
+        ..setTool(EditorTool.eraser)
+        ..setToolBarButtons(WhichToolBar.second, [eraser]);
+      expect(viewModel.toolBars.first.buttons, [pen]);
+      expect(viewModel.toolBars.second.buttons, [eraser]);
+      expect(viewModel.tool, EditorTool.eraser);
+
+      // The first one keeps the pen.
+      viewModel.setToolBarButtons(WhichToolBar.second, [eraser, pen]);
+      expect(viewModel.toolBars.first.buttons, [pen]);
+
+      await viewModel.saved;
+      final reopened = await openEditor();
+      expect(reopened.toolBars.hasSecond, isTrue);
+      expect(reopened.toolBars.second.buttons, [eraser]);
+      reopened.setSecondToolBar(false);
+      expect(reopened.toolBars.first.buttons, [pen, eraser]);
+      expect(reopened.tool, EditorTool.eraser);
+    },
+  );
 
   group('eraser', () {
     /// Draws a line along y = [y] from x = 10 to x = 210 in small moves.
@@ -1440,7 +1639,7 @@ void main() {
         final page = viewModel.pages.single;
         final middle = Offset(page.width / 2, page.height / 2);
 
-        viewModel.addTextBlock(page, middle, ' The Krebs cycle makes ATP. \n');
+        viewModel.addTextBlock(page, middle, 'The Krebs cycle makes ATP. \n');
 
         final text = page.texts.value.single;
         expect(
@@ -1454,18 +1653,83 @@ void main() {
         expect(page.texts.value, isEmpty);
 
         // Long text wraps, and stays on the page.
-        final long = List.filled(400, 'mitochondria').join(' ');
-        viewModel.addTextBlock(page, const Offset(10, 10), long);
+        final long = List.filled(25, 'mitochondria').join(' ');
+        expect(viewModel.addTextBlock(page, const Offset(10, 10), long), '');
         final wrapped = page.texts.value.single;
         expect(wrapped.width, closeTo(page.width * 0.8, 0.01));
         expect(wrapped.x, greaterThanOrEqualTo(0));
         expect(wrapped.y, 0);
         expect(wrapped.height, greaterThan(20 * 1.3 * 10));
 
-        viewModel.addTextBlock(page, middle, '  \n ');
+        expect(viewModel.addTextBlock(page, middle, '  \n '), '');
         expect(page.texts.value, hasLength(1));
       },
     );
+
+    test('text from elsewhere goes under what is there, not over it', () async {
+      final viewModel = await openEditor();
+      final page = viewModel.pages.single;
+      final middle = Offset(page.width / 2, page.height / 2);
+      for (final sum in ['1+1 = 2', '2+2 = 4', '3+3 = 6']) {
+        viewModel.addTextBlock(page, middle, sum);
+      }
+      final tops = [for (final text in page.texts.value) text.bounds.top];
+      final height = page.texts.value.first.height;
+      expect(tops[1], closeTo(tops[0] + height, 0.01));
+      expect(tops[2], closeTo(tops[1] + height, 0.01));
+
+      // Beside them it goes where it was put.
+      viewModel.addTextBlock(page, const Offset(60, 60), 'Biology');
+      expect(page.texts.value.last.frame.center.dy, closeTo(60, 0.01));
+
+      // Where there's no room under them, it's over them.
+      final foot = Offset(page.width / 2, page.height);
+      viewModel
+        ..addTextBlock(page, foot, 'End')
+        ..addTextBlock(page, foot, 'The end');
+      final last = page.texts.value.last;
+      expect(last.bounds.bottom, closeTo(page.height, 0.01));
+    });
+
+    test('text the page has no room for goes on pages after it', () async {
+      final viewModel = await openEditor();
+      viewModel
+        ..setPaper(const PagePaper(style: PaperStyle.grid))
+        ..setTool(EditorTool.text)
+        ..setToolSize(20);
+      final page = viewModel.pages.single;
+      final lines = [for (var i = 1; i <= 100; i++) 'Line $i'];
+
+      final rest = viewModel.addTextBlock(
+        page,
+        Offset(page.width / 2, page.height / 2),
+        lines.join('\n'),
+      );
+      final start = page.texts.value.single;
+      expect(start.height, lessThanOrEqualTo(page.height * 0.9));
+      expect(rest, isNotEmpty);
+      // Another page is in view by the time the rest is wanted.
+      viewModel.addPage();
+      expect(viewModel.currentPage, 1);
+
+      expect(viewModel.addPagesOfText(page, rest), (first: 1, count: 3));
+      expect(viewModel.hasSelection, isFalse);
+
+      expect(viewModel.pages, hasLength(5));
+      expect([
+        for (final page in viewModel.pages.take(4))
+          ...page.texts.value.single.content.split('\n'),
+      ], lines);
+      expect(viewModel.pages.last.texts.value, isEmpty);
+      expect(viewModel.pages[2].paper.style, PaperStyle.grid);
+      await viewModel.saved;
+      expect(await pages.getPages(notebookId), hasLength(5));
+
+      // Each page's text is an undo step.
+      viewModel.undo();
+      expect(viewModel.pages[3].texts.value, isEmpty);
+      expect(viewModel.pages[2].texts.value, isNotEmpty);
+    });
 
     test('a drag is no tap, and nothing is no text', () async {
       final viewModel = await openEditor();
@@ -1483,6 +1747,50 @@ void main() {
 
       expect(wanted, isEmpty);
       expect(page.texts.value, isEmpty);
+    });
+
+    test('a tap ticks a checkbox, which can be undone', () async {
+      final viewModel = await openEditor();
+      final page = viewModel.pages.single;
+      viewModel
+        ..setTool(EditorTool.text)
+        ..setToolSize(20)
+        ..addTypedText(
+          page,
+          const Offset(100, 200),
+          'Read\nWrite',
+          look: TextLook(
+            lines: List.filled(2, const LineLook(marker: LineMarker.checkbox)),
+          ),
+        )
+        ..clearSelection()
+        ..setTool(EditorTool.pen);
+      final text = page.texts.value.single;
+      final laidOut = LaidOutText(text);
+      final box = laidOut.signs.last.box.center + text.frame.topLeft;
+      laidOut.dispose();
+      List<bool> ticked() => [
+        for (final line in page.texts.value.single.look!.lines) line.isDone,
+      ];
+
+      viewModel
+        ..pointerDown(page, _pen(box.dx, box.dy))
+        ..pointerUp(_pen(box.dx, box.dy, ms: 50));
+      await viewModel.saved;
+
+      expect(ticked(), [false, true]);
+      expect(page.strokes.value, isEmpty);
+      final saved = (await pages.getTexts(page.pageId)).single;
+      expect(saved.look!.lines.last.isDone, isTrue);
+
+      viewModel.undo();
+      expect(ticked(), [false, false]);
+
+      // What it says isn't its checkbox.
+      viewModel
+        ..pointerDown(page, _pen(box.dx + 30, box.dy))
+        ..pointerUp(_pen(box.dx + 30, box.dy, ms: 50));
+      expect(ticked(), [false, false]);
     });
 
     test('text near the right edge moves left to fit', () async {
@@ -2595,6 +2903,203 @@ void main() {
     });
   });
 
+  group('with another notebook open beside it', () {
+    late RecordingRepository recordings;
+    late EditorViewModel left;
+    late EditorViewModel right;
+
+    setUp(() async {
+      recordings = recordingParts.repository(db);
+      final other = await NotebookRepository(db).createNotebook('Chemistry');
+      left = await openEditor(recordings: recordings);
+      right = await openEditor(notebook: other.id, recordings: recordings);
+    });
+
+    test('what one changes of the pens, colors, text and tool bar goes for '
+        'both at once, but each keeps the tool it has', () async {
+      left
+        ..setTool(EditorTool.highlighter)
+        ..setSizeOf(EditorTool.pen, 7)
+        ..setColorOf(EditorTool.pen, 0xFF00AA00)
+        ..setDefaultFont('caveat')
+        ..setToolBar(
+          WhichToolBar.first,
+          const ToolBarPreferences(place: ToolBarPlace.left),
+        );
+      await pumpEventQueue();
+      expect(right.sizeOf(EditorTool.pen), 7);
+      expect(right.colorOf(EditorTool.pen), 0xFF00AA00);
+      expect(right.textPreferences.font, left.textPreferences.font);
+      expect(right.toolBars.first.place, ToolBarPlace.left);
+      expect((left.tool, right.tool), (EditorTool.highlighter, EditorTool.pen));
+
+      // The other's next change doesn't bring back how it was before.
+      right.setSizeOf(EditorTool.eraser, 30);
+      await left.saved;
+      await right.saved;
+      final saved = await settings.toolPreferences();
+      expect(saved.sizeOf(EditorTool.pen), 7);
+      expect(saved.sizeOf(EditorTool.eraser), 30);
+    });
+
+    test('a pen used in one keeps fingers from drawing in both', () async {
+      final told = <EditorViewModel>[];
+      for (final each in [left, right]) {
+        final listening = each.onPenFirstUsed.listen((_) => told.add(each));
+        addTearDown(listening.cancel);
+      }
+      drawLine(left, (x, y, ms) => _pen(x, y, ms: ms));
+      await pumpEventQueue();
+      expect((left.drawWithFinger, right.drawWithFinger), (false, false));
+      // Said once, where it was used.
+      expect(told, [left]);
+
+      drawLine(right, (x, y, ms) => _finger(x, y, ms: ms));
+      expect(await savedStrokeCount(right), 0);
+      drawLine(right, (x, y, ms) => _pen(x, y, ms: ms));
+      await pumpEventQueue();
+      expect(await savedStrokeCount(right), 1);
+      expect(told, [left]);
+    });
+
+    test('a pen that lands in the other ends what a finger does', () async {
+      final page = left.pages.single;
+      left
+        ..pointerDown(page, _finger(10, 10))
+        ..pointerMove(_finger(20, 20, ms: 8));
+      expect(page.active.value, isNotEmpty);
+      left.cancelFinger();
+      expect(page.active.value, isEmpty);
+      left
+        ..pointerMove(_finger(30, 30, ms: 16))
+        ..pointerUp(_finger(40, 40, ms: 24));
+      expect(await savedStrokeCount(left), 0);
+
+      // Not what a pen does.
+      left.pointerDown(page, _pen(10, 10));
+      left.cancelFinger();
+      left
+        ..pointerMove(_pen(20, 20, ms: 8))
+        ..pointerUp(_pen(30, 30, ms: 16));
+      expect(await savedStrokeCount(left), 1);
+    });
+
+    test('one of them records at a time', () async {
+      expect(await left.startRecording(), isTrue);
+      expect((left.recordsElsewhere, right.recordsElsewhere), (false, true));
+      await left.stopRecording();
+      expect(right.recordsElsewhere, isFalse);
+      expect(await right.startRecording(), isTrue);
+      expect((left.isRecording, right.isRecording), (false, true));
+      expect((left.recordsElsewhere, right.recordsElsewhere), (true, false));
+      await right.stopRecording();
+    });
+  });
+
+  group('page designs', () {
+    /// Puts a line, a text box and a picture on the first page.
+    Future<String> fillFirstPage() async {
+      final pageId = (await pages.getPages(notebookId)).single.id;
+      final file = await images.importBytes(
+        notebookId,
+        fakeImage(40, 30),
+        name: 'logo.png',
+      );
+      await pages.applyChange(
+        PageChange(
+          addedStrokes: [
+            Stroke(
+              id: 'line',
+              pageId: pageId,
+              tool: StrokeTool.pen,
+              color: 0xFF000000,
+              width: 2,
+              points: const [
+                StrokePoint(x: 10, y: 10, pressure: 0.5),
+                StrokePoint(x: 200, y: 10, pressure: 0.5, time: 8),
+              ],
+              startedAt: DateTime.utc(2026, 12, 20),
+            ),
+          ],
+          addedTexts: [
+            PageText(
+              id: 'cues',
+              pageId: pageId,
+              content: 'Cues',
+              fontSize: 16,
+              color: 0xFF000000,
+              x: 10,
+              y: 30,
+              width: 80,
+              height: 20,
+              rotation: 0,
+              addedAt: DateTime.utc(2026, 12, 20),
+            ),
+          ],
+          addedImages: [
+            PageImage(
+              id: 'logo',
+              pageId: pageId,
+              fileId: file.id,
+              x: 300,
+              y: 30,
+              width: 40,
+              height: 30,
+              crop: const ImageCrop(0, 0, 1, 1),
+              rotation: 0,
+              addedAt: DateTime.utc(2026, 12, 20),
+            ),
+          ],
+        ),
+      );
+      return pageId;
+    }
+
+    test('saves a page with all on it, and adds pages like it', () async {
+      final first = await fillFirstPage();
+      final viewModel = await openEditor();
+      viewModel.setPaper(const PagePaper(style: PaperStyle.lined));
+      expect(viewModel.canSaveDesign, isTrue);
+
+      final design = (await viewModel.savePageAsDesign('Cornell'))!;
+      await pumpEventQueue();
+      expect(viewModel.designs, [design]);
+      expect(design.paper.style, PaperStyle.lined);
+
+      final index = await viewModel.addPageFromDesign(design);
+
+      expect(index, 1);
+      expect(viewModel.currentPage, 1);
+      final added = viewModel.pages[1];
+      expect(added.paper.style, PaperStyle.lined);
+      expect(added.strokes.value.single.stroke.points.last.x, 200);
+      expect(added.texts.value.single.content, 'Cues');
+      expect(added.images.value.single.x, 300);
+      await viewModel.saved;
+      expect(await pages.getStrokes(added.pageId), hasLength(1));
+      expect(await pages.getTexts(added.pageId), hasLength(1));
+      final shown = (await pages.getImages(added.pageId)).single;
+      expect((await images.readFile(shown.fileId)).bytes, fakeImage(40, 30));
+      expect(await pages.getStrokes(first), hasLength(1));
+    });
+
+    test('renames and deletes designs', () async {
+      await fillFirstPage();
+      final viewModel = await openEditor();
+      final design = (await viewModel.savePageAsDesign('Cornell'))!;
+
+      await viewModel.renameDesign(design.id, 'Lab report');
+      await pumpEventQueue();
+      expect(viewModel.designs.single.name, 'Lab report');
+      final content = await viewModel.designContent(design.id);
+      expect(content.strokes, hasLength(1));
+
+      await viewModel.deleteDesign(design.id);
+      await pumpEventQueue();
+      expect(viewModel.designs, isEmpty);
+    });
+  });
+
   group('binder planner', () {
     late String planner;
     final book = PlannerTemplate.book(
@@ -2630,10 +3135,61 @@ void main() {
       ).links.firstWhere(which);
     }
 
+    test("its pages show the phone's calendar for its year", () async {
+      final phone = FakePhoneCalendar(
+        calendars: [
+          const PhoneCalendar(id: '1', name: 'School', color: 0xFF3F51B5),
+        ],
+        events: [
+          PhoneEvent(
+            id: 'a',
+            calendarId: '1',
+            title: 'Org meeting',
+            start: DateTime(2027, 3, 4, 16),
+            end: DateTime(2027, 3, 4, 17),
+          ),
+        ],
+      );
+      final calendar = PhoneCalendarRepository(db, service: phone);
+      final entries = PlannerRepository(db);
+      final now = DateTime.now().toUtc();
+      await entries.add(
+        PlanItem(
+          id: '',
+          title: 'Quiz',
+          kind: PlanKind.exam,
+          startsAt: DateTime(2027, 3, 5, 8).toUtc(),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final viewModel = await openEditor(
+        notebook: planner,
+        plannerRepository: entries,
+        phoneCalendarRepository: calendar,
+      );
+      await pumpEventQueue();
+      List<String> titles() => [
+        for (final item in viewModel.plannerFill.value.items) item.title,
+      ];
+      expect(titles(), ['Quiz']);
+
+      phone.allowed = CalendarAccess.allowed;
+      await calendar.saveSettings(const PhoneCalendarSettings(on: true));
+      await pumpEventQueue();
+      expect(titles(), ['Quiz', 'Org meeting']);
+      // The planner's year, from January 2027, and the weeks around it.
+      expect(phone.reads.last, (DateTime(2026, 12, 25), DateTime(2028, 1, 8)));
+
+      await calendar.saveSettings(const PhoneCalendarSettings());
+      await pumpEventQueue();
+      expect(titles(), ['Quiz']);
+    });
+
     test('its tabs go to the months and the sections', () async {
       final viewModel = await openEditor(notebook: planner);
-      final shown = <int>[];
-      viewModel.pagesToShow.listen(shown.add);
+      final jumps = <PageJump>[];
+      viewModel.pagesToShow.listen(jumps.add);
 
       await tap(
         viewModel,
@@ -2649,7 +3205,10 @@ void main() {
         2,
         linkOn(viewModel, 2, (link) => link.kind == PlannerPageKind.stickers),
       );
+      final shown = [for (final jump in jumps) jump.index];
 
+      // Each page takes the place of the page tapped, so the view stays.
+      expect([for (final jump in jumps) jump.inPlaceOf], [3, 2]);
       expect(viewModel.pages[shown[0]].paper.template!.date, DateTime(2027, 3));
       expect(viewModel.pages[shown[0]].paper.template!.side, PlannerSide.left);
       expect(
@@ -2657,6 +3216,23 @@ void main() {
         PlannerPageKind.stickers,
       );
       expect(viewModel.plannerHasTabs, isTrue);
+    });
+
+    test('the side tabs keep the view of the page being viewed', () async {
+      final viewModel = await openEditor(notebook: planner);
+      final shown = <PageJump>[];
+      viewModel.pagesToShow.listen(shown.add);
+
+      viewModel
+        ..setCurrentPage(4)
+        ..showPlannerPage(PlannerPageKind.month, DateTime(2027, 5));
+      await pumpEventQueue();
+
+      expect(shown.single.inPlaceOf, 4);
+      expect(
+        viewModel.pages[shown.single.index].paper.template!.date,
+        DateTime(2027, 5),
+      );
     });
 
     test('shows its spreads side by side unless told not to', () async {
@@ -2678,7 +3254,7 @@ void main() {
 
     test('tapping a paper in the notes section adds a page of it', () async {
       final viewModel = await openEditor(notebook: planner);
-      final shown = <int>[];
+      final shown = <PageJump>[];
       viewModel.pagesToShow.listen(shown.add);
       final notes = viewModel.pages.length - 1;
       PlannerLink paper(PaperStyle style) =>
@@ -2697,11 +3273,470 @@ void main() {
         [for (final page in added) page.paper.template!.side],
         [PlannerSide.right, PlannerSide.left],
       );
-      expect(shown, [notes + 1, notes + 2]);
+      // Each takes the place of the page tapped.
+      expect(shown, [
+        (index: notes + 1, inPlaceOf: notes),
+        (index: notes + 2, inPlaceOf: notes),
+      ]);
       expect(viewModel.pages[notes].strokes.value, isEmpty);
       // Kept.
       final pages = await PageRepository(db).getPages(planner);
       expect(pages.last.paper.style, PaperStyle.dotted);
+    });
+
+    test('tabs of your own get pages of their own', () async {
+      final viewModel = await openEditor(notebook: planner);
+      final shown = <PageJump>[];
+      viewModel.pagesToShow.listen(shown.add);
+      final count = viewModel.pages.length;
+      final notes = count - 1;
+
+      viewModel
+        ..addPlannerTab('  Thesis  ', 0xFF5B8DBE)
+        ..addPlannerTab('Organizations', 0xFFE0A458);
+      await pumpEventQueue();
+      final tabs = viewModel.plannerOwnTabs;
+      expect([for (final tab in tabs) tab.name], ['Thesis', 'Organization']);
+      // On every page, and kept.
+      expect(
+        viewModel.pages.every((page) => page.paper.template!.tabs.length == 2),
+        isTrue,
+      );
+      await viewModel.saved;
+      final reopened = await openEditor(notebook: planner);
+      expect(reopened.plannerOwnTabs, tabs);
+
+      // A tab's first page is made when it's first opened, at the end.
+      bool tabOf(PlannerLink link) => link.section == tabs.first.id;
+      await tap(viewModel, 0, linkOn(viewModel, 0, tabOf));
+      expect(viewModel.pages, hasLength(count + 1));
+      final first = viewModel.pages.last.paper.template!;
+      expect(
+        (first.kind, first.section),
+        (PlannerPageKind.notes, tabs.first.id),
+      );
+      expect(plannerTitle(first), 'Thesis');
+      expect(shown.last, (index: count, inPlaceOf: 0));
+      // Opened again, it's the same page.
+      await tap(viewModel, 2, linkOn(viewModel, 2, tabOf));
+      expect(viewModel.pages, hasLength(count + 1));
+      expect(shown.last, (index: count, inPlaceOf: 2));
+
+      // Its papers add pages to it, and the notes section's to that.
+      await tap(
+        viewModel,
+        count,
+        linkOn(viewModel, count, (link) => link.paper == PaperStyle.grid),
+      );
+      await tap(
+        viewModel,
+        notes,
+        linkOn(viewModel, notes, (link) => link.paper == PaperStyle.dotted),
+      );
+      expect(viewModel.pages, hasLength(count + 3));
+      expect(viewModel.pages[notes + 1].paper.template!.section, isNull);
+      expect(viewModel.pages[notes + 1].paper.style, PaperStyle.dotted);
+      expect(viewModel.pages.last.paper.template!.section, tabs.first.id);
+      expect(viewModel.pages.last.paper.style, PaperStyle.grid);
+      expect(viewModel.sectionPageCount(tabs.first.id), 2);
+      expect(viewModel.sectionPageCount(tabs.last.id), 0);
+
+      // Renamed and recolored on every page.
+      viewModel.changePlannerTab(
+        tabs.first.copyWith(name: 'My thesis', color: 0xFF5E9E8B),
+      );
+      expect(plannerTitle(viewModel.pages.last.paper.template!), 'My thesis');
+      expect(
+        viewModel.pages.first.paper.template!.tabs.first.color,
+        0xFF5E9E8B,
+      );
+
+      // Deleted with its pages.
+      viewModel.deletePlannerTab(tabs.first.id);
+      await viewModel.saved;
+      expect(viewModel.pages, hasLength(count + 1));
+      expect(viewModel.plannerOwnTabs.map((tab) => tab.name), ['Organization']);
+      final saved = await PageRepository(db).getPages(planner);
+      expect(saved, hasLength(count + 1));
+      expect(
+        saved.every((page) => page.paper.template!.section == null),
+        isTrue,
+      );
+      expect(saved.first.paper.template!.tabs.single.name, 'Organization');
+    });
+
+    test('has room for six tabs of your own', () async {
+      final viewModel = await openEditor(notebook: planner);
+
+      for (var i = 0; i < PlannerTab.most + 2; i++) {
+        viewModel.addPlannerTab('Tab $i', 0xFF5B8DBE);
+      }
+      viewModel.addPlannerTab('   ', 0xFF5B8DBE);
+
+      expect(viewModel.plannerOwnTabs, hasLength(PlannerTab.most));
+    });
+  });
+
+  group('day pages', () {
+    // A binder planner as phones make it: pages alone, weeks but no days.
+    late String planner;
+
+    setUp(() async {
+      planner = (await NotebookRepository(db).createNotebook(
+        'Planner',
+        planner: PlannerTemplate.book(start: DateTime(2027, 1), binder: true),
+      )).id;
+    });
+
+    Future<void> tap(EditorViewModel viewModel, int index, PlannerLink link) {
+      final page = viewModel.pages[index];
+      final at = link.area.center;
+      viewModel
+        ..pointerDown(page, _pen(at.dx, at.dy))
+        ..pointerUp(_pen(at.dx, at.dy, ms: 50));
+      return pumpEventQueue();
+    }
+
+    PlannerLink linkOn(
+      EditorViewModel viewModel,
+      int index,
+      bool Function(PlannerLink) which,
+    ) {
+      final page = viewModel.pages[index];
+      return plannerPrint(
+        page.paper.template!,
+        Size(page.width, page.height),
+      ).links.firstWhere(which);
+    }
+
+    bool Function(PlannerLink) dayLink(DateTime day) =>
+        (link) => link.kind == PlannerPageKind.day && link.date == day;
+    bool addsNotes(PlannerLink link) => link.kind == PlannerPageKind.dayNotes;
+
+    int pageOf(
+      EditorViewModel viewModel,
+      PlannerPageKind kind,
+      DateTime date,
+    ) => viewModel.pages.indexWhere(
+      (page) =>
+          page.paper.template?.kind == kind &&
+          page.paper.template?.date == date,
+    );
+
+    test('a day gets its page when first opened, after its week', () async {
+      final viewModel = await openEditor(notebook: planner);
+      final shown = <PageJump>[];
+      viewModel.pagesToShow.listen(shown.add);
+      final january = pageOf(
+        viewModel,
+        PlannerPageKind.month,
+        DateTime(2027, 1),
+      );
+      final count = viewModel.pages.length;
+
+      await tap(
+        viewModel,
+        january,
+        linkOn(viewModel, january, dayLink(DateTime(2027, 1, 6))),
+      );
+
+      expect(viewModel.pages, hasLength(count + 1));
+      final day = pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 6));
+      expect(
+        day,
+        pageOf(viewModel, PlannerPageKind.week, DateTime(2027, 1, 4)) + 1,
+      );
+      // It takes the month's place on screen.
+      expect(shown, [(index: day, inPlaceOf: january)]);
+      // Kept.
+      await viewModel.saved;
+      final saved = await PageRepository(db).getPages(planner);
+      expect(saved[day].paper.template?.kind, PlannerPageKind.day);
+      expect(saved[day].paper.template?.date, DateTime(2027, 1, 6));
+      expect(saved[day].paper.template?.binder, isTrue);
+    });
+
+    test("a week's days keep their order, and each has one page", () async {
+      final viewModel = await openEditor(notebook: planner);
+      final january = pageOf(
+        viewModel,
+        PlannerPageKind.month,
+        DateTime(2027, 1),
+      );
+      Future<void> open(DateTime day) =>
+          tap(viewModel, january, linkOn(viewModel, january, dayLink(day)));
+
+      await open(DateTime(2027, 1, 8));
+      await open(DateTime(2027, 1, 5));
+      final count = viewModel.pages.length;
+      await open(DateTime(2027, 1, 8));
+
+      expect(viewModel.pages, hasLength(count));
+      final week = pageOf(
+        viewModel,
+        PlannerPageKind.week,
+        DateTime(2027, 1, 4),
+      );
+      expect(
+        pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 5)),
+        week + 1,
+      );
+      expect(
+        pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 8)),
+        week + 2,
+      );
+    });
+
+    test('a day whose week starts in the month before goes after it', () async {
+      final viewModel = await openEditor(notebook: planner);
+      final shown = <PageJump>[];
+      viewModel.pagesToShow.listen(shown.add);
+      final april = pageOf(viewModel, PlannerPageKind.month, DateTime(2027, 4));
+
+      await tap(
+        viewModel,
+        april,
+        linkOn(viewModel, april, dayLink(DateTime(2027, 4, 2))),
+      );
+
+      final day = pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 4, 2));
+      expect(
+        day,
+        pageOf(viewModel, PlannerPageKind.week, DateTime(2027, 3, 29)) + 1,
+      );
+      expect(
+        pageOf(viewModel, PlannerPageKind.month, DateTime(2027, 4)),
+        april + 1,
+      );
+      // In place of the month as the screen shows it, before the day's
+      // page went in front of it.
+      expect(shown, [(index: day, inPlaceOf: april)]);
+    });
+
+    test("a day's notes pages follow it, in order", () async {
+      final viewModel = await openEditor(notebook: planner);
+      final shown = <PageJump>[];
+      viewModel.pagesToShow.listen(shown.add);
+      // As Today does, from the page being viewed.
+      viewModel.showPlannerPage(PlannerPageKind.day, DateTime(2027, 1, 6));
+      await pumpEventQueue();
+      final day = pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 6));
+      expect(shown.single, (index: day, inPlaceOf: 0));
+
+      await tap(viewModel, day, linkOn(viewModel, day, addsNotes));
+      await tap(viewModel, day + 1, linkOn(viewModel, day + 1, addsNotes));
+      await tap(viewModel, day, linkOn(viewModel, day, addsNotes));
+
+      expect(
+        [
+          for (final page in viewModel.pages.skip(day).take(5))
+            page.paper.template?.kind,
+        ],
+        [
+          PlannerPageKind.day,
+          PlannerPageKind.dayNotes,
+          PlannerPageKind.dayNotes,
+          PlannerPageKind.dayNotes,
+          PlannerPageKind.week,
+        ],
+      );
+      for (final page in viewModel.pages.skip(day + 1).take(3)) {
+        expect(page.paper.template?.date, DateTime(2027, 1, 6));
+        expect(page.paper.style, PaperStyle.blank);
+      }
+      expect(shown.skip(1), [
+        (index: day + 1, inPlaceOf: day),
+        (index: day + 2, inPlaceOf: day + 1),
+        (index: day + 3, inPlaceOf: day),
+      ]);
+      // Notes are about their day.
+      viewModel.setCurrentPage(day + 2);
+      expect(viewModel.plannerDay, DateTime(2027, 1, 6));
+    });
+
+    test('its to-dos tick off on it, and its hours and "+ To-do" add '
+        'entries', () async {
+      final reminders = FakeReminders();
+      final entries = PlannerRepository(db);
+      final now = DateTime.utc(2027);
+      PlanItem todo(String title, {bool done = false}) => PlanItem(
+        id: '',
+        title: title,
+        kind: PlanKind.todo,
+        startsAt: DateTime(2027, 1, 6).toUtc(),
+        allDay: true,
+        done: done,
+        createdAt: now,
+        updatedAt: now,
+      );
+      await entries.add(todo('Read'));
+      await entries.add(todo('Essay', done: true));
+      final viewModel = await openEditor(
+        notebook: planner,
+        plannerRepository: entries,
+        reminderRepository: ReminderRepository(reminders, clock: () => now),
+      );
+      viewModel.showPlannerPage(PlannerPageKind.day, DateTime(2027, 1, 6));
+      await pumpEventQueue();
+      final day = pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 6));
+      final page = viewModel.pages[day];
+      Offset boxOf(String title) {
+        final label = plannerEntries(
+          page.paper.template!,
+          Size(page.width, page.height),
+          viewModel.plannerFill.value.items,
+          const {},
+        ).singleWhere((label) => label.content == title);
+        return Offset(label.x - 11, label.y + 5);
+      }
+
+      Future<void> tapAt(Offset at) {
+        viewModel
+          ..pointerDown(page, _pen(at.dx, at.dy))
+          ..pointerUp(_pen(at.dx, at.dy, ms: 50));
+        return pumpEventQueue();
+      }
+
+      Future<Map<String, bool>> done() async => {
+        for (final item in await entries.items()) item.title: item.done,
+      };
+
+      await tapAt(boxOf('Read'));
+      expect(await done(), {'Read': true, 'Essay': true});
+      await tapAt(boxOf('Essay'));
+      expect(await done(), {'Read': true, 'Essay': false});
+      // Taps, not dots.
+      expect(page.strokes.value, isEmpty);
+
+      final adds = <PlanAdd>[];
+      viewModel.entriesToAdd.listen(adds.add);
+      await tap(
+        viewModel,
+        day,
+        linkOn(
+          viewModel,
+          day,
+          (link) => link.add == PlannerAdd.atHour && link.date.hour == 15,
+        ),
+      );
+      await tap(
+        viewModel,
+        day,
+        linkOn(viewModel, day, (link) => link.add == PlannerAdd.todo),
+      );
+      expect(adds, [
+        (day: DateTime(2027, 1, 6), hour: 15, todo: false),
+        (day: DateTime(2027, 1, 6), hour: null, todo: true),
+      ]);
+      expect(page.strokes.value, isEmpty);
+
+      // What the form makes is added, with its reminder.
+      await viewModel.addPlanEntry(
+        PlanItem(
+          id: '',
+          title: 'Study group',
+          kind: PlanKind.event,
+          startsAt: DateTime(2027, 1, 6, 15).toUtc(),
+          remindBefore: const Duration(minutes: 10),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await pumpEventQueue();
+      expect([
+        for (final item in viewModel.plannerFill.value.items) item.title,
+      ], contains('Study group'));
+      expect(reminders.askedToNotify, 1);
+      expect(
+        [
+          for (final reminder in reminders.scheduled.values)
+            reminder.at.toUtc(),
+        ],
+        [DateTime(2027, 1, 6, 14, 50).toUtc()],
+      );
+    });
+
+    test("its day pages' parts and clock change on every page", () async {
+      final viewModel = await openEditor(notebook: planner);
+      viewModel.showPlannerPage(PlannerPageKind.day, DateTime(2027, 1, 6));
+      await pumpEventQueue();
+      final now = viewModel.plannerDayPage!;
+      expect(
+        (now.template.kind, now.template.date, now.template.day),
+        (PlannerPageKind.day, DateTime(2027, 1, 6), const DayPageLayout()),
+      );
+      const day = DayPageLayout(
+        firstHour: 8,
+        lastHour: 20,
+        parts: {DayPart.schedule, DayPart.water},
+      );
+
+      viewModel.setPlannerDayPages(day, clock24: true);
+      await pumpEventQueue();
+
+      bool changed(EditorViewModel editor) => editor.pages.every(
+        (page) =>
+            page.paper.template?.day == day && page.paper.template!.clock24,
+      );
+      expect(changed(viewModel), isTrue);
+      expect(viewModel.plannerDayPage!.template.day, day);
+      // Kept, and day pages made later have them too.
+      final again = await openEditor(notebook: planner);
+      again.showPlannerPage(PlannerPageKind.day, DateTime(2027, 2, 3));
+      await pumpEventQueue();
+      expect(changed(again), isTrue);
+    });
+
+    test('in spreads, a day and its notes make a spread', () async {
+      final spreads = (await NotebookRepository(db).createNotebook(
+        'Spreads',
+        planner: PlannerTemplate.book(
+          start: DateTime(2027, 1),
+          binder: true,
+          spreads: true,
+        ),
+      )).id;
+      final viewModel = await openEditor(notebook: spreads);
+      viewModel.showPlannerPage(PlannerPageKind.day, DateTime(2027, 1, 6));
+      await pumpEventQueue();
+      final day = pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 6));
+
+      await tap(viewModel, day, linkOn(viewModel, day, addsNotes));
+
+      expect(viewModel.pages[day].paper.template?.side, PlannerSide.left);
+      expect(viewModel.pages[day + 1].paper.template?.side, PlannerSide.right);
+      // The week's right page, the day and its notes, the next week.
+      expect(viewModel.pageColumns.sublist(day - 1, day + 3), [1, 0, 1, 0]);
+    });
+
+    test('without weeks, a day goes after its month', () async {
+      final noWeeks = (await NotebookRepository(db).createNotebook(
+        'No weeks',
+        planner: PlannerTemplate.book(
+          start: DateTime(2027, 1),
+          hasWeeks: false,
+        ),
+      )).id;
+      final viewModel = await openEditor(notebook: noWeeks);
+
+      viewModel
+        ..showPlannerPage(PlannerPageKind.day, DateTime(2027, 1, 20))
+        ..showPlannerPage(PlannerPageKind.day, DateTime(2027, 1, 3));
+      await pumpEventQueue();
+
+      final january = pageOf(
+        viewModel,
+        PlannerPageKind.month,
+        DateTime(2027, 1),
+      );
+      expect(
+        pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 3)),
+        january + 1,
+      );
+      expect(
+        pageOf(viewModel, PlannerPageKind.day, DateTime(2027, 1, 20)),
+        january + 2,
+      );
     });
   });
 
@@ -2718,10 +3753,18 @@ void main() {
       ).importPdf('/Slides.pdf', fileName: 'Slides.pdf')).id;
     });
 
+    test("can't be saved as page designs", () async {
+      final viewModel = await openEditor(notebook: slides, pdfReader: reader);
+
+      expect(viewModel.canSaveDesign, isFalse);
+      expect(await viewModel.savePageAsDesign('Slide'), isNull);
+      expect(await PageDesignRepository(db).designs(), isEmpty);
+    });
+
     test('highlighting snaps to the words, unless switched off', () async {
       final viewModel = await openEditor(notebook: slides, pdfReader: reader);
       final page = viewModel.pages.first;
-      (page.pdfPage! as FakeOpenPdfPage).letters = [
+      reader.opened.single.pages.first.letters = [
         for (var i = 0; i < 10; i++) Rect.fromLTWH(100.0 + i * 8, 100, 8, 12),
       ];
       viewModel.setTool(EditorTool.highlighter);
@@ -2759,7 +3802,7 @@ void main() {
       ];
       final viewModel = await openEditor(notebook: slides, pdfReader: reader);
       await pumpEventQueue();
-      final shown = <int>[];
+      final shown = <PageJump>[];
       final websites = <Uri>[];
       viewModel.pagesToShow.listen(shown.add);
       viewModel.webLinks.listen(websites.add);
@@ -2773,7 +3816,8 @@ void main() {
         ..pointerUp(_pen(50, 505, ms: 50));
       await pumpEventQueue();
 
-      expect(shown, [1]);
+      // A PDF's link shows the page from its top.
+      expect(shown, [(index: 1, inPlaceOf: null)]);
       expect(websites, [Uri.parse('https://example.com/a')]);
       // Taps on links aren't dots.
       expect(page.strokes.value, isEmpty);
@@ -2791,7 +3835,16 @@ void main() {
       await viewModel.ready;
 
       final pdf = reader.opened.single;
-      expect([for (final page in viewModel.pages) page.pdfPage], pdf.pages);
+      for (final page in viewModel.pages) {
+        await page.pdfPage!.drawPng(2);
+      }
+      expect(
+        [for (final page in pdf.pages) page.pngScales],
+        [
+          [2],
+          [2],
+        ],
+      );
       expect(pdf.closed, isFalse);
 
       viewModel.dispose();
@@ -2812,6 +3865,38 @@ void main() {
       expect(viewModel.pages, hasLength(2));
       expect(viewModel.pages.map((page) => page.pdfPage), everyElement(isNull));
       expect(errors, hasLength(1));
+    });
+
+    test('are blank after the app closed while it read their PDF, until the '
+        'user asks for them', () async {
+      final folder = await Directory.systemTemp.createTemp('left_out');
+      addTearDown(() => folder.delete(recursive: true));
+      final fileId = (await pages.getPages(slides)).first.pdf!.fileId;
+      File('${folder.path}/$fileId.pdf').createSync();
+      File('${folder.path}/reading').writeAsStringSync(fileId);
+      final viewModel = newEditor(
+        notebook: slides,
+        pdfReader: reader,
+        pdfStore: MemoryPdfStore()..readings = PdfReadings(() async => folder),
+      );
+      await viewModel.ready;
+
+      expect(viewModel.leavesOutPdf, isTrue);
+      expect(reader.opened, isEmpty);
+      expect(viewModel.pages.map((page) => page.pdfPage), everyElement(isNull));
+
+      await viewModel.showLeftOutPdfs();
+
+      expect(viewModel.leavesOutPdf, isFalse);
+      expect(reader.opened, hasLength(1));
+      expect(
+        viewModel.pages.map((page) => page.pdfPage),
+        everyElement(isNotNull),
+      );
+      await pumpEventQueue();
+      expect(File('${folder.path}/reading').existsSync(), isFalse);
+      viewModel.dispose();
+      expect(reader.opened.single.closed, isTrue);
     });
 
     test('are exported as the PDF pages they are', () async {
@@ -2991,6 +4076,41 @@ void main() {
       );
       expect(restored.crop, ImageCrop.whole);
     });
+
+    test('puts another picture in the place of a turned one', () async {
+      final viewModel = await selectImage();
+      viewModel.turnSelection();
+      final before = await savedImage(viewModel);
+
+      await viewModel.replacePicture('a', fakeImage(600, 800, format: 'jpeg'));
+
+      final after = await savedImage(viewModel);
+      expect(after.fileId, isNot(before.fileId));
+      expect(after.rotation, before.rotation);
+      expect(after.crop, ImageCrop.whole);
+      expect((after.width, after.height), (112.5, 150));
+      expect(after.frame.center, before.frame.center);
+      expect(viewModel.selectedImage?.fileId, after.fileId);
+
+      viewModel.undo();
+      expect((await savedImage(viewModel)).fileId, before.fileId);
+    });
+
+    test(
+      "doesn't put a picture in the place of one no longer selected",
+      () async {
+        final viewModel = await selectImage();
+        final before = await savedImage(viewModel);
+
+        final replacing = viewModel.replacePicture('a', fakeImage(600, 800));
+        viewModel.clearSelection();
+        await replacing;
+        await viewModel.replacePicture('other', fakeImage(600, 800));
+
+        expect((await savedImage(viewModel)).fileId, before.fileId);
+        expect(viewModel.canUndo, isFalse);
+      },
+    );
 
     test('crops only an image selected alone', () async {
       final viewModel = await selectImage();
@@ -3595,6 +4715,185 @@ void main() {
         expect(failed, 1);
         expect(await savedStrokeCount(viewModel), 1);
         expect(await pages.getImages(viewModel.pages.single.pageId), isEmpty);
+      });
+    });
+
+    group('copying', () {
+      /// Opens the editor with image 'a' and a line on the page, and selects
+      /// both.
+      Future<EditorViewModel> selectBoth() async {
+        await placeImage(await keepImage('a.png'), id: 'a');
+        final viewModel = await openEditor();
+        drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+        viewModel.setTool(EditorTool.lasso);
+        lassoAround(viewModel, Offset.zero, const Offset(310, 260));
+        return viewModel;
+      }
+
+      test('copies the selection to another notebook', () async {
+        final viewModel = await selectBoth();
+        final bounds = viewModel.pages.single.selection.value!.bounds;
+        expect(viewModel.offersPaste, isFalse);
+
+        await viewModel.copySelection();
+
+        // The page stays as it was.
+        expect(viewModel.hasSelection, isFalse);
+        expect(viewModel.offersPaste, isTrue);
+        expect(await savedStrokeCount(viewModel), 1);
+        expect((await savedImage(viewModel)).x, 100);
+
+        // Pasting works even with the notebook it's from gone.
+        imageStore.files.clear();
+        final other = await NotebookRepository(db).createNotebook('Chemistry');
+        final there = await openEditor(notebook: other.id);
+        there.setTool(EditorTool.pen);
+        expect(there.offersPaste, isTrue);
+
+        await there.paste(there.pages.single, center: const Offset(300, 400));
+
+        final shift = const Offset(300, 400) - bounds.center;
+        final image = await savedImage(there);
+        expect(
+          image.frame,
+          rectNear(
+            const Rect.fromLTWH(100, 100, 200, 150).shift(shift),
+            tolerance: 1e-4,
+          ),
+        );
+        final file = await images.readFile(image.fileId);
+        expect(file.name, 'a.png');
+        expect(file.bytes, fakeImage(400, 300));
+        final row = await (db.select(
+          db.imageFiles,
+        )..where((row) => row.id.equals(image.fileId))).getSingle();
+        expect(row.notebookId, other.id);
+        final stroke = (await pages.getStrokes(there.pages.single.pageId))
+            .single;
+        expect(stroke.points.first.x, closeTo(10 + shift.dx, 1e-4));
+        final selected = there.pages.single.selection.value!;
+        expect(selected.strokes.single.stroke.id, stroke.id);
+        expect(selected.images.single.id, image.id);
+
+        // Once pasted, it's offered with the lasso only.
+        there.clearSelection();
+        expect(there.offersPaste, isFalse);
+        there.setTool(EditorTool.lasso);
+        expect(there.offersPaste, isTrue);
+
+        there.undo();
+        expect(await savedStrokeCount(there), 0);
+        expect(await pages.getImages(there.pages.single.pageId), isEmpty);
+      });
+
+      test('pastes in the same notebook with one file for the picture, each '
+          'copy a little further than the one before', () async {
+        final viewModel = await selectBoth();
+        final page = viewModel.pages.single;
+        await viewModel.copySelection();
+
+        await viewModel.paste(page, center: const Offset(300, 400));
+        final first = page.selection.value!.bounds.center;
+        await viewModel.paste(page, center: const Offset(300, 400));
+        final second = page.selection.value!.bounds.center;
+        await viewModel.paste(page, center: const Offset(200, 500));
+        final elsewhere = page.selection.value!.bounds.center;
+
+        expect(first, offsetNear(const Offset(300, 400), tolerance: 1e-4));
+        expect(second, offsetNear(const Offset(324, 424), tolerance: 1e-4));
+        expect(elsewhere, offsetNear(const Offset(200, 500), tolerance: 1e-4));
+        await viewModel.saved;
+        final placed = await pages.getImages(page.pageId);
+        expect(placed, hasLength(4));
+        expect({for (final image in placed) image.fileId}, hasLength(1));
+        expect(await db.select(db.imageFiles).get(), hasLength(1));
+      });
+
+      test('cuts the selection, in one undo step', () async {
+        final viewModel = await selectBoth();
+        final page = viewModel.pages.single;
+
+        await viewModel.cutSelection();
+
+        expect(viewModel.hasSelection, isFalse);
+        expect(await savedStrokeCount(viewModel), 0);
+        expect(await pages.getImages(page.pageId), isEmpty);
+
+        await viewModel.paste(page, center: const Offset(300, 400));
+        expect(await savedStrokeCount(viewModel), 1);
+        expect(await pages.getImages(page.pageId), hasLength(1));
+
+        viewModel
+          ..undo()
+          ..undo();
+        expect(await savedStrokeCount(viewModel), 1);
+        expect((await savedImage(viewModel)).x, 100);
+      });
+
+      test('keeps the size of what fits the page, and makes the rest '
+          'fit', () async {
+        final viewModel = await openEditor();
+        final page = viewModel.pages.single;
+        Future<Rect> paste(double width, double height) async {
+          clips.copy(
+            PageClip(
+              content: Sticker(
+                id: 'copy',
+                width: width,
+                height: height,
+                images: [
+                  StickerImage(
+                    fileId: 'cells',
+                    name: 'Cells.png',
+                    format: ImageFormat.png,
+                    x: 0,
+                    y: 0,
+                    width: width,
+                    height: height,
+                  ),
+                ],
+                createdAt: DateTime.utc(2026, 12, 23),
+              ),
+              pictures: {'cells': fakeImage(40, 30)},
+            ),
+          );
+          await viewModel.paste(page, center: Offset.zero);
+          return page.selection.value!.images.single.frame;
+        }
+
+        expect(
+          (await paste(page.width, page.height / 2)).size,
+          Size(page.width, page.height / 2),
+        );
+        expect(
+          (await paste(page.width * 2, page.height)).size.width,
+          closeTo(page.width, 1e-6),
+        );
+      });
+
+      test('knows whether the copy or something from another app is '
+          'newer', () async {
+        final now = DateTime.utc(2026, 12, 23, 8);
+        final viewModel = await openEditor(clock: () => now);
+        phoneClipboard.copied = now.subtract(const Duration(minutes: 1));
+        expect(await viewModel.pastesCopy(), isFalse);
+
+        drawLine(viewModel, (x, y, ms) => _finger(x, y, ms: ms));
+        viewModel.setTool(EditorTool.lasso);
+        lassoAround(viewModel, Offset.zero, const Offset(50, 50));
+        await viewModel.copySelection();
+        expect(await viewModel.pastesCopy(), isTrue);
+
+        phoneClipboard.copied = now.add(const Duration(minutes: 1));
+        expect(await viewModel.pastesCopy(), isFalse);
+
+        // No picture there, or the phone doesn't say.
+        phoneClipboard.copied = null;
+        expect(await viewModel.pastesCopy(), isTrue);
+
+        viewModel.forgetCopy();
+        expect(viewModel.offersPaste, isFalse);
+        expect(await viewModel.pastesCopy(), isFalse);
       });
     });
   });

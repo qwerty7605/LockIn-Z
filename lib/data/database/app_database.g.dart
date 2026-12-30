@@ -3672,6 +3672,35 @@ class $PageTextsTable extends PageTexts
     requiredDuringInsert: false,
     defaultValue: const Constant(0.0),
   );
+  static const VerificationMeta _linkMeta = const VerificationMeta('link');
+  @override
+  late final GeneratedColumn<String> link = GeneratedColumn<String>(
+    'link',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _tableLookMeta = const VerificationMeta(
+    'tableLook',
+  );
+  @override
+  late final GeneratedColumn<String> tableLook = GeneratedColumn<String>(
+    'table_look',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lookMeta = const VerificationMeta('look');
+  @override
+  late final GeneratedColumn<String> look = GeneratedColumn<String>(
+    'look',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _addedAtMeta = const VerificationMeta(
     'addedAt',
   );
@@ -3718,6 +3747,9 @@ class $PageTextsTable extends PageTexts
     width,
     height,
     rotation,
+    link,
+    tableLook,
+    look,
     addedAt,
     createdAt,
     updatedAt,
@@ -3809,6 +3841,24 @@ class $PageTextsTable extends PageTexts
         rotation.isAcceptableOrUnknown(data['rotation']!, _rotationMeta),
       );
     }
+    if (data.containsKey('link')) {
+      context.handle(
+        _linkMeta,
+        link.isAcceptableOrUnknown(data['link']!, _linkMeta),
+      );
+    }
+    if (data.containsKey('table_look')) {
+      context.handle(
+        _tableLookMeta,
+        tableLook.isAcceptableOrUnknown(data['table_look']!, _tableLookMeta),
+      );
+    }
+    if (data.containsKey('look')) {
+      context.handle(
+        _lookMeta,
+        look.isAcceptableOrUnknown(data['look']!, _lookMeta),
+      );
+    }
     if (data.containsKey('added_at')) {
       context.handle(
         _addedAtMeta,
@@ -3886,6 +3936,18 @@ class $PageTextsTable extends PageTexts
         DriftSqlType.double,
         data['${effectivePrefix}rotation'],
       )!,
+      link: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}link'],
+      ),
+      tableLook: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}table_look'],
+      ),
+      look: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}look'],
+      ),
       addedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}added_at'],
@@ -3931,6 +3993,15 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
   /// How far it's turned clockwise about its middle, in radians.
   final double rotation;
 
+  /// Where a tap on it goes, as `PageLink` writes it; null if it's no link.
+  final String? link;
+
+  /// How it looks as a table, as `PageTable` writes it; null if it's none.
+  final String? tableLook;
+
+  /// How its letters and lines look, as `TextLook` writes it; null if plain.
+  final String? look;
+
   /// When it was put on the page. Orders the text on a page: later ones
   /// lie on top.
   final DateTime addedAt;
@@ -3948,6 +4019,9 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     required this.width,
     required this.height,
     required this.rotation,
+    this.link,
+    this.tableLook,
+    this.look,
     required this.addedAt,
     required this.createdAt,
     required this.updatedAt,
@@ -3968,6 +4042,15 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     map['width'] = Variable<double>(width);
     map['height'] = Variable<double>(height);
     map['rotation'] = Variable<double>(rotation);
+    if (!nullToAbsent || link != null) {
+      map['link'] = Variable<String>(link);
+    }
+    if (!nullToAbsent || tableLook != null) {
+      map['table_look'] = Variable<String>(tableLook);
+    }
+    if (!nullToAbsent || look != null) {
+      map['look'] = Variable<String>(look);
+    }
     map['added_at'] = Variable<DateTime>(addedAt);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -3987,6 +4070,11 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
       width: Value(width),
       height: Value(height),
       rotation: Value(rotation),
+      link: link == null && nullToAbsent ? const Value.absent() : Value(link),
+      tableLook: tableLook == null && nullToAbsent
+          ? const Value.absent()
+          : Value(tableLook),
+      look: look == null && nullToAbsent ? const Value.absent() : Value(look),
       addedAt: Value(addedAt),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -4010,6 +4098,9 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
       width: serializer.fromJson<double>(json['width']),
       height: serializer.fromJson<double>(json['height']),
       rotation: serializer.fromJson<double>(json['rotation']),
+      link: serializer.fromJson<String?>(json['link']),
+      tableLook: serializer.fromJson<String?>(json['tableLook']),
+      look: serializer.fromJson<String?>(json['look']),
       addedAt: serializer.fromJson<DateTime>(json['addedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -4030,6 +4121,9 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
       'width': serializer.toJson<double>(width),
       'height': serializer.toJson<double>(height),
       'rotation': serializer.toJson<double>(rotation),
+      'link': serializer.toJson<String?>(link),
+      'tableLook': serializer.toJson<String?>(tableLook),
+      'look': serializer.toJson<String?>(look),
       'addedAt': serializer.toJson<DateTime>(addedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -4048,6 +4142,9 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     double? width,
     double? height,
     double? rotation,
+    Value<String?> link = const Value.absent(),
+    Value<String?> tableLook = const Value.absent(),
+    Value<String?> look = const Value.absent(),
     DateTime? addedAt,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -4063,6 +4160,9 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     width: width ?? this.width,
     height: height ?? this.height,
     rotation: rotation ?? this.rotation,
+    link: link.present ? link.value : this.link,
+    tableLook: tableLook.present ? tableLook.value : this.tableLook,
+    look: look.present ? look.value : this.look,
     addedAt: addedAt ?? this.addedAt,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -4080,6 +4180,9 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
       width: data.width.present ? data.width.value : this.width,
       height: data.height.present ? data.height.value : this.height,
       rotation: data.rotation.present ? data.rotation.value : this.rotation,
+      link: data.link.present ? data.link.value : this.link,
+      tableLook: data.tableLook.present ? data.tableLook.value : this.tableLook,
+      look: data.look.present ? data.look.value : this.look,
       addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -4100,6 +4203,9 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
           ..write('width: $width, ')
           ..write('height: $height, ')
           ..write('rotation: $rotation, ')
+          ..write('link: $link, ')
+          ..write('tableLook: $tableLook, ')
+          ..write('look: $look, ')
           ..write('addedAt: $addedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -4120,6 +4226,9 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
     width,
     height,
     rotation,
+    link,
+    tableLook,
+    look,
     addedAt,
     createdAt,
     updatedAt,
@@ -4139,6 +4248,9 @@ class PageTextRow extends DataClass implements Insertable<PageTextRow> {
           other.width == this.width &&
           other.height == this.height &&
           other.rotation == this.rotation &&
+          other.link == this.link &&
+          other.tableLook == this.tableLook &&
+          other.look == this.look &&
           other.addedAt == this.addedAt &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -4156,6 +4268,9 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
   final Value<double> width;
   final Value<double> height;
   final Value<double> rotation;
+  final Value<String?> link;
+  final Value<String?> tableLook;
+  final Value<String?> look;
   final Value<DateTime> addedAt;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -4172,6 +4287,9 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     this.width = const Value.absent(),
     this.height = const Value.absent(),
     this.rotation = const Value.absent(),
+    this.link = const Value.absent(),
+    this.tableLook = const Value.absent(),
+    this.look = const Value.absent(),
     this.addedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -4189,6 +4307,9 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     required double width,
     required double height,
     this.rotation = const Value.absent(),
+    this.link = const Value.absent(),
+    this.tableLook = const Value.absent(),
+    this.look = const Value.absent(),
     required DateTime addedAt,
     required DateTime createdAt,
     required DateTime updatedAt,
@@ -4217,6 +4338,9 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     Expression<double>? width,
     Expression<double>? height,
     Expression<double>? rotation,
+    Expression<String>? link,
+    Expression<String>? tableLook,
+    Expression<String>? look,
     Expression<DateTime>? addedAt,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -4234,6 +4358,9 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
       if (width != null) 'width': width,
       if (height != null) 'height': height,
       if (rotation != null) 'rotation': rotation,
+      if (link != null) 'link': link,
+      if (tableLook != null) 'table_look': tableLook,
+      if (look != null) 'look': look,
       if (addedAt != null) 'added_at': addedAt,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -4253,6 +4380,9 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     Value<double>? width,
     Value<double>? height,
     Value<double>? rotation,
+    Value<String?>? link,
+    Value<String?>? tableLook,
+    Value<String?>? look,
     Value<DateTime>? addedAt,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -4270,6 +4400,9 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
       width: width ?? this.width,
       height: height ?? this.height,
       rotation: rotation ?? this.rotation,
+      link: link ?? this.link,
+      tableLook: tableLook ?? this.tableLook,
+      look: look ?? this.look,
       addedAt: addedAt ?? this.addedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -4313,6 +4446,15 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
     if (rotation.present) {
       map['rotation'] = Variable<double>(rotation.value);
     }
+    if (link.present) {
+      map['link'] = Variable<String>(link.value);
+    }
+    if (tableLook.present) {
+      map['table_look'] = Variable<String>(tableLook.value);
+    }
+    if (look.present) {
+      map['look'] = Variable<String>(look.value);
+    }
     if (addedAt.present) {
       map['added_at'] = Variable<DateTime>(addedAt.value);
     }
@@ -4342,6 +4484,9 @@ class PageTextsCompanion extends UpdateCompanion<PageTextRow> {
           ..write('width: $width, ')
           ..write('height: $height, ')
           ..write('rotation: $rotation, ')
+          ..write('link: $link, ')
+          ..write('tableLook: $tableLook, ')
+          ..write('look: $look, ')
           ..write('addedAt: $addedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -6835,6 +6980,35 @@ class $StickerTextsTable extends StickerTexts
     requiredDuringInsert: false,
     defaultValue: const Constant(0.0),
   );
+  static const VerificationMeta _linkMeta = const VerificationMeta('link');
+  @override
+  late final GeneratedColumn<String> link = GeneratedColumn<String>(
+    'link',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _tableLookMeta = const VerificationMeta(
+    'tableLook',
+  );
+  @override
+  late final GeneratedColumn<String> tableLook = GeneratedColumn<String>(
+    'table_look',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lookMeta = const VerificationMeta('look');
+  @override
+  late final GeneratedColumn<String> look = GeneratedColumn<String>(
+    'look',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -6849,6 +7023,9 @@ class $StickerTextsTable extends StickerTexts
     width,
     height,
     rotation,
+    link,
+    tableLook,
+    look,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -6945,6 +7122,24 @@ class $StickerTextsTable extends StickerTexts
         rotation.isAcceptableOrUnknown(data['rotation']!, _rotationMeta),
       );
     }
+    if (data.containsKey('link')) {
+      context.handle(
+        _linkMeta,
+        link.isAcceptableOrUnknown(data['link']!, _linkMeta),
+      );
+    }
+    if (data.containsKey('table_look')) {
+      context.handle(
+        _tableLookMeta,
+        tableLook.isAcceptableOrUnknown(data['table_look']!, _tableLookMeta),
+      );
+    }
+    if (data.containsKey('look')) {
+      context.handle(
+        _lookMeta,
+        look.isAcceptableOrUnknown(data['look']!, _lookMeta),
+      );
+    }
     return context;
   }
 
@@ -7002,6 +7197,18 @@ class $StickerTextsTable extends StickerTexts
         DriftSqlType.double,
         data['${effectivePrefix}rotation'],
       )!,
+      link: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}link'],
+      ),
+      tableLook: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}table_look'],
+      ),
+      look: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}look'],
+      ),
     );
   }
 
@@ -7032,6 +7239,15 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
 
   /// How far it's turned clockwise about its middle, in radians.
   final double rotation;
+
+  /// Where a tap on it goes, as `PageLink` writes it; null if it's no link.
+  final String? link;
+
+  /// How it looks as a table, as `PageTable` writes it; null if it's none.
+  final String? tableLook;
+
+  /// How its letters and lines look, as `TextLook` writes it; null if plain.
+  final String? look;
   const StickerTextRow({
     required this.id,
     required this.stickerId,
@@ -7045,6 +7261,9 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     required this.width,
     required this.height,
     required this.rotation,
+    this.link,
+    this.tableLook,
+    this.look,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -7063,6 +7282,15 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     map['width'] = Variable<double>(width);
     map['height'] = Variable<double>(height);
     map['rotation'] = Variable<double>(rotation);
+    if (!nullToAbsent || link != null) {
+      map['link'] = Variable<String>(link);
+    }
+    if (!nullToAbsent || tableLook != null) {
+      map['table_look'] = Variable<String>(tableLook);
+    }
+    if (!nullToAbsent || look != null) {
+      map['look'] = Variable<String>(look);
+    }
     return map;
   }
 
@@ -7080,6 +7308,11 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
       width: Value(width),
       height: Value(height),
       rotation: Value(rotation),
+      link: link == null && nullToAbsent ? const Value.absent() : Value(link),
+      tableLook: tableLook == null && nullToAbsent
+          ? const Value.absent()
+          : Value(tableLook),
+      look: look == null && nullToAbsent ? const Value.absent() : Value(look),
     );
   }
 
@@ -7101,6 +7334,9 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
       width: serializer.fromJson<double>(json['width']),
       height: serializer.fromJson<double>(json['height']),
       rotation: serializer.fromJson<double>(json['rotation']),
+      link: serializer.fromJson<String?>(json['link']),
+      tableLook: serializer.fromJson<String?>(json['tableLook']),
+      look: serializer.fromJson<String?>(json['look']),
     );
   }
   @override
@@ -7119,6 +7355,9 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
       'width': serializer.toJson<double>(width),
       'height': serializer.toJson<double>(height),
       'rotation': serializer.toJson<double>(rotation),
+      'link': serializer.toJson<String?>(link),
+      'tableLook': serializer.toJson<String?>(tableLook),
+      'look': serializer.toJson<String?>(look),
     };
   }
 
@@ -7135,6 +7374,9 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     double? width,
     double? height,
     double? rotation,
+    Value<String?> link = const Value.absent(),
+    Value<String?> tableLook = const Value.absent(),
+    Value<String?> look = const Value.absent(),
   }) => StickerTextRow(
     id: id ?? this.id,
     stickerId: stickerId ?? this.stickerId,
@@ -7148,6 +7390,9 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     width: width ?? this.width,
     height: height ?? this.height,
     rotation: rotation ?? this.rotation,
+    link: link.present ? link.value : this.link,
+    tableLook: tableLook.present ? tableLook.value : this.tableLook,
+    look: look.present ? look.value : this.look,
   );
   StickerTextRow copyWithCompanion(StickerTextsCompanion data) {
     return StickerTextRow(
@@ -7163,6 +7408,9 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
       width: data.width.present ? data.width.value : this.width,
       height: data.height.present ? data.height.value : this.height,
       rotation: data.rotation.present ? data.rotation.value : this.rotation,
+      link: data.link.present ? data.link.value : this.link,
+      tableLook: data.tableLook.present ? data.tableLook.value : this.tableLook,
+      look: data.look.present ? data.look.value : this.look,
     );
   }
 
@@ -7180,7 +7428,10 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
           ..write('y: $y, ')
           ..write('width: $width, ')
           ..write('height: $height, ')
-          ..write('rotation: $rotation')
+          ..write('rotation: $rotation, ')
+          ..write('link: $link, ')
+          ..write('tableLook: $tableLook, ')
+          ..write('look: $look')
           ..write(')'))
         .toString();
   }
@@ -7199,6 +7450,9 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
     width,
     height,
     rotation,
+    link,
+    tableLook,
+    look,
   );
   @override
   bool operator ==(Object other) =>
@@ -7215,7 +7469,10 @@ class StickerTextRow extends DataClass implements Insertable<StickerTextRow> {
           other.y == this.y &&
           other.width == this.width &&
           other.height == this.height &&
-          other.rotation == this.rotation);
+          other.rotation == this.rotation &&
+          other.link == this.link &&
+          other.tableLook == this.tableLook &&
+          other.look == this.look);
 }
 
 class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
@@ -7231,6 +7488,9 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
   final Value<double> width;
   final Value<double> height;
   final Value<double> rotation;
+  final Value<String?> link;
+  final Value<String?> tableLook;
+  final Value<String?> look;
   final Value<int> rowid;
   const StickerTextsCompanion({
     this.id = const Value.absent(),
@@ -7245,6 +7505,9 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     this.width = const Value.absent(),
     this.height = const Value.absent(),
     this.rotation = const Value.absent(),
+    this.link = const Value.absent(),
+    this.tableLook = const Value.absent(),
+    this.look = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   StickerTextsCompanion.insert({
@@ -7260,6 +7523,9 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     required double width,
     required double height,
     this.rotation = const Value.absent(),
+    this.link = const Value.absent(),
+    this.tableLook = const Value.absent(),
+    this.look = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        stickerId = Value(stickerId),
@@ -7284,6 +7550,9 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     Expression<double>? width,
     Expression<double>? height,
     Expression<double>? rotation,
+    Expression<String>? link,
+    Expression<String>? tableLook,
+    Expression<String>? look,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -7299,6 +7568,9 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
       if (width != null) 'width': width,
       if (height != null) 'height': height,
       if (rotation != null) 'rotation': rotation,
+      if (link != null) 'link': link,
+      if (tableLook != null) 'table_look': tableLook,
+      if (look != null) 'look': look,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -7316,6 +7588,9 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     Value<double>? width,
     Value<double>? height,
     Value<double>? rotation,
+    Value<String?>? link,
+    Value<String?>? tableLook,
+    Value<String?>? look,
     Value<int>? rowid,
   }) {
     return StickerTextsCompanion(
@@ -7331,6 +7606,9 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
       width: width ?? this.width,
       height: height ?? this.height,
       rotation: rotation ?? this.rotation,
+      link: link ?? this.link,
+      tableLook: tableLook ?? this.tableLook,
+      look: look ?? this.look,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -7374,6 +7652,15 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
     if (rotation.present) {
       map['rotation'] = Variable<double>(rotation.value);
     }
+    if (link.present) {
+      map['link'] = Variable<String>(link.value);
+    }
+    if (tableLook.present) {
+      map['table_look'] = Variable<String>(tableLook.value);
+    }
+    if (look.present) {
+      map['look'] = Variable<String>(look.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -7395,6 +7682,9 @@ class StickerTextsCompanion extends UpdateCompanion<StickerTextRow> {
           ..write('width: $width, ')
           ..write('height: $height, ')
           ..write('rotation: $rotation, ')
+          ..write('link: $link, ')
+          ..write('tableLook: $tableLook, ')
+          ..write('look: $look, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8591,6 +8881,15 @@ class $NotebookVersionsTable extends NotebookVersions
     type: DriftSqlType.blob,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _pagesMeta = const VerificationMeta('pages');
+  @override
+  late final GeneratedColumn<String> pages = GeneratedColumn<String>(
+    'pages',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _filesMeta = const VerificationMeta('files');
   @override
   late final GeneratedColumn<String> files = GeneratedColumn<String>(
@@ -8619,6 +8918,7 @@ class $NotebookVersionsTable extends NotebookVersions
     pageCount,
     notebookUpdatedAt,
     data,
+    pages,
     files,
     createdAt,
   ];
@@ -8682,6 +8982,12 @@ class $NotebookVersionsTable extends NotebookVersions
     } else if (isInserting) {
       context.missing(_dataMeta);
     }
+    if (data.containsKey('pages')) {
+      context.handle(
+        _pagesMeta,
+        pages.isAcceptableOrUnknown(data['pages']!, _pagesMeta),
+      );
+    }
     if (data.containsKey('files')) {
       context.handle(
         _filesMeta,
@@ -8731,6 +9037,10 @@ class $NotebookVersionsTable extends NotebookVersions
         DriftSqlType.blob,
         data['${effectivePrefix}data'],
       )!,
+      pages: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}pages'],
+      ),
       files: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}files'],
@@ -8758,8 +9068,13 @@ class NotebookVersionRow extends DataClass
   /// When the notebook was last changed before this copy was made.
   final DateTime notebookUpdatedAt;
 
-  /// The notebook as notebook files hold it (see NotebookData), gzipped.
+  /// The notebook as notebook files hold it (see NotebookData), gzipped,
+  /// without its pages if [pages] says where they are.
   final Uint8List data;
+
+  /// The IDs of its pages' copies in [VersionPages], in order, as a JSON
+  /// list; null for a version from before those, with its pages in [data].
+  final String? pages;
 
   /// The IDs of the PDFs, images and recordings it shows, as a JSON list,
   /// so they're kept while it is.
@@ -8772,6 +9087,7 @@ class NotebookVersionRow extends DataClass
     required this.pageCount,
     required this.notebookUpdatedAt,
     required this.data,
+    this.pages,
     required this.files,
     required this.createdAt,
   });
@@ -8784,6 +9100,9 @@ class NotebookVersionRow extends DataClass
     map['page_count'] = Variable<int>(pageCount);
     map['notebook_updated_at'] = Variable<DateTime>(notebookUpdatedAt);
     map['data'] = Variable<Uint8List>(data);
+    if (!nullToAbsent || pages != null) {
+      map['pages'] = Variable<String>(pages);
+    }
     map['files'] = Variable<String>(files);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -8797,6 +9116,9 @@ class NotebookVersionRow extends DataClass
       pageCount: Value(pageCount),
       notebookUpdatedAt: Value(notebookUpdatedAt),
       data: Value(data),
+      pages: pages == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pages),
       files: Value(files),
       createdAt: Value(createdAt),
     );
@@ -8816,6 +9138,7 @@ class NotebookVersionRow extends DataClass
         json['notebookUpdatedAt'],
       ),
       data: serializer.fromJson<Uint8List>(json['data']),
+      pages: serializer.fromJson<String?>(json['pages']),
       files: serializer.fromJson<String>(json['files']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -8830,6 +9153,7 @@ class NotebookVersionRow extends DataClass
       'pageCount': serializer.toJson<int>(pageCount),
       'notebookUpdatedAt': serializer.toJson<DateTime>(notebookUpdatedAt),
       'data': serializer.toJson<Uint8List>(data),
+      'pages': serializer.toJson<String?>(pages),
       'files': serializer.toJson<String>(files),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -8842,6 +9166,7 @@ class NotebookVersionRow extends DataClass
     int? pageCount,
     DateTime? notebookUpdatedAt,
     Uint8List? data,
+    Value<String?> pages = const Value.absent(),
     String? files,
     DateTime? createdAt,
   }) => NotebookVersionRow(
@@ -8851,6 +9176,7 @@ class NotebookVersionRow extends DataClass
     pageCount: pageCount ?? this.pageCount,
     notebookUpdatedAt: notebookUpdatedAt ?? this.notebookUpdatedAt,
     data: data ?? this.data,
+    pages: pages.present ? pages.value : this.pages,
     files: files ?? this.files,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -8866,6 +9192,7 @@ class NotebookVersionRow extends DataClass
           ? data.notebookUpdatedAt.value
           : this.notebookUpdatedAt,
       data: data.data.present ? data.data.value : this.data,
+      pages: data.pages.present ? data.pages.value : this.pages,
       files: data.files.present ? data.files.value : this.files,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -8880,6 +9207,7 @@ class NotebookVersionRow extends DataClass
           ..write('pageCount: $pageCount, ')
           ..write('notebookUpdatedAt: $notebookUpdatedAt, ')
           ..write('data: $data, ')
+          ..write('pages: $pages, ')
           ..write('files: $files, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -8894,6 +9222,7 @@ class NotebookVersionRow extends DataClass
     pageCount,
     notebookUpdatedAt,
     $driftBlobEquality.hash(data),
+    pages,
     files,
     createdAt,
   );
@@ -8907,6 +9236,7 @@ class NotebookVersionRow extends DataClass
           other.pageCount == this.pageCount &&
           other.notebookUpdatedAt == this.notebookUpdatedAt &&
           $driftBlobEquality.equals(other.data, this.data) &&
+          other.pages == this.pages &&
           other.files == this.files &&
           other.createdAt == this.createdAt);
 }
@@ -8918,6 +9248,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
   final Value<int> pageCount;
   final Value<DateTime> notebookUpdatedAt;
   final Value<Uint8List> data;
+  final Value<String?> pages;
   final Value<String> files;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
@@ -8928,6 +9259,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
     this.pageCount = const Value.absent(),
     this.notebookUpdatedAt = const Value.absent(),
     this.data = const Value.absent(),
+    this.pages = const Value.absent(),
     this.files = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -8939,6 +9271,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
     required int pageCount,
     required DateTime notebookUpdatedAt,
     required Uint8List data,
+    this.pages = const Value.absent(),
     required String files,
     required DateTime createdAt,
     this.rowid = const Value.absent(),
@@ -8957,6 +9290,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
     Expression<int>? pageCount,
     Expression<DateTime>? notebookUpdatedAt,
     Expression<Uint8List>? data,
+    Expression<String>? pages,
     Expression<String>? files,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
@@ -8968,6 +9302,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
       if (pageCount != null) 'page_count': pageCount,
       if (notebookUpdatedAt != null) 'notebook_updated_at': notebookUpdatedAt,
       if (data != null) 'data': data,
+      if (pages != null) 'pages': pages,
       if (files != null) 'files': files,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
@@ -8981,6 +9316,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
     Value<int>? pageCount,
     Value<DateTime>? notebookUpdatedAt,
     Value<Uint8List>? data,
+    Value<String?>? pages,
     Value<String>? files,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
@@ -8992,6 +9328,7 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
       pageCount: pageCount ?? this.pageCount,
       notebookUpdatedAt: notebookUpdatedAt ?? this.notebookUpdatedAt,
       data: data ?? this.data,
+      pages: pages ?? this.pages,
       files: files ?? this.files,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
@@ -9019,6 +9356,9 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
     if (data.present) {
       map['data'] = Variable<Uint8List>(data.value);
     }
+    if (pages.present) {
+      map['pages'] = Variable<String>(pages.value);
+    }
     if (files.present) {
       map['files'] = Variable<String>(files.value);
     }
@@ -9040,9 +9380,377 @@ class NotebookVersionsCompanion extends UpdateCompanion<NotebookVersionRow> {
           ..write('pageCount: $pageCount, ')
           ..write('notebookUpdatedAt: $notebookUpdatedAt, ')
           ..write('data: $data, ')
+          ..write('pages: $pages, ')
           ..write('files: $files, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $VersionPagesTable extends VersionPages
+    with TableInfo<$VersionPagesTable, VersionPageRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VersionPagesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _notebookIdMeta = const VerificationMeta(
+    'notebookId',
+  );
+  @override
+  late final GeneratedColumn<String> notebookId = GeneratedColumn<String>(
+    'notebook_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pageIdMeta = const VerificationMeta('pageId');
+  @override
+  late final GeneratedColumn<String> pageId = GeneratedColumn<String>(
+    'page_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pageUpdatedAtMeta = const VerificationMeta(
+    'pageUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> pageUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'page_updated_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _dataMeta = const VerificationMeta('data');
+  @override
+  late final GeneratedColumn<Uint8List> data = GeneratedColumn<Uint8List>(
+    'data',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    notebookId,
+    pageId,
+    pageUpdatedAt,
+    data,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'version_pages';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<VersionPageRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('notebook_id')) {
+      context.handle(
+        _notebookIdMeta,
+        notebookId.isAcceptableOrUnknown(data['notebook_id']!, _notebookIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_notebookIdMeta);
+    }
+    if (data.containsKey('page_id')) {
+      context.handle(
+        _pageIdMeta,
+        pageId.isAcceptableOrUnknown(data['page_id']!, _pageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pageIdMeta);
+    }
+    if (data.containsKey('page_updated_at')) {
+      context.handle(
+        _pageUpdatedAtMeta,
+        pageUpdatedAt.isAcceptableOrUnknown(
+          data['page_updated_at']!,
+          _pageUpdatedAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_pageUpdatedAtMeta);
+    }
+    if (data.containsKey('data')) {
+      context.handle(
+        _dataMeta,
+        this.data.isAcceptableOrUnknown(data['data']!, _dataMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dataMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  VersionPageRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return VersionPageRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      notebookId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notebook_id'],
+      )!,
+      pageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}page_id'],
+      )!,
+      pageUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}page_updated_at'],
+      )!,
+      data: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}data'],
+      )!,
+    );
+  }
+
+  @override
+  $VersionPagesTable createAlias(String alias) {
+    return $VersionPagesTable(attachedDatabase, alias);
+  }
+}
+
+class VersionPageRow extends DataClass implements Insertable<VersionPageRow> {
+  final int id;
+  final String notebookId;
+  final String pageId;
+
+  /// When the page was last changed before this copy was made: it has
+  /// changed since if this is no longer the same.
+  final DateTime pageUpdatedAt;
+
+  /// The page as notebook files hold it (see NotebookData), gzipped.
+  final Uint8List data;
+  const VersionPageRow({
+    required this.id,
+    required this.notebookId,
+    required this.pageId,
+    required this.pageUpdatedAt,
+    required this.data,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['notebook_id'] = Variable<String>(notebookId);
+    map['page_id'] = Variable<String>(pageId);
+    map['page_updated_at'] = Variable<DateTime>(pageUpdatedAt);
+    map['data'] = Variable<Uint8List>(data);
+    return map;
+  }
+
+  VersionPagesCompanion toCompanion(bool nullToAbsent) {
+    return VersionPagesCompanion(
+      id: Value(id),
+      notebookId: Value(notebookId),
+      pageId: Value(pageId),
+      pageUpdatedAt: Value(pageUpdatedAt),
+      data: Value(data),
+    );
+  }
+
+  factory VersionPageRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return VersionPageRow(
+      id: serializer.fromJson<int>(json['id']),
+      notebookId: serializer.fromJson<String>(json['notebookId']),
+      pageId: serializer.fromJson<String>(json['pageId']),
+      pageUpdatedAt: serializer.fromJson<DateTime>(json['pageUpdatedAt']),
+      data: serializer.fromJson<Uint8List>(json['data']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'notebookId': serializer.toJson<String>(notebookId),
+      'pageId': serializer.toJson<String>(pageId),
+      'pageUpdatedAt': serializer.toJson<DateTime>(pageUpdatedAt),
+      'data': serializer.toJson<Uint8List>(data),
+    };
+  }
+
+  VersionPageRow copyWith({
+    int? id,
+    String? notebookId,
+    String? pageId,
+    DateTime? pageUpdatedAt,
+    Uint8List? data,
+  }) => VersionPageRow(
+    id: id ?? this.id,
+    notebookId: notebookId ?? this.notebookId,
+    pageId: pageId ?? this.pageId,
+    pageUpdatedAt: pageUpdatedAt ?? this.pageUpdatedAt,
+    data: data ?? this.data,
+  );
+  VersionPageRow copyWithCompanion(VersionPagesCompanion data) {
+    return VersionPageRow(
+      id: data.id.present ? data.id.value : this.id,
+      notebookId: data.notebookId.present
+          ? data.notebookId.value
+          : this.notebookId,
+      pageId: data.pageId.present ? data.pageId.value : this.pageId,
+      pageUpdatedAt: data.pageUpdatedAt.present
+          ? data.pageUpdatedAt.value
+          : this.pageUpdatedAt,
+      data: data.data.present ? data.data.value : this.data,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VersionPageRow(')
+          ..write('id: $id, ')
+          ..write('notebookId: $notebookId, ')
+          ..write('pageId: $pageId, ')
+          ..write('pageUpdatedAt: $pageUpdatedAt, ')
+          ..write('data: $data')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    notebookId,
+    pageId,
+    pageUpdatedAt,
+    $driftBlobEquality.hash(data),
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is VersionPageRow &&
+          other.id == this.id &&
+          other.notebookId == this.notebookId &&
+          other.pageId == this.pageId &&
+          other.pageUpdatedAt == this.pageUpdatedAt &&
+          $driftBlobEquality.equals(other.data, this.data));
+}
+
+class VersionPagesCompanion extends UpdateCompanion<VersionPageRow> {
+  final Value<int> id;
+  final Value<String> notebookId;
+  final Value<String> pageId;
+  final Value<DateTime> pageUpdatedAt;
+  final Value<Uint8List> data;
+  const VersionPagesCompanion({
+    this.id = const Value.absent(),
+    this.notebookId = const Value.absent(),
+    this.pageId = const Value.absent(),
+    this.pageUpdatedAt = const Value.absent(),
+    this.data = const Value.absent(),
+  });
+  VersionPagesCompanion.insert({
+    this.id = const Value.absent(),
+    required String notebookId,
+    required String pageId,
+    required DateTime pageUpdatedAt,
+    required Uint8List data,
+  }) : notebookId = Value(notebookId),
+       pageId = Value(pageId),
+       pageUpdatedAt = Value(pageUpdatedAt),
+       data = Value(data);
+  static Insertable<VersionPageRow> custom({
+    Expression<int>? id,
+    Expression<String>? notebookId,
+    Expression<String>? pageId,
+    Expression<DateTime>? pageUpdatedAt,
+    Expression<Uint8List>? data,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (notebookId != null) 'notebook_id': notebookId,
+      if (pageId != null) 'page_id': pageId,
+      if (pageUpdatedAt != null) 'page_updated_at': pageUpdatedAt,
+      if (data != null) 'data': data,
+    });
+  }
+
+  VersionPagesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? notebookId,
+    Value<String>? pageId,
+    Value<DateTime>? pageUpdatedAt,
+    Value<Uint8List>? data,
+  }) {
+    return VersionPagesCompanion(
+      id: id ?? this.id,
+      notebookId: notebookId ?? this.notebookId,
+      pageId: pageId ?? this.pageId,
+      pageUpdatedAt: pageUpdatedAt ?? this.pageUpdatedAt,
+      data: data ?? this.data,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (notebookId.present) {
+      map['notebook_id'] = Variable<String>(notebookId.value);
+    }
+    if (pageId.present) {
+      map['page_id'] = Variable<String>(pageId.value);
+    }
+    if (pageUpdatedAt.present) {
+      map['page_updated_at'] = Variable<DateTime>(pageUpdatedAt.value);
+    }
+    if (data.present) {
+      map['data'] = Variable<Uint8List>(data.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VersionPagesCompanion(')
+          ..write('id: $id, ')
+          ..write('notebookId: $notebookId, ')
+          ..write('pageId: $pageId, ')
+          ..write('pageUpdatedAt: $pageUpdatedAt, ')
+          ..write('data: $data')
           ..write(')'))
         .toString();
   }
@@ -9618,15 +10326,15 @@ class $PlanItemsTable extends PlanItems
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
   @override
-  late final GeneratedColumnWithTypeConverter<PlanKind, String> kind =
-      GeneratedColumn<String>(
-        'kind',
-        aliasedName,
-        false,
-        type: DriftSqlType.string,
-        requiredDuringInsert: true,
-      ).withConverter<PlanKind>($PlanItemsTable.$converterkind);
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
   static const VerificationMeta _startsAtMeta = const VerificationMeta(
     'startsAt',
   );
@@ -9674,6 +10382,17 @@ class $PlanItemsTable extends PlanItems
       'CHECK ("repeats_weekly" IN (0, 1))',
     ),
     defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _repeatRuleMeta = const VerificationMeta(
+    'repeatRule',
+  );
+  @override
+  late final GeneratedColumn<String> repeatRule = GeneratedColumn<String>(
+    'repeat_rule',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _notebookIdMeta = const VerificationMeta(
     'notebookId',
@@ -9723,6 +10442,29 @@ class $PlanItemsTable extends PlanItems
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _alarmMeta = const VerificationMeta('alarm');
+  @override
+  late final GeneratedColumn<bool> alarm = GeneratedColumn<bool>(
+    'alarm',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("alarm" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _subjectIdMeta = const VerificationMeta(
+    'subjectId',
+  );
+  @override
+  late final GeneratedColumn<String> subjectId = GeneratedColumn<String>(
+    'subject_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -9754,10 +10496,13 @@ class $PlanItemsTable extends PlanItems
     endsAt,
     allDay,
     repeatsWeekly,
+    repeatRule,
     notebookId,
     done,
     note,
     remindBefore,
+    alarm,
+    subjectId,
     createdAt,
     updatedAt,
   ];
@@ -9785,6 +10530,14 @@ class $PlanItemsTable extends PlanItems
       );
     } else if (isInserting) {
       context.missing(_titleMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
     }
     if (data.containsKey('starts_at')) {
       context.handle(
@@ -9815,6 +10568,12 @@ class $PlanItemsTable extends PlanItems
         ),
       );
     }
+    if (data.containsKey('repeat_rule')) {
+      context.handle(
+        _repeatRuleMeta,
+        repeatRule.isAcceptableOrUnknown(data['repeat_rule']!, _repeatRuleMeta),
+      );
+    }
     if (data.containsKey('notebook_id')) {
       context.handle(
         _notebookIdMeta,
@@ -9840,6 +10599,18 @@ class $PlanItemsTable extends PlanItems
           data['remind_before']!,
           _remindBeforeMeta,
         ),
+      );
+    }
+    if (data.containsKey('alarm')) {
+      context.handle(
+        _alarmMeta,
+        alarm.isAcceptableOrUnknown(data['alarm']!, _alarmMeta),
+      );
+    }
+    if (data.containsKey('subject_id')) {
+      context.handle(
+        _subjectIdMeta,
+        subjectId.isAcceptableOrUnknown(data['subject_id']!, _subjectIdMeta),
       );
     }
     if (data.containsKey('created_at')) {
@@ -9875,12 +10646,10 @@ class $PlanItemsTable extends PlanItems
         DriftSqlType.string,
         data['${effectivePrefix}title'],
       )!,
-      kind: $PlanItemsTable.$converterkind.fromSql(
-        attachedDatabase.typeMapping.read(
-          DriftSqlType.string,
-          data['${effectivePrefix}kind'],
-        )!,
-      ),
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
       startsAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}starts_at'],
@@ -9897,6 +10666,10 @@ class $PlanItemsTable extends PlanItems
         DriftSqlType.bool,
         data['${effectivePrefix}repeats_weekly'],
       )!,
+      repeatRule: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}repeat_rule'],
+      ),
       notebookId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}notebook_id'],
@@ -9913,6 +10686,14 @@ class $PlanItemsTable extends PlanItems
         DriftSqlType.int,
         data['${effectivePrefix}remind_before'],
       ),
+      alarm: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}alarm'],
+      ),
+      subjectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}subject_id'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -9928,19 +10709,25 @@ class $PlanItemsTable extends PlanItems
   $PlanItemsTable createAlias(String alias) {
     return $PlanItemsTable(attachedDatabase, alias);
   }
-
-  static JsonTypeConverter2<PlanKind, String, String> $converterkind =
-      const EnumNameConverter<PlanKind>(PlanKind.values);
 }
 
 class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
   final String id;
   final String title;
-  final PlanKind kind;
+
+  /// A `PlanKind.id`: the built-in kinds' names, or a kind the user made.
+  final String kind;
   final DateTime startsAt;
   final DateTime? endsAt;
   final bool allDay;
+
+  /// Whether it repeats at all. Kept for copies of the app from before
+  /// [repeatRule], which read it as every week.
   final bool repeatsWeekly;
+
+  /// When it repeats, as `Repeat.toJson` JSON; null for every week when
+  /// [repeatsWeekly] is set, as before there were other choices.
+  final String? repeatRule;
 
   /// Left empty when the notebook is deleted.
   final String? notebookId;
@@ -9949,6 +10736,13 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
 
   /// Minutes before the start to remind; null for none.
   final int? remindBefore;
+
+  /// Whether the reminder is an alarm; null for no, as in entries and
+  /// backups from before there were alarms.
+  final bool? alarm;
+
+  /// The `Subject.id` it's for, if any.
+  final String? subjectId;
   final DateTime createdAt;
   final DateTime updatedAt;
   const PlanItemRow({
@@ -9959,10 +10753,13 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     this.endsAt,
     required this.allDay,
     required this.repeatsWeekly,
+    this.repeatRule,
     this.notebookId,
     required this.done,
     required this.note,
     this.remindBefore,
+    this.alarm,
+    this.subjectId,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -9971,17 +10768,16 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['title'] = Variable<String>(title);
-    {
-      map['kind'] = Variable<String>(
-        $PlanItemsTable.$converterkind.toSql(kind),
-      );
-    }
+    map['kind'] = Variable<String>(kind);
     map['starts_at'] = Variable<DateTime>(startsAt);
     if (!nullToAbsent || endsAt != null) {
       map['ends_at'] = Variable<DateTime>(endsAt);
     }
     map['all_day'] = Variable<bool>(allDay);
     map['repeats_weekly'] = Variable<bool>(repeatsWeekly);
+    if (!nullToAbsent || repeatRule != null) {
+      map['repeat_rule'] = Variable<String>(repeatRule);
+    }
     if (!nullToAbsent || notebookId != null) {
       map['notebook_id'] = Variable<String>(notebookId);
     }
@@ -9989,6 +10785,12 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     map['note'] = Variable<String>(note);
     if (!nullToAbsent || remindBefore != null) {
       map['remind_before'] = Variable<int>(remindBefore);
+    }
+    if (!nullToAbsent || alarm != null) {
+      map['alarm'] = Variable<bool>(alarm);
+    }
+    if (!nullToAbsent || subjectId != null) {
+      map['subject_id'] = Variable<String>(subjectId);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -10006,6 +10808,9 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
           : Value(endsAt),
       allDay: Value(allDay),
       repeatsWeekly: Value(repeatsWeekly),
+      repeatRule: repeatRule == null && nullToAbsent
+          ? const Value.absent()
+          : Value(repeatRule),
       notebookId: notebookId == null && nullToAbsent
           ? const Value.absent()
           : Value(notebookId),
@@ -10014,6 +10819,12 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
       remindBefore: remindBefore == null && nullToAbsent
           ? const Value.absent()
           : Value(remindBefore),
+      alarm: alarm == null && nullToAbsent
+          ? const Value.absent()
+          : Value(alarm),
+      subjectId: subjectId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(subjectId),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -10027,17 +10838,18 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     return PlanItemRow(
       id: serializer.fromJson<String>(json['id']),
       title: serializer.fromJson<String>(json['title']),
-      kind: $PlanItemsTable.$converterkind.fromJson(
-        serializer.fromJson<String>(json['kind']),
-      ),
+      kind: serializer.fromJson<String>(json['kind']),
       startsAt: serializer.fromJson<DateTime>(json['startsAt']),
       endsAt: serializer.fromJson<DateTime?>(json['endsAt']),
       allDay: serializer.fromJson<bool>(json['allDay']),
       repeatsWeekly: serializer.fromJson<bool>(json['repeatsWeekly']),
+      repeatRule: serializer.fromJson<String?>(json['repeatRule']),
       notebookId: serializer.fromJson<String?>(json['notebookId']),
       done: serializer.fromJson<bool>(json['done']),
       note: serializer.fromJson<String>(json['note']),
       remindBefore: serializer.fromJson<int?>(json['remindBefore']),
+      alarm: serializer.fromJson<bool?>(json['alarm']),
+      subjectId: serializer.fromJson<String?>(json['subjectId']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -10048,17 +10860,18 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'title': serializer.toJson<String>(title),
-      'kind': serializer.toJson<String>(
-        $PlanItemsTable.$converterkind.toJson(kind),
-      ),
+      'kind': serializer.toJson<String>(kind),
       'startsAt': serializer.toJson<DateTime>(startsAt),
       'endsAt': serializer.toJson<DateTime?>(endsAt),
       'allDay': serializer.toJson<bool>(allDay),
       'repeatsWeekly': serializer.toJson<bool>(repeatsWeekly),
+      'repeatRule': serializer.toJson<String?>(repeatRule),
       'notebookId': serializer.toJson<String?>(notebookId),
       'done': serializer.toJson<bool>(done),
       'note': serializer.toJson<String>(note),
       'remindBefore': serializer.toJson<int?>(remindBefore),
+      'alarm': serializer.toJson<bool?>(alarm),
+      'subjectId': serializer.toJson<String?>(subjectId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -10067,15 +10880,18 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
   PlanItemRow copyWith({
     String? id,
     String? title,
-    PlanKind? kind,
+    String? kind,
     DateTime? startsAt,
     Value<DateTime?> endsAt = const Value.absent(),
     bool? allDay,
     bool? repeatsWeekly,
+    Value<String?> repeatRule = const Value.absent(),
     Value<String?> notebookId = const Value.absent(),
     bool? done,
     String? note,
     Value<int?> remindBefore = const Value.absent(),
+    Value<bool?> alarm = const Value.absent(),
+    Value<String?> subjectId = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => PlanItemRow(
@@ -10086,10 +10902,13 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     endsAt: endsAt.present ? endsAt.value : this.endsAt,
     allDay: allDay ?? this.allDay,
     repeatsWeekly: repeatsWeekly ?? this.repeatsWeekly,
+    repeatRule: repeatRule.present ? repeatRule.value : this.repeatRule,
     notebookId: notebookId.present ? notebookId.value : this.notebookId,
     done: done ?? this.done,
     note: note ?? this.note,
     remindBefore: remindBefore.present ? remindBefore.value : this.remindBefore,
+    alarm: alarm.present ? alarm.value : this.alarm,
+    subjectId: subjectId.present ? subjectId.value : this.subjectId,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -10104,6 +10923,9 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
       repeatsWeekly: data.repeatsWeekly.present
           ? data.repeatsWeekly.value
           : this.repeatsWeekly,
+      repeatRule: data.repeatRule.present
+          ? data.repeatRule.value
+          : this.repeatRule,
       notebookId: data.notebookId.present
           ? data.notebookId.value
           : this.notebookId,
@@ -10112,6 +10934,8 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
       remindBefore: data.remindBefore.present
           ? data.remindBefore.value
           : this.remindBefore,
+      alarm: data.alarm.present ? data.alarm.value : this.alarm,
+      subjectId: data.subjectId.present ? data.subjectId.value : this.subjectId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -10127,10 +10951,13 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
           ..write('endsAt: $endsAt, ')
           ..write('allDay: $allDay, ')
           ..write('repeatsWeekly: $repeatsWeekly, ')
+          ..write('repeatRule: $repeatRule, ')
           ..write('notebookId: $notebookId, ')
           ..write('done: $done, ')
           ..write('note: $note, ')
           ..write('remindBefore: $remindBefore, ')
+          ..write('alarm: $alarm, ')
+          ..write('subjectId: $subjectId, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -10146,10 +10973,13 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
     endsAt,
     allDay,
     repeatsWeekly,
+    repeatRule,
     notebookId,
     done,
     note,
     remindBefore,
+    alarm,
+    subjectId,
     createdAt,
     updatedAt,
   );
@@ -10164,10 +10994,13 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
           other.endsAt == this.endsAt &&
           other.allDay == this.allDay &&
           other.repeatsWeekly == this.repeatsWeekly &&
+          other.repeatRule == this.repeatRule &&
           other.notebookId == this.notebookId &&
           other.done == this.done &&
           other.note == this.note &&
           other.remindBefore == this.remindBefore &&
+          other.alarm == this.alarm &&
+          other.subjectId == this.subjectId &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -10175,15 +11008,18 @@ class PlanItemRow extends DataClass implements Insertable<PlanItemRow> {
 class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
   final Value<String> id;
   final Value<String> title;
-  final Value<PlanKind> kind;
+  final Value<String> kind;
   final Value<DateTime> startsAt;
   final Value<DateTime?> endsAt;
   final Value<bool> allDay;
   final Value<bool> repeatsWeekly;
+  final Value<String?> repeatRule;
   final Value<String?> notebookId;
   final Value<bool> done;
   final Value<String> note;
   final Value<int?> remindBefore;
+  final Value<bool?> alarm;
+  final Value<String?> subjectId;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -10195,10 +11031,13 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     this.endsAt = const Value.absent(),
     this.allDay = const Value.absent(),
     this.repeatsWeekly = const Value.absent(),
+    this.repeatRule = const Value.absent(),
     this.notebookId = const Value.absent(),
     this.done = const Value.absent(),
     this.note = const Value.absent(),
     this.remindBefore = const Value.absent(),
+    this.alarm = const Value.absent(),
+    this.subjectId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -10206,15 +11045,18 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
   PlanItemsCompanion.insert({
     required String id,
     required String title,
-    required PlanKind kind,
+    required String kind,
     required DateTime startsAt,
     this.endsAt = const Value.absent(),
     this.allDay = const Value.absent(),
     this.repeatsWeekly = const Value.absent(),
+    this.repeatRule = const Value.absent(),
     this.notebookId = const Value.absent(),
     this.done = const Value.absent(),
     this.note = const Value.absent(),
     this.remindBefore = const Value.absent(),
+    this.alarm = const Value.absent(),
+    this.subjectId = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -10232,10 +11074,13 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     Expression<DateTime>? endsAt,
     Expression<bool>? allDay,
     Expression<bool>? repeatsWeekly,
+    Expression<String>? repeatRule,
     Expression<String>? notebookId,
     Expression<bool>? done,
     Expression<String>? note,
     Expression<int>? remindBefore,
+    Expression<bool>? alarm,
+    Expression<String>? subjectId,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -10248,10 +11093,13 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
       if (endsAt != null) 'ends_at': endsAt,
       if (allDay != null) 'all_day': allDay,
       if (repeatsWeekly != null) 'repeats_weekly': repeatsWeekly,
+      if (repeatRule != null) 'repeat_rule': repeatRule,
       if (notebookId != null) 'notebook_id': notebookId,
       if (done != null) 'done': done,
       if (note != null) 'note': note,
       if (remindBefore != null) 'remind_before': remindBefore,
+      if (alarm != null) 'alarm': alarm,
+      if (subjectId != null) 'subject_id': subjectId,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -10261,15 +11109,18 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
   PlanItemsCompanion copyWith({
     Value<String>? id,
     Value<String>? title,
-    Value<PlanKind>? kind,
+    Value<String>? kind,
     Value<DateTime>? startsAt,
     Value<DateTime?>? endsAt,
     Value<bool>? allDay,
     Value<bool>? repeatsWeekly,
+    Value<String?>? repeatRule,
     Value<String?>? notebookId,
     Value<bool>? done,
     Value<String>? note,
     Value<int?>? remindBefore,
+    Value<bool?>? alarm,
+    Value<String?>? subjectId,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -10282,10 +11133,13 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
       endsAt: endsAt ?? this.endsAt,
       allDay: allDay ?? this.allDay,
       repeatsWeekly: repeatsWeekly ?? this.repeatsWeekly,
+      repeatRule: repeatRule ?? this.repeatRule,
       notebookId: notebookId ?? this.notebookId,
       done: done ?? this.done,
       note: note ?? this.note,
       remindBefore: remindBefore ?? this.remindBefore,
+      alarm: alarm ?? this.alarm,
+      subjectId: subjectId ?? this.subjectId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -10302,9 +11156,7 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
       map['title'] = Variable<String>(title.value);
     }
     if (kind.present) {
-      map['kind'] = Variable<String>(
-        $PlanItemsTable.$converterkind.toSql(kind.value),
-      );
+      map['kind'] = Variable<String>(kind.value);
     }
     if (startsAt.present) {
       map['starts_at'] = Variable<DateTime>(startsAt.value);
@@ -10318,6 +11170,9 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     if (repeatsWeekly.present) {
       map['repeats_weekly'] = Variable<bool>(repeatsWeekly.value);
     }
+    if (repeatRule.present) {
+      map['repeat_rule'] = Variable<String>(repeatRule.value);
+    }
     if (notebookId.present) {
       map['notebook_id'] = Variable<String>(notebookId.value);
     }
@@ -10329,6 +11184,12 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
     }
     if (remindBefore.present) {
       map['remind_before'] = Variable<int>(remindBefore.value);
+    }
+    if (alarm.present) {
+      map['alarm'] = Variable<bool>(alarm.value);
+    }
+    if (subjectId.present) {
+      map['subject_id'] = Variable<String>(subjectId.value);
     }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
@@ -10352,10 +11213,13 @@ class PlanItemsCompanion extends UpdateCompanion<PlanItemRow> {
           ..write('endsAt: $endsAt, ')
           ..write('allDay: $allDay, ')
           ..write('repeatsWeekly: $repeatsWeekly, ')
+          ..write('repeatRule: $repeatRule, ')
           ..write('notebookId: $notebookId, ')
           ..write('done: $done, ')
           ..write('note: $note, ')
           ..write('remindBefore: $remindBefore, ')
+          ..write('alarm: $alarm, ')
+          ..write('subjectId: $subjectId, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -10428,6 +11292,17 @@ class $PageWordsTable extends PageWords
       'CHECK ("handwriting_read" IN (0, 1))',
     ),
   );
+  static const VerificationMeta _handwritingMeta = const VerificationMeta(
+    'handwriting',
+  );
+  @override
+  late final GeneratedColumn<String> handwriting = GeneratedColumn<String>(
+    'handwriting',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     pageId,
@@ -10435,6 +11310,7 @@ class $PageWordsTable extends PageWords
     words,
     pageUpdatedAt,
     handwritingRead,
+    handwriting,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -10494,6 +11370,15 @@ class $PageWordsTable extends PageWords
     } else if (isInserting) {
       context.missing(_handwritingReadMeta);
     }
+    if (data.containsKey('handwriting')) {
+      context.handle(
+        _handwritingMeta,
+        handwriting.isAcceptableOrUnknown(
+          data['handwriting']!,
+          _handwritingMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -10523,6 +11408,10 @@ class $PageWordsTable extends PageWords
         DriftSqlType.bool,
         data['${effectivePrefix}handwriting_read'],
       )!,
+      handwriting: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}handwriting'],
+      ),
     );
   }
 
@@ -10543,12 +11432,17 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
   /// False if it has handwriting that couldn't be read yet, because its
   /// language wasn't on the phone.
   final bool handwritingRead;
+
+  /// The page's lines of handwriting and where each word is on it, as JSON:
+  /// see `SearchRepository`. Null if they couldn't be read yet.
+  final String? handwriting;
   const PageWordsRow({
     required this.pageId,
     required this.notebookId,
     required this.words,
     required this.pageUpdatedAt,
     required this.handwritingRead,
+    this.handwriting,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -10558,6 +11452,9 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
     map['words'] = Variable<String>(words);
     map['page_updated_at'] = Variable<DateTime>(pageUpdatedAt);
     map['handwriting_read'] = Variable<bool>(handwritingRead);
+    if (!nullToAbsent || handwriting != null) {
+      map['handwriting'] = Variable<String>(handwriting);
+    }
     return map;
   }
 
@@ -10568,6 +11465,9 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
       words: Value(words),
       pageUpdatedAt: Value(pageUpdatedAt),
       handwritingRead: Value(handwritingRead),
+      handwriting: handwriting == null && nullToAbsent
+          ? const Value.absent()
+          : Value(handwriting),
     );
   }
 
@@ -10582,6 +11482,7 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
       words: serializer.fromJson<String>(json['words']),
       pageUpdatedAt: serializer.fromJson<DateTime>(json['pageUpdatedAt']),
       handwritingRead: serializer.fromJson<bool>(json['handwritingRead']),
+      handwriting: serializer.fromJson<String?>(json['handwriting']),
     );
   }
   @override
@@ -10593,6 +11494,7 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
       'words': serializer.toJson<String>(words),
       'pageUpdatedAt': serializer.toJson<DateTime>(pageUpdatedAt),
       'handwritingRead': serializer.toJson<bool>(handwritingRead),
+      'handwriting': serializer.toJson<String?>(handwriting),
     };
   }
 
@@ -10602,12 +11504,14 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
     String? words,
     DateTime? pageUpdatedAt,
     bool? handwritingRead,
+    Value<String?> handwriting = const Value.absent(),
   }) => PageWordsRow(
     pageId: pageId ?? this.pageId,
     notebookId: notebookId ?? this.notebookId,
     words: words ?? this.words,
     pageUpdatedAt: pageUpdatedAt ?? this.pageUpdatedAt,
     handwritingRead: handwritingRead ?? this.handwritingRead,
+    handwriting: handwriting.present ? handwriting.value : this.handwriting,
   );
   PageWordsRow copyWithCompanion(PageWordsCompanion data) {
     return PageWordsRow(
@@ -10622,6 +11526,9 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
       handwritingRead: data.handwritingRead.present
           ? data.handwritingRead.value
           : this.handwritingRead,
+      handwriting: data.handwriting.present
+          ? data.handwriting.value
+          : this.handwriting,
     );
   }
 
@@ -10632,14 +11539,21 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
           ..write('notebookId: $notebookId, ')
           ..write('words: $words, ')
           ..write('pageUpdatedAt: $pageUpdatedAt, ')
-          ..write('handwritingRead: $handwritingRead')
+          ..write('handwritingRead: $handwritingRead, ')
+          ..write('handwriting: $handwriting')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(pageId, notebookId, words, pageUpdatedAt, handwritingRead);
+  int get hashCode => Object.hash(
+    pageId,
+    notebookId,
+    words,
+    pageUpdatedAt,
+    handwritingRead,
+    handwriting,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -10648,7 +11562,8 @@ class PageWordsRow extends DataClass implements Insertable<PageWordsRow> {
           other.notebookId == this.notebookId &&
           other.words == this.words &&
           other.pageUpdatedAt == this.pageUpdatedAt &&
-          other.handwritingRead == this.handwritingRead);
+          other.handwritingRead == this.handwritingRead &&
+          other.handwriting == this.handwriting);
 }
 
 class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
@@ -10657,6 +11572,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
   final Value<String> words;
   final Value<DateTime> pageUpdatedAt;
   final Value<bool> handwritingRead;
+  final Value<String?> handwriting;
   final Value<int> rowid;
   const PageWordsCompanion({
     this.pageId = const Value.absent(),
@@ -10664,6 +11580,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
     this.words = const Value.absent(),
     this.pageUpdatedAt = const Value.absent(),
     this.handwritingRead = const Value.absent(),
+    this.handwriting = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PageWordsCompanion.insert({
@@ -10672,6 +11589,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
     required String words,
     required DateTime pageUpdatedAt,
     required bool handwritingRead,
+    this.handwriting = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : pageId = Value(pageId),
        notebookId = Value(notebookId),
@@ -10684,6 +11602,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
     Expression<String>? words,
     Expression<DateTime>? pageUpdatedAt,
     Expression<bool>? handwritingRead,
+    Expression<String>? handwriting,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -10692,6 +11611,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
       if (words != null) 'words': words,
       if (pageUpdatedAt != null) 'page_updated_at': pageUpdatedAt,
       if (handwritingRead != null) 'handwriting_read': handwritingRead,
+      if (handwriting != null) 'handwriting': handwriting,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -10702,6 +11622,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
     Value<String>? words,
     Value<DateTime>? pageUpdatedAt,
     Value<bool>? handwritingRead,
+    Value<String?>? handwriting,
     Value<int>? rowid,
   }) {
     return PageWordsCompanion(
@@ -10710,6 +11631,7 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
       words: words ?? this.words,
       pageUpdatedAt: pageUpdatedAt ?? this.pageUpdatedAt,
       handwritingRead: handwritingRead ?? this.handwritingRead,
+      handwriting: handwriting ?? this.handwriting,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -10732,6 +11654,9 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
     if (handwritingRead.present) {
       map['handwriting_read'] = Variable<bool>(handwritingRead.value);
     }
+    if (handwriting.present) {
+      map['handwriting'] = Variable<String>(handwriting.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -10746,6 +11671,329 @@ class PageWordsCompanion extends UpdateCompanion<PageWordsRow> {
           ..write('words: $words, ')
           ..write('pageUpdatedAt: $pageUpdatedAt, ')
           ..write('handwritingRead: $handwritingRead, ')
+          ..write('handwriting: $handwriting, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $PdfScanWordsTable extends PdfScanWords
+    with TableInfo<$PdfScanWordsTable, PdfScanWordsRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PdfScanWordsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _pdfFileIdMeta = const VerificationMeta(
+    'pdfFileId',
+  );
+  @override
+  late final GeneratedColumn<String> pdfFileId = GeneratedColumn<String>(
+    'pdf_file_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES pdf_files (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _pageIndexMeta = const VerificationMeta(
+    'pageIndex',
+  );
+  @override
+  late final GeneratedColumn<int> pageIndex = GeneratedColumn<int>(
+    'page_index',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _wordsMeta = const VerificationMeta('words');
+  @override
+  late final GeneratedColumn<String> words = GeneratedColumn<String>(
+    'words',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _placesMeta = const VerificationMeta('places');
+  @override
+  late final GeneratedColumn<String> places = GeneratedColumn<String>(
+    'places',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [pdfFileId, pageIndex, words, places];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'pdf_scan_words';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PdfScanWordsRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('pdf_file_id')) {
+      context.handle(
+        _pdfFileIdMeta,
+        pdfFileId.isAcceptableOrUnknown(data['pdf_file_id']!, _pdfFileIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pdfFileIdMeta);
+    }
+    if (data.containsKey('page_index')) {
+      context.handle(
+        _pageIndexMeta,
+        pageIndex.isAcceptableOrUnknown(data['page_index']!, _pageIndexMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pageIndexMeta);
+    }
+    if (data.containsKey('words')) {
+      context.handle(
+        _wordsMeta,
+        words.isAcceptableOrUnknown(data['words']!, _wordsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_wordsMeta);
+    }
+    if (data.containsKey('places')) {
+      context.handle(
+        _placesMeta,
+        places.isAcceptableOrUnknown(data['places']!, _placesMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {pdfFileId, pageIndex};
+  @override
+  PdfScanWordsRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PdfScanWordsRow(
+      pdfFileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}pdf_file_id'],
+      )!,
+      pageIndex: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}page_index'],
+      )!,
+      words: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}words'],
+      )!,
+      places: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}places'],
+      ),
+    );
+  }
+
+  @override
+  $PdfScanWordsTable createAlias(String alias) {
+    return $PdfScanWordsTable(attachedDatabase, alias);
+  }
+}
+
+class PdfScanWordsRow extends DataClass implements Insertable<PdfScanWordsRow> {
+  final String pdfFileId;
+
+  /// Zero-based page number in that file.
+  final int pageIndex;
+
+  /// Empty if there's nothing to read on the page.
+  final String words;
+
+  /// Where each of [words] is, in points, as JSON: see `PlacedWords`. Null
+  /// if they were read before this was kept.
+  final String? places;
+  const PdfScanWordsRow({
+    required this.pdfFileId,
+    required this.pageIndex,
+    required this.words,
+    this.places,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['pdf_file_id'] = Variable<String>(pdfFileId);
+    map['page_index'] = Variable<int>(pageIndex);
+    map['words'] = Variable<String>(words);
+    if (!nullToAbsent || places != null) {
+      map['places'] = Variable<String>(places);
+    }
+    return map;
+  }
+
+  PdfScanWordsCompanion toCompanion(bool nullToAbsent) {
+    return PdfScanWordsCompanion(
+      pdfFileId: Value(pdfFileId),
+      pageIndex: Value(pageIndex),
+      words: Value(words),
+      places: places == null && nullToAbsent
+          ? const Value.absent()
+          : Value(places),
+    );
+  }
+
+  factory PdfScanWordsRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PdfScanWordsRow(
+      pdfFileId: serializer.fromJson<String>(json['pdfFileId']),
+      pageIndex: serializer.fromJson<int>(json['pageIndex']),
+      words: serializer.fromJson<String>(json['words']),
+      places: serializer.fromJson<String?>(json['places']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'pdfFileId': serializer.toJson<String>(pdfFileId),
+      'pageIndex': serializer.toJson<int>(pageIndex),
+      'words': serializer.toJson<String>(words),
+      'places': serializer.toJson<String?>(places),
+    };
+  }
+
+  PdfScanWordsRow copyWith({
+    String? pdfFileId,
+    int? pageIndex,
+    String? words,
+    Value<String?> places = const Value.absent(),
+  }) => PdfScanWordsRow(
+    pdfFileId: pdfFileId ?? this.pdfFileId,
+    pageIndex: pageIndex ?? this.pageIndex,
+    words: words ?? this.words,
+    places: places.present ? places.value : this.places,
+  );
+  PdfScanWordsRow copyWithCompanion(PdfScanWordsCompanion data) {
+    return PdfScanWordsRow(
+      pdfFileId: data.pdfFileId.present ? data.pdfFileId.value : this.pdfFileId,
+      pageIndex: data.pageIndex.present ? data.pageIndex.value : this.pageIndex,
+      words: data.words.present ? data.words.value : this.words,
+      places: data.places.present ? data.places.value : this.places,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PdfScanWordsRow(')
+          ..write('pdfFileId: $pdfFileId, ')
+          ..write('pageIndex: $pageIndex, ')
+          ..write('words: $words, ')
+          ..write('places: $places')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(pdfFileId, pageIndex, words, places);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PdfScanWordsRow &&
+          other.pdfFileId == this.pdfFileId &&
+          other.pageIndex == this.pageIndex &&
+          other.words == this.words &&
+          other.places == this.places);
+}
+
+class PdfScanWordsCompanion extends UpdateCompanion<PdfScanWordsRow> {
+  final Value<String> pdfFileId;
+  final Value<int> pageIndex;
+  final Value<String> words;
+  final Value<String?> places;
+  final Value<int> rowid;
+  const PdfScanWordsCompanion({
+    this.pdfFileId = const Value.absent(),
+    this.pageIndex = const Value.absent(),
+    this.words = const Value.absent(),
+    this.places = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PdfScanWordsCompanion.insert({
+    required String pdfFileId,
+    required int pageIndex,
+    required String words,
+    this.places = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : pdfFileId = Value(pdfFileId),
+       pageIndex = Value(pageIndex),
+       words = Value(words);
+  static Insertable<PdfScanWordsRow> custom({
+    Expression<String>? pdfFileId,
+    Expression<int>? pageIndex,
+    Expression<String>? words,
+    Expression<String>? places,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (pdfFileId != null) 'pdf_file_id': pdfFileId,
+      if (pageIndex != null) 'page_index': pageIndex,
+      if (words != null) 'words': words,
+      if (places != null) 'places': places,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PdfScanWordsCompanion copyWith({
+    Value<String>? pdfFileId,
+    Value<int>? pageIndex,
+    Value<String>? words,
+    Value<String?>? places,
+    Value<int>? rowid,
+  }) {
+    return PdfScanWordsCompanion(
+      pdfFileId: pdfFileId ?? this.pdfFileId,
+      pageIndex: pageIndex ?? this.pageIndex,
+      words: words ?? this.words,
+      places: places ?? this.places,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (pdfFileId.present) {
+      map['pdf_file_id'] = Variable<String>(pdfFileId.value);
+    }
+    if (pageIndex.present) {
+      map['page_index'] = Variable<int>(pageIndex.value);
+    }
+    if (words.present) {
+      map['words'] = Variable<String>(words.value);
+    }
+    if (places.present) {
+      map['places'] = Variable<String>(places.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PdfScanWordsCompanion(')
+          ..write('pdfFileId: $pdfFileId, ')
+          ..write('pageIndex: $pageIndex, ')
+          ..write('words: $words, ')
+          ..write('places: $places, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10774,12 +12022,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $NotebookVersionsTable notebookVersions = $NotebookVersionsTable(
     this,
   );
+  late final $VersionPagesTable versionPages = $VersionPagesTable(this);
   late final $UndoHistoriesTable undoHistories = $UndoHistoriesTable(this);
   late final $BinnedNotebooksTable binnedNotebooks = $BinnedNotebooksTable(
     this,
   );
   late final $PlanItemsTable planItems = $PlanItemsTable(this);
   late final $PageWordsTable pageWords = $PageWordsTable(this);
+  late final $PdfScanWordsTable pdfScanWords = $PdfScanWordsTable(this);
   late final Index pdfFilesByNotebook = Index(
     'pdf_files_by_notebook',
     'CREATE INDEX pdf_files_by_notebook ON pdf_files (notebook_id)',
@@ -10791,6 +12041,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final Index strokesByPage = Index(
     'strokes_by_page',
     'CREATE INDEX strokes_by_page ON strokes (page_id, started_at)',
+  );
+  late final Index strokesTape = Index(
+    'strokes_tape',
+    'CREATE INDEX strokes_tape ON strokes (page_id) WHERE tool = \'tape\'',
   );
   late final Index imageFilesByNotebook = Index(
     'image_files_by_notebook',
@@ -10828,6 +12082,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'versions_by_notebook',
     'CREATE INDEX versions_by_notebook ON notebook_versions (notebook_id, created_at)',
   );
+  late final Index versionPagesByNotebook = Index(
+    'version_pages_by_notebook',
+    'CREATE INDEX version_pages_by_notebook ON version_pages (notebook_id, page_id)',
+  );
   late final Index planItemsByStart = Index(
     'plan_items_by_start',
     'CREATE INDEX plan_items_by_start ON plan_items (starts_at)',
@@ -10854,13 +12112,16 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     flashcards,
     quizzes,
     notebookVersions,
+    versionPages,
     undoHistories,
     binnedNotebooks,
     planItems,
     pageWords,
+    pdfScanWords,
     pdfFilesByNotebook,
     pagesByNotebook,
     strokesByPage,
+    strokesTape,
     imageFilesByNotebook,
     pageImagesByPage,
     pageTextsByPage,
@@ -10870,6 +12131,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     stickerTextsBySticker,
     flashcardsByNotebook,
     versionsByNotebook,
+    versionPagesByNotebook,
     planItemsByStart,
   ];
   @override
@@ -10992,6 +12254,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('page_words', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'pdf_files',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('pdf_scan_words', kind: UpdateKind.delete)],
     ),
   ]);
   @override
@@ -12179,6 +13448,24 @@ final class $$PdfFilesTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$PdfScanWordsTable, List<PdfScanWordsRow>>
+  _pdfScanWordsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.pdfScanWords,
+    aliasName: 'pdf_files__id__pdf_scan_words__pdf_file_id',
+  );
+
+  $$PdfScanWordsTableProcessedTableManager get pdfScanWordsRefs {
+    final manager = $$PdfScanWordsTableTableManager(
+      $_db,
+      $_db.pdfScanWords,
+    ).filter((f) => f.pdfFileId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_pdfScanWordsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$PdfFilesTableFilterComposer
@@ -12254,6 +13541,31 @@ class $$PdfFilesTableFilterComposer
           }) => $$PagesTableFilterComposer(
             $db: $db,
             $table: $db.pages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> pdfScanWordsRefs(
+    Expression<bool> Function($$PdfScanWordsTableFilterComposer f) f,
+  ) {
+    final $$PdfScanWordsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pdfScanWords,
+      getReferencedColumn: (t) => t.pdfFileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfScanWordsTableFilterComposer(
+            $db: $db,
+            $table: $db.pdfScanWords,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -12393,6 +13705,31 @@ class $$PdfFilesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> pdfScanWordsRefs<T extends Object>(
+    Expression<T> Function($$PdfScanWordsTableAnnotationComposer a) f,
+  ) {
+    final $$PdfScanWordsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.pdfScanWords,
+      getReferencedColumn: (t) => t.pdfFileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfScanWordsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.pdfScanWords,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$PdfFilesTableTableManager
@@ -12408,7 +13745,11 @@ class $$PdfFilesTableTableManager
           $$PdfFilesTableUpdateCompanionBuilder,
           (PdfFileRow, $$PdfFilesTableReferences),
           PdfFileRow,
-          PrefetchHooks Function({bool notebookId, bool pagesRefs})
+          PrefetchHooks Function({
+            bool notebookId,
+            bool pagesRefs,
+            bool pdfScanWordsRefs,
+          })
         > {
   $$PdfFilesTableTableManager(_$AppDatabase db, $PdfFilesTable table)
     : super(
@@ -12465,62 +13806,94 @@ class $$PdfFilesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({notebookId = false, pagesRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (pagesRefs) db.pages],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (notebookId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.notebookId,
-                        referencedTable: $$PdfFilesTableReferences
-                            ._notebookIdTable(db),
-                        referencedColumn: $$PdfFilesTableReferences
-                            ._notebookIdTable(db)
-                            .id,
-                      ) as T;
-                    }
+          prefetchHooksCallback:
+              ({
+                notebookId = false,
+                pagesRefs = false,
+                pdfScanWordsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (pagesRefs) db.pages,
+                    if (pdfScanWordsRefs) db.pdfScanWords,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (notebookId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.notebookId,
+                            referencedTable: $$PdfFilesTableReferences
+                                ._notebookIdTable(db),
+                            referencedColumn: $$PdfFilesTableReferences
+                                ._notebookIdTable(db)
+                                .id,
+                          ) as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (pagesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          PdfFileRow,
+                          $PdfFilesTable,
+                          PageRow,
+                          $PagesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PdfFilesTableReferences
+                              ._pagesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PdfFilesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).pagesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'pdf_file_id',
+                          typedResults: items,
+                        ),
+                      if (pdfScanWordsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          PdfFileRow,
+                          $PdfFilesTable,
+                          PdfScanWordsRow,
+                          $PdfScanWordsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PdfFilesTableReferences
+                              ._pdfScanWordsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PdfFilesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).pdfScanWordsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'pdf_file_id',
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (pagesRefs)
-                    await $_getPrefetchedDataByColumns<
-                      PdfFileRow,
-                      $PdfFilesTable,
-                      PageRow,
-                      $PagesTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$PdfFilesTableReferences
-                          ._pagesRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$PdfFilesTableReferences(db, table, p0).pagesRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'pdf_file_id',
-                      typedResults: items,
-                    ),
-                ];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -12537,7 +13910,11 @@ typedef $$PdfFilesTableProcessedTableManager =
       $$PdfFilesTableUpdateCompanionBuilder,
       (PdfFileRow, $$PdfFilesTableReferences),
       PdfFileRow,
-      PrefetchHooks Function({bool notebookId, bool pagesRefs})
+      PrefetchHooks Function({
+        bool notebookId,
+        bool pagesRefs,
+        bool pdfScanWordsRefs,
+      })
     >;
 typedef $$PagesTableCreateCompanionBuilder = PagesCompanion Function({
   required String id,
@@ -14971,6 +16348,9 @@ typedef $$PageTextsTableCreateCompanionBuilder = PageTextsCompanion Function({
   required double width,
   required double height,
   Value<double> rotation,
+  Value<String?> link,
+  Value<String?> tableLook,
+  Value<String?> look,
   required DateTime addedAt,
   required DateTime createdAt,
   required DateTime updatedAt,
@@ -14988,6 +16368,9 @@ typedef $$PageTextsTableUpdateCompanionBuilder = PageTextsCompanion Function({
   Value<double> width,
   Value<double> height,
   Value<double> rotation,
+  Value<String?> link,
+  Value<String?> tableLook,
+  Value<String?> look,
   Value<DateTime> addedAt,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -15072,6 +16455,21 @@ class $$PageTextsTableFilterComposer
 
   ColumnFilters<double> get rotation => $composableBuilder(
     column: $table.rotation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get link => $composableBuilder(
+    column: $table.link,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tableLook => $composableBuilder(
+    column: $table.tableLook,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get look => $composableBuilder(
+    column: $table.look,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -15173,6 +16571,21 @@ class $$PageTextsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get link => $composableBuilder(
+    column: $table.link,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tableLook => $composableBuilder(
+    column: $table.tableLook,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get look => $composableBuilder(
+    column: $table.look,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get addedAt => $composableBuilder(
     column: $table.addedAt,
     builder: (column) => ColumnOrderings(column),
@@ -15251,6 +16664,15 @@ class $$PageTextsTableAnnotationComposer
   GeneratedColumn<double> get rotation =>
       $composableBuilder(column: $table.rotation, builder: (column) => column);
 
+  GeneratedColumn<String> get link =>
+      $composableBuilder(column: $table.link, builder: (column) => column);
+
+  GeneratedColumn<String> get tableLook =>
+      $composableBuilder(column: $table.tableLook, builder: (column) => column);
+
+  GeneratedColumn<String> get look =>
+      $composableBuilder(column: $table.look, builder: (column) => column);
+
   GeneratedColumn<DateTime> get addedAt =>
       $composableBuilder(column: $table.addedAt, builder: (column) => column);
 
@@ -15323,6 +16745,9 @@ class $$PageTextsTableTableManager
                 Value<double> width = const Value.absent(),
                 Value<double> height = const Value.absent(),
                 Value<double> rotation = const Value.absent(),
+                Value<String?> link = const Value.absent(),
+                Value<String?> tableLook = const Value.absent(),
+                Value<String?> look = const Value.absent(),
                 Value<DateTime> addedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -15339,6 +16764,9 @@ class $$PageTextsTableTableManager
                 width: width,
                 height: height,
                 rotation: rotation,
+                link: link,
+                tableLook: tableLook,
+                look: look,
                 addedAt: addedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -15357,6 +16785,9 @@ class $$PageTextsTableTableManager
                 required double width,
                 required double height,
                 Value<double> rotation = const Value.absent(),
+                Value<String?> link = const Value.absent(),
+                Value<String?> tableLook = const Value.absent(),
+                Value<String?> look = const Value.absent(),
                 required DateTime addedAt,
                 required DateTime createdAt,
                 required DateTime updatedAt,
@@ -15373,6 +16804,9 @@ class $$PageTextsTableTableManager
                 width: width,
                 height: height,
                 rotation: rotation,
+                link: link,
+                tableLook: tableLook,
+                look: look,
                 addedAt: addedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -17319,6 +18753,9 @@ typedef $$StickerTextsTableCreateCompanionBuilder =
       required double width,
       required double height,
       Value<double> rotation,
+      Value<String?> link,
+      Value<String?> tableLook,
+      Value<String?> look,
       Value<int> rowid,
     });
 typedef $$StickerTextsTableUpdateCompanionBuilder =
@@ -17335,6 +18772,9 @@ typedef $$StickerTextsTableUpdateCompanionBuilder =
       Value<double> width,
       Value<double> height,
       Value<double> rotation,
+      Value<String?> link,
+      Value<String?> tableLook,
+      Value<String?> look,
       Value<int> rowid,
     });
 
@@ -17421,6 +18861,21 @@ class $$StickerTextsTableFilterComposer
 
   ColumnFilters<double> get rotation => $composableBuilder(
     column: $table.rotation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get link => $composableBuilder(
+    column: $table.link,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tableLook => $composableBuilder(
+    column: $table.tableLook,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get look => $composableBuilder(
+    column: $table.look,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -17512,6 +18967,21 @@ class $$StickerTextsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get link => $composableBuilder(
+    column: $table.link,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tableLook => $composableBuilder(
+    column: $table.tableLook,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get look => $composableBuilder(
+    column: $table.look,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$StickersTableOrderingComposer get stickerId {
     final $$StickersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -17578,6 +19048,15 @@ class $$StickerTextsTableAnnotationComposer
   GeneratedColumn<double> get rotation =>
       $composableBuilder(column: $table.rotation, builder: (column) => column);
 
+  GeneratedColumn<String> get link =>
+      $composableBuilder(column: $table.link, builder: (column) => column);
+
+  GeneratedColumn<String> get tableLook =>
+      $composableBuilder(column: $table.tableLook, builder: (column) => column);
+
+  GeneratedColumn<String> get look =>
+      $composableBuilder(column: $table.look, builder: (column) => column);
+
   $$StickersTableAnnotationComposer get stickerId {
     final $$StickersTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -17642,6 +19121,9 @@ class $$StickerTextsTableTableManager
                 Value<double> width = const Value.absent(),
                 Value<double> height = const Value.absent(),
                 Value<double> rotation = const Value.absent(),
+                Value<String?> link = const Value.absent(),
+                Value<String?> tableLook = const Value.absent(),
+                Value<String?> look = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StickerTextsCompanion(
                 id: id,
@@ -17656,6 +19138,9 @@ class $$StickerTextsTableTableManager
                 width: width,
                 height: height,
                 rotation: rotation,
+                link: link,
+                tableLook: tableLook,
+                look: look,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -17672,6 +19157,9 @@ class $$StickerTextsTableTableManager
                 required double width,
                 required double height,
                 Value<double> rotation = const Value.absent(),
+                Value<String?> link = const Value.absent(),
+                Value<String?> tableLook = const Value.absent(),
+                Value<String?> look = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StickerTextsCompanion.insert(
                 id: id,
@@ -17686,6 +19174,9 @@ class $$StickerTextsTableTableManager
                 width: width,
                 height: height,
                 rotation: rotation,
+                link: link,
+                tableLook: tableLook,
+                look: look,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -18700,6 +20191,7 @@ typedef $$NotebookVersionsTableCreateCompanionBuilder =
       required int pageCount,
       required DateTime notebookUpdatedAt,
       required Uint8List data,
+      Value<String?> pages,
       required String files,
       required DateTime createdAt,
       Value<int> rowid,
@@ -18712,6 +20204,7 @@ typedef $$NotebookVersionsTableUpdateCompanionBuilder =
       Value<int> pageCount,
       Value<DateTime> notebookUpdatedAt,
       Value<Uint8List> data,
+      Value<String?> pages,
       Value<String> files,
       Value<DateTime> createdAt,
       Value<int> rowid,
@@ -18753,6 +20246,11 @@ class $$NotebookVersionsTableFilterComposer
 
   ColumnFilters<Uint8List> get data => $composableBuilder(
     column: $table.data,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get pages => $composableBuilder(
+    column: $table.pages,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -18806,6 +20304,11 @@ class $$NotebookVersionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get pages => $composableBuilder(
+    column: $table.pages,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get files => $composableBuilder(
     column: $table.files,
     builder: (column) => ColumnOrderings(column),
@@ -18847,6 +20350,9 @@ class $$NotebookVersionsTableAnnotationComposer
 
   GeneratedColumn<Uint8List> get data =>
       $composableBuilder(column: $table.data, builder: (column) => column);
+
+  GeneratedColumn<String> get pages =>
+      $composableBuilder(column: $table.pages, builder: (column) => column);
 
   GeneratedColumn<String> get files =>
       $composableBuilder(column: $table.files, builder: (column) => column);
@@ -18898,6 +20404,7 @@ class $$NotebookVersionsTableTableManager
                 Value<int> pageCount = const Value.absent(),
                 Value<DateTime> notebookUpdatedAt = const Value.absent(),
                 Value<Uint8List> data = const Value.absent(),
+                Value<String?> pages = const Value.absent(),
                 Value<String> files = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -18908,6 +20415,7 @@ class $$NotebookVersionsTableTableManager
                 pageCount: pageCount,
                 notebookUpdatedAt: notebookUpdatedAt,
                 data: data,
+                pages: pages,
                 files: files,
                 createdAt: createdAt,
                 rowid: rowid,
@@ -18920,6 +20428,7 @@ class $$NotebookVersionsTableTableManager
                 required int pageCount,
                 required DateTime notebookUpdatedAt,
                 required Uint8List data,
+                Value<String?> pages = const Value.absent(),
                 required String files,
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
@@ -18930,6 +20439,7 @@ class $$NotebookVersionsTableTableManager
                 pageCount: pageCount,
                 notebookUpdatedAt: notebookUpdatedAt,
                 data: data,
+                pages: pages,
                 files: files,
                 createdAt: createdAt,
                 rowid: rowid,
@@ -18972,6 +20482,213 @@ typedef $$NotebookVersionsTableProcessedTableManager =
         >,
       ),
       NotebookVersionRow,
+      PrefetchHooks Function()
+    >;
+typedef $$VersionPagesTableCreateCompanionBuilder =
+    VersionPagesCompanion Function({
+      Value<int> id,
+      required String notebookId,
+      required String pageId,
+      required DateTime pageUpdatedAt,
+      required Uint8List data,
+    });
+typedef $$VersionPagesTableUpdateCompanionBuilder =
+    VersionPagesCompanion Function({
+      Value<int> id,
+      Value<String> notebookId,
+      Value<String> pageId,
+      Value<DateTime> pageUpdatedAt,
+      Value<Uint8List> data,
+    });
+
+class $$VersionPagesTableFilterComposer
+    extends Composer<_$AppDatabase, $VersionPagesTable> {
+  $$VersionPagesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notebookId => $composableBuilder(
+    column: $table.notebookId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get pageId => $composableBuilder(
+    column: $table.pageId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get pageUpdatedAt => $composableBuilder(
+    column: $table.pageUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get data => $composableBuilder(
+    column: $table.data,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$VersionPagesTableOrderingComposer
+    extends Composer<_$AppDatabase, $VersionPagesTable> {
+  $$VersionPagesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notebookId => $composableBuilder(
+    column: $table.notebookId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get pageId => $composableBuilder(
+    column: $table.pageId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get pageUpdatedAt => $composableBuilder(
+    column: $table.pageUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get data => $composableBuilder(
+    column: $table.data,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VersionPagesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $VersionPagesTable> {
+  $$VersionPagesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get notebookId => $composableBuilder(
+    column: $table.notebookId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get pageId =>
+      $composableBuilder(column: $table.pageId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get pageUpdatedAt => $composableBuilder(
+    column: $table.pageUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<Uint8List> get data =>
+      $composableBuilder(column: $table.data, builder: (column) => column);
+}
+
+class $$VersionPagesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $VersionPagesTable,
+          VersionPageRow,
+          $$VersionPagesTableFilterComposer,
+          $$VersionPagesTableOrderingComposer,
+          $$VersionPagesTableAnnotationComposer,
+          $$VersionPagesTableCreateCompanionBuilder,
+          $$VersionPagesTableUpdateCompanionBuilder,
+          (
+            VersionPageRow,
+            BaseReferences<_$AppDatabase, $VersionPagesTable, VersionPageRow>,
+          ),
+          VersionPageRow,
+          PrefetchHooks Function()
+        > {
+  $$VersionPagesTableTableManager(_$AppDatabase db, $VersionPagesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VersionPagesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VersionPagesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VersionPagesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> notebookId = const Value.absent(),
+                Value<String> pageId = const Value.absent(),
+                Value<DateTime> pageUpdatedAt = const Value.absent(),
+                Value<Uint8List> data = const Value.absent(),
+              }) => VersionPagesCompanion(
+                id: id,
+                notebookId: notebookId,
+                pageId: pageId,
+                pageUpdatedAt: pageUpdatedAt,
+                data: data,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String notebookId,
+                required String pageId,
+                required DateTime pageUpdatedAt,
+                required Uint8List data,
+              }) => VersionPagesCompanion.insert(
+                id: id,
+                notebookId: notebookId,
+                pageId: pageId,
+                pageUpdatedAt: pageUpdatedAt,
+                data: data,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$VersionPagesTable, VersionPageRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $VersionPagesTable,
+                    VersionPageRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$VersionPagesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $VersionPagesTable,
+      VersionPageRow,
+      $$VersionPagesTableFilterComposer,
+      $$VersionPagesTableOrderingComposer,
+      $$VersionPagesTableAnnotationComposer,
+      $$VersionPagesTableCreateCompanionBuilder,
+      $$VersionPagesTableUpdateCompanionBuilder,
+      (
+        VersionPageRow,
+        BaseReferences<_$AppDatabase, $VersionPagesTable, VersionPageRow>,
+      ),
+      VersionPageRow,
       PrefetchHooks Function()
     >;
 typedef $$UndoHistoriesTableCreateCompanionBuilder =
@@ -19546,15 +21263,18 @@ typedef $$BinnedNotebooksTableProcessedTableManager =
 typedef $$PlanItemsTableCreateCompanionBuilder = PlanItemsCompanion Function({
   required String id,
   required String title,
-  required PlanKind kind,
+  required String kind,
   required DateTime startsAt,
   Value<DateTime?> endsAt,
   Value<bool> allDay,
   Value<bool> repeatsWeekly,
+  Value<String?> repeatRule,
   Value<String?> notebookId,
   Value<bool> done,
   Value<String> note,
   Value<int?> remindBefore,
+  Value<bool?> alarm,
+  Value<String?> subjectId,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -19562,15 +21282,18 @@ typedef $$PlanItemsTableCreateCompanionBuilder = PlanItemsCompanion Function({
 typedef $$PlanItemsTableUpdateCompanionBuilder = PlanItemsCompanion Function({
   Value<String> id,
   Value<String> title,
-  Value<PlanKind> kind,
+  Value<String> kind,
   Value<DateTime> startsAt,
   Value<DateTime?> endsAt,
   Value<bool> allDay,
   Value<bool> repeatsWeekly,
+  Value<String?> repeatRule,
   Value<String?> notebookId,
   Value<bool> done,
   Value<String> note,
   Value<int?> remindBefore,
+  Value<bool?> alarm,
+  Value<String?> subjectId,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -19617,11 +21340,10 @@ class $$PlanItemsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnWithTypeConverterFilters<PlanKind, PlanKind, String> get kind =>
-      $composableBuilder(
-        column: $table.kind,
-        builder: (column) => ColumnWithTypeConverterFilters(column),
-      );
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
 
   ColumnFilters<DateTime> get startsAt => $composableBuilder(
     column: $table.startsAt,
@@ -19643,6 +21365,11 @@ class $$PlanItemsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get repeatRule => $composableBuilder(
+    column: $table.repeatRule,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<bool> get done => $composableBuilder(
     column: $table.done,
     builder: (column) => ColumnFilters(column),
@@ -19655,6 +21382,16 @@ class $$PlanItemsTableFilterComposer
 
   ColumnFilters<int> get remindBefore => $composableBuilder(
     column: $table.remindBefore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get alarm => $composableBuilder(
+    column: $table.alarm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get subjectId => $composableBuilder(
+    column: $table.subjectId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -19736,6 +21473,11 @@ class $$PlanItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get repeatRule => $composableBuilder(
+    column: $table.repeatRule,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get done => $composableBuilder(
     column: $table.done,
     builder: (column) => ColumnOrderings(column),
@@ -19748,6 +21490,16 @@ class $$PlanItemsTableOrderingComposer
 
   ColumnOrderings<int> get remindBefore => $composableBuilder(
     column: $table.remindBefore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get alarm => $composableBuilder(
+    column: $table.alarm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get subjectId => $composableBuilder(
+    column: $table.subjectId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -19800,7 +21552,7 @@ class $$PlanItemsTableAnnotationComposer
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
 
-  GeneratedColumnWithTypeConverter<PlanKind, String> get kind =>
+  GeneratedColumn<String> get kind =>
       $composableBuilder(column: $table.kind, builder: (column) => column);
 
   GeneratedColumn<DateTime> get startsAt =>
@@ -19817,6 +21569,11 @@ class $$PlanItemsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get repeatRule => $composableBuilder(
+    column: $table.repeatRule,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get done =>
       $composableBuilder(column: $table.done, builder: (column) => column);
 
@@ -19827,6 +21584,12 @@ class $$PlanItemsTableAnnotationComposer
     column: $table.remindBefore,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get alarm =>
+      $composableBuilder(column: $table.alarm, builder: (column) => column);
+
+  GeneratedColumn<String> get subjectId =>
+      $composableBuilder(column: $table.subjectId, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -19888,15 +21651,18 @@ class $$PlanItemsTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> title = const Value.absent(),
-                Value<PlanKind> kind = const Value.absent(),
+                Value<String> kind = const Value.absent(),
                 Value<DateTime> startsAt = const Value.absent(),
                 Value<DateTime?> endsAt = const Value.absent(),
                 Value<bool> allDay = const Value.absent(),
                 Value<bool> repeatsWeekly = const Value.absent(),
+                Value<String?> repeatRule = const Value.absent(),
                 Value<String?> notebookId = const Value.absent(),
                 Value<bool> done = const Value.absent(),
                 Value<String> note = const Value.absent(),
                 Value<int?> remindBefore = const Value.absent(),
+                Value<bool?> alarm = const Value.absent(),
+                Value<String?> subjectId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -19908,10 +21674,13 @@ class $$PlanItemsTableTableManager
                 endsAt: endsAt,
                 allDay: allDay,
                 repeatsWeekly: repeatsWeekly,
+                repeatRule: repeatRule,
                 notebookId: notebookId,
                 done: done,
                 note: note,
                 remindBefore: remindBefore,
+                alarm: alarm,
+                subjectId: subjectId,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -19920,15 +21689,18 @@ class $$PlanItemsTableTableManager
               ({
                 required String id,
                 required String title,
-                required PlanKind kind,
+                required String kind,
                 required DateTime startsAt,
                 Value<DateTime?> endsAt = const Value.absent(),
                 Value<bool> allDay = const Value.absent(),
                 Value<bool> repeatsWeekly = const Value.absent(),
+                Value<String?> repeatRule = const Value.absent(),
                 Value<String?> notebookId = const Value.absent(),
                 Value<bool> done = const Value.absent(),
                 Value<String> note = const Value.absent(),
                 Value<int?> remindBefore = const Value.absent(),
+                Value<bool?> alarm = const Value.absent(),
+                Value<String?> subjectId = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -19940,10 +21712,13 @@ class $$PlanItemsTableTableManager
                 endsAt: endsAt,
                 allDay: allDay,
                 repeatsWeekly: repeatsWeekly,
+                repeatRule: repeatRule,
                 notebookId: notebookId,
                 done: done,
                 note: note,
                 remindBefore: remindBefore,
+                alarm: alarm,
+                subjectId: subjectId,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -20019,6 +21794,7 @@ typedef $$PageWordsTableCreateCompanionBuilder = PageWordsCompanion Function({
   required String words,
   required DateTime pageUpdatedAt,
   required bool handwritingRead,
+  Value<String?> handwriting,
   Value<int> rowid,
 });
 typedef $$PageWordsTableUpdateCompanionBuilder = PageWordsCompanion Function({
@@ -20027,6 +21803,7 @@ typedef $$PageWordsTableUpdateCompanionBuilder = PageWordsCompanion Function({
   Value<String> words,
   Value<DateTime> pageUpdatedAt,
   Value<bool> handwritingRead,
+  Value<String?> handwriting,
   Value<int> rowid,
 });
 
@@ -20078,6 +21855,11 @@ class $$PageWordsTableFilterComposer
 
   ColumnFilters<bool> get handwritingRead => $composableBuilder(
     column: $table.handwritingRead,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get handwriting => $composableBuilder(
+    column: $table.handwriting,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -20134,6 +21916,11 @@ class $$PageWordsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get handwriting => $composableBuilder(
+    column: $table.handwriting,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$PagesTableOrderingComposer get pageId {
     final $$PagesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -20182,6 +21969,11 @@ class $$PageWordsTableAnnotationComposer
 
   GeneratedColumn<bool> get handwritingRead => $composableBuilder(
     column: $table.handwritingRead,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get handwriting => $composableBuilder(
+    column: $table.handwriting,
     builder: (column) => column,
   );
 
@@ -20242,6 +22034,7 @@ class $$PageWordsTableTableManager
                 Value<String> words = const Value.absent(),
                 Value<DateTime> pageUpdatedAt = const Value.absent(),
                 Value<bool> handwritingRead = const Value.absent(),
+                Value<String?> handwriting = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PageWordsCompanion(
                 pageId: pageId,
@@ -20249,6 +22042,7 @@ class $$PageWordsTableTableManager
                 words: words,
                 pageUpdatedAt: pageUpdatedAt,
                 handwritingRead: handwritingRead,
+                handwriting: handwriting,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -20258,6 +22052,7 @@ class $$PageWordsTableTableManager
                 required String words,
                 required DateTime pageUpdatedAt,
                 required bool handwritingRead,
+                Value<String?> handwriting = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PageWordsCompanion.insert(
                 pageId: pageId,
@@ -20265,6 +22060,7 @@ class $$PageWordsTableTableManager
                 words: words,
                 pageUpdatedAt: pageUpdatedAt,
                 handwritingRead: handwritingRead,
+                handwriting: handwriting,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -20332,6 +22128,302 @@ typedef $$PageWordsTableProcessedTableManager =
       PageWordsRow,
       PrefetchHooks Function({bool pageId})
     >;
+typedef $$PdfScanWordsTableCreateCompanionBuilder =
+    PdfScanWordsCompanion Function({
+      required String pdfFileId,
+      required int pageIndex,
+      required String words,
+      Value<String?> places,
+      Value<int> rowid,
+    });
+typedef $$PdfScanWordsTableUpdateCompanionBuilder =
+    PdfScanWordsCompanion Function({
+      Value<String> pdfFileId,
+      Value<int> pageIndex,
+      Value<String> words,
+      Value<String?> places,
+      Value<int> rowid,
+    });
+
+final class $$PdfScanWordsTableReferences
+    extends BaseReferences<_$AppDatabase, $PdfScanWordsTable, PdfScanWordsRow> {
+  $$PdfScanWordsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $PdfFilesTable _pdfFileIdTable(_$AppDatabase db) =>
+      db.pdfFiles.createAlias('pdf_scan_words__pdf_file_id__pdf_files__id');
+
+  $$PdfFilesTableProcessedTableManager get pdfFileId {
+    final $_column = $_itemColumn<String>('pdf_file_id')!;
+
+    final manager = $$PdfFilesTableTableManager(
+      $_db,
+      $_db.pdfFiles,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_pdfFileIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$PdfScanWordsTableFilterComposer
+    extends Composer<_$AppDatabase, $PdfScanWordsTable> {
+  $$PdfScanWordsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get pageIndex => $composableBuilder(
+    column: $table.pageIndex,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get words => $composableBuilder(
+    column: $table.words,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get places => $composableBuilder(
+    column: $table.places,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$PdfFilesTableFilterComposer get pdfFileId {
+    final $$PdfFilesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pdfFileId,
+      referencedTable: $db.pdfFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfFilesTableFilterComposer(
+            $db: $db,
+            $table: $db.pdfFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PdfScanWordsTableOrderingComposer
+    extends Composer<_$AppDatabase, $PdfScanWordsTable> {
+  $$PdfScanWordsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get pageIndex => $composableBuilder(
+    column: $table.pageIndex,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get words => $composableBuilder(
+    column: $table.words,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get places => $composableBuilder(
+    column: $table.places,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$PdfFilesTableOrderingComposer get pdfFileId {
+    final $$PdfFilesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pdfFileId,
+      referencedTable: $db.pdfFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfFilesTableOrderingComposer(
+            $db: $db,
+            $table: $db.pdfFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PdfScanWordsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PdfScanWordsTable> {
+  $$PdfScanWordsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get pageIndex =>
+      $composableBuilder(column: $table.pageIndex, builder: (column) => column);
+
+  GeneratedColumn<String> get words =>
+      $composableBuilder(column: $table.words, builder: (column) => column);
+
+  GeneratedColumn<String> get places =>
+      $composableBuilder(column: $table.places, builder: (column) => column);
+
+  $$PdfFilesTableAnnotationComposer get pdfFileId {
+    final $$PdfFilesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.pdfFileId,
+      referencedTable: $db.pdfFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PdfFilesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.pdfFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$PdfScanWordsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PdfScanWordsTable,
+          PdfScanWordsRow,
+          $$PdfScanWordsTableFilterComposer,
+          $$PdfScanWordsTableOrderingComposer,
+          $$PdfScanWordsTableAnnotationComposer,
+          $$PdfScanWordsTableCreateCompanionBuilder,
+          $$PdfScanWordsTableUpdateCompanionBuilder,
+          (PdfScanWordsRow, $$PdfScanWordsTableReferences),
+          PdfScanWordsRow,
+          PrefetchHooks Function({bool pdfFileId})
+        > {
+  $$PdfScanWordsTableTableManager(_$AppDatabase db, $PdfScanWordsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PdfScanWordsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PdfScanWordsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PdfScanWordsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> pdfFileId = const Value.absent(),
+                Value<int> pageIndex = const Value.absent(),
+                Value<String> words = const Value.absent(),
+                Value<String?> places = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PdfScanWordsCompanion(
+                pdfFileId: pdfFileId,
+                pageIndex: pageIndex,
+                words: words,
+                places: places,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String pdfFileId,
+                required int pageIndex,
+                required String words,
+                Value<String?> places = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PdfScanWordsCompanion.insert(
+                pdfFileId: pdfFileId,
+                pageIndex: pageIndex,
+                words: words,
+                places: places,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PdfScanWordsTable, PdfScanWordsRow>(table),
+                  $$PdfScanWordsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({pdfFileId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (pdfFileId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.pdfFileId,
+                        referencedTable: $$PdfScanWordsTableReferences
+                            ._pdfFileIdTable(db),
+                        referencedColumn: $$PdfScanWordsTableReferences
+                            ._pdfFileIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$PdfScanWordsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PdfScanWordsTable,
+      PdfScanWordsRow,
+      $$PdfScanWordsTableFilterComposer,
+      $$PdfScanWordsTableOrderingComposer,
+      $$PdfScanWordsTableAnnotationComposer,
+      $$PdfScanWordsTableCreateCompanionBuilder,
+      $$PdfScanWordsTableUpdateCompanionBuilder,
+      (PdfScanWordsRow, $$PdfScanWordsTableReferences),
+      PdfScanWordsRow,
+      PrefetchHooks Function({bool pdfFileId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -20370,6 +22462,8 @@ class $AppDatabaseManager {
       $$QuizzesTableTableManager(_db, _db.quizzes);
   $$NotebookVersionsTableTableManager get notebookVersions =>
       $$NotebookVersionsTableTableManager(_db, _db.notebookVersions);
+  $$VersionPagesTableTableManager get versionPages =>
+      $$VersionPagesTableTableManager(_db, _db.versionPages);
   $$UndoHistoriesTableTableManager get undoHistories =>
       $$UndoHistoriesTableTableManager(_db, _db.undoHistories);
   $$BinnedNotebooksTableTableManager get binnedNotebooks =>
@@ -20378,4 +22472,6 @@ class $AppDatabaseManager {
       $$PlanItemsTableTableManager(_db, _db.planItems);
   $$PageWordsTableTableManager get pageWords =>
       $$PageWordsTableTableManager(_db, _db.pageWords);
+  $$PdfScanWordsTableTableManager get pdfScanWords =>
+      $$PdfScanWordsTableTableManager(_db, _db.pdfScanWords);
 }

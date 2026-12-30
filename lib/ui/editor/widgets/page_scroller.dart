@@ -6,6 +6,11 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/quick_touches.dart';
+import '../../core/floating_window.dart';
+import 'pen_watch.dart';
+import 'quick_touch_detector.dart';
+
 /// The notebook's pages in a column that scrolls and zooms. At normal zoom
 /// every page is as wide as the view, so pages of other shapes are just
 /// taller or shorter. Only pages in view are built.
@@ -13,10 +18,10 @@ import 'package:material_ui/material_ui.dart';
 /// Pens never move the view, so writing can't scroll the page. Two fingers
 /// always pan and pinch to zoom, and so does a trackpad; one finger pans too
 /// when [panWithOneFinger] is on, which is when fingers don't draw. Once a
-/// pen touches the screen, fingers stop panning until they lift, so a palm
-/// resting on the screen while writing can't drag the page. Fingers the
-/// pages hold, such as one dragging a selection, don't pan either. A mouse
-/// wheel scrolls, and zooms with Ctrl held.
+/// pen touches the screen, also elsewhere, fingers stop panning until they
+/// lift, so a palm resting on the screen while writing can't drag the page.
+/// Fingers the pages hold, such as one dragging a selection, don't pan
+/// either. A mouse wheel scrolls, and zooms with Ctrl held.
 class PageScroller extends StatefulWidget {
   const PageScroller({
     super.key,
@@ -28,6 +33,13 @@ class PageScroller extends StatefulWidget {
     this.margin = 16,
     this.onCurrentPageChanged,
     this.holdsFingers,
+    this.quickTouches = const {},
+    this.onQuickTouch,
+    this.pens,
+    this.overlayBuilder,
+    this.coveredTop = 0,
+    this.cornerRoom = 0,
+    this.end,
   });
 
   /// Each page's width over its height.
@@ -55,6 +67,36 @@ class PageScroller extends StatefulWidget {
   /// Whether the pages hold the fingers on them now, such as one dragging a
   /// selection, so they mustn't pan the view.
   final ValueGetter<bool>? holdsFingers;
+
+  /// The quick touches that do something, such as a two-finger tap. While
+  /// three-finger swipes do, three fingers don't move the view.
+  final Set<QuickTouch> quickTouches;
+  final ValueChanged<QuickTouch>? onQuickTouch;
+
+  /// Where pens are, when there are more places to write than the pages.
+  final PenWatch? pens;
+
+  /// Builds what lies over the pages and moves along with them, such as a
+  /// frame around a part of one. Gets the size of the view, and where the
+  /// page at an index is in it now, if there is one.
+  final Widget Function(
+    BuildContext context,
+    Size view,
+    Rect? Function(int index) pageRect,
+  )?
+  overlayBuilder;
+
+  /// How much of the view's top something lies over, such as the find bar.
+  /// The first page can be scrolled down below it.
+  final double coveredTop;
+
+  /// How much further the first page can be pulled down and the last one up,
+  /// to get their corners out from under what floats in one of the view's.
+  final double cornerRoom;
+
+  /// What comes after the last page, such as a button to add one: in the
+  /// middle of the view, [PageScrollerState.endHeight] high at any zoom.
+  final Widget? end;
 
   @override
   State<PageScroller> createState() => PageScrollerState();
@@ -87,6 +129,12 @@ class PageScrollerState extends State<PageScroller>
   /// Space between pages at normal zoom, in logical pixels.
   static const gap = 8.0;
 
+  /// How high what comes after the last page is, in logical pixels.
+  static const endHeight = 64.0;
+
+  /// The narrowest pages get, side by side, to fit a low view.
+  static const _minSpreadWidth = 100.0;
+
   /// At zoom 1, pages are as wide as the view, less the margins.
   double _zoom = 1;
 
@@ -97,6 +145,7 @@ class PageScrollerState extends State<PageScroller>
 
   // The column at zoom 1, worked out by _layOut.
   List<double> _aspects = const [];
+  double _covered = 0;
   List<int>? _columns;
   List<double> _tops = const [];
   List<double> _lefts = const [];
@@ -109,7 +158,7 @@ class PageScrollerState extends State<PageScroller>
   bool _trackpad = false;
   bool _panned = false;
   bool _penTouched = false;
-  final _pensDown = <int>{};
+  late final PenWatch _pens = widget.pens ?? PenWatch();
 
   late final AnimationController _fling = AnimationController.unbounded(
     vsync: this,
@@ -146,31 +195,204 @@ class PageScrollerState extends State<PageScroller>
 
   double get zoom => _zoom;
 
+  /// A page to show once [pageCount] pages are laid out, as when it was
+  /// just added: [showPage] waits for it.
+  ({int index, int? inPlaceOf, int pageCount})? _waiting;
+
   /// Scrolls the top of the page at [index] to the top of the view, and makes
-  /// it the page being viewed.
-  void showPage(int index) {
-    if (index < 0 || index >= _tops.length) return;
+  /// it the page being viewed. With [inPlaceOf], shows it where that page is
+  /// instead, at the same zoom, so the view stays as it is and only the page
+  /// changes, as when turning a paper planner's pages.
+  ///
+  /// With [pageCount], waits until that many pages are laid out, as they
+  /// are a frame after pages are added; [inPlaceOf] is then the page's
+  /// index before they were.
+  void showPage(int index, {int? inPlaceOf, int? pageCount}) {
     _fling.stop();
-    setState(() {
-      _offset = _clamp(
-        Offset(_offset.dx, (_pageTop(index) - widget.margin) * _zoom),
-      );
-    });
+    if (pageCount != null && pageCount != _tops.length) {
+      _waiting = (index: index, inPlaceOf: inPlaceOf, pageCount: pageCount);
+      return;
+    }
+    if (index < 0 || index >= _tops.length) return;
+    setState(() => _offset = _showing(index, inPlaceOf, _tops, _lefts));
     _setCurrentPage(index);
   }
 
-  /// The middle of the part of the page at [index] in view, or of the whole
-  /// page when it's out of view. Null until the pages are laid out.
+  /// Where the view goes to show the page at [index]: its top at the top of
+  /// the view, or where the page at [inPlaceOf] is, as laid out at
+  /// [tops] and [lefts].
+  Offset _showing(
+    int index,
+    int? inPlaceOf,
+    List<double> tops,
+    List<double> lefts,
+  ) {
+    final from = inPlaceOf;
+    return _clamp(
+      from == null || from < 0 || from >= tops.length
+          ? Offset(
+              _offset.dx,
+              (_pageTop(index) - widget.margin) * _zoom - _covered,
+            )
+          : _offset +
+                Offset(
+                      _lefts[index] - lefts[from],
+                      _pageTop(index) - tops[from],
+                    ) *
+                    _zoom,
+    );
+  }
+
+  /// Where the view goes to keep the page at [index] in place as pages get
+  /// wider or narrower, or go side by side: its top-left corner was at
+  /// [corner] in the view, and it was [width] wide at zoom 1.
+  Offset _keeping(int index, Offset corner, double width) {
+    final scale = _pageWidth / width;
+    final margin = widget.margin * _zoom;
+    return Offset(
+      _lefts[index] * _zoom - corner.dx * scale,
+      _pageTop(index) * _zoom - margin - (corner.dy - margin) * scale,
+    );
+  }
+
+  /// The middle of the part of the page at [index] in view, beside what
+  /// floats over it, or of the whole page when it's out of view. Null until
+  /// the pages are laid out.
   PagePoint? middleOfPage(int index) {
     if (index < 0 || index >= _tops.length || _pageWidth == 0) return null;
     final page = _pageRect(index);
     final inView = page.intersect(Offset.zero & _viewport);
-    final middle = inView.isEmpty ? page.center : inView.center;
+    final middle = inView.isEmpty ? page.center : _besideWindows(inView).center;
     return PagePoint(
       index: index,
       offset: middle - page.topLeft,
       pageSize: page.size,
     );
+  }
+
+  /// The biggest part of [area] in this view that no window floats over, or
+  /// all of it if they leave too little.
+  Rect _besideWindows(Rect area) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return area;
+    final corner = box.localToGlobal(Offset.zero);
+    var parts = [area];
+    for (final window in FloatingWindow.onScreen) {
+      final over = window.shift(-corner);
+      parts = [
+        for (final part in parts)
+          if (!part.overlaps(over))
+            part
+          else
+            for (final beside in [
+              Rect.fromLTRB(part.left, part.top, part.right, over.top),
+              Rect.fromLTRB(part.left, over.bottom, part.right, part.bottom),
+              Rect.fromLTRB(part.left, part.top, over.left, part.bottom),
+              Rect.fromLTRB(over.right, part.top, part.right, part.bottom),
+            ])
+              if (beside.width >= _leastBeside && beside.height >= _leastBeside)
+                beside,
+      ];
+    }
+    if (parts.isEmpty) return area;
+    double room(Rect part) => part.width * part.height;
+    return parts.reduce((a, b) => room(b) > room(a) ? b : a);
+  }
+
+  /// The least room beside a window that something is put in.
+  static const _leastBeside = 48.0;
+
+  /// The part of the page at [index] in view, as shares of its width and
+  /// height. Null when it's out of view.
+  Rect? partInView(int index) {
+    if (index < 0 || index >= _tops.length || _pageWidth == 0) return null;
+    final page = _pageRect(index);
+    final inView = page.intersect(Offset.zero & _viewport);
+    if (inView.width <= 0 || inView.height <= 0) return null;
+    return Rect.fromLTRB(
+      (inView.left - page.left) / page.width,
+      (inView.top - page.top) / page.height,
+      (inView.right - page.left) / page.width,
+      (inView.bottom - page.top) / page.height,
+    );
+  }
+
+  /// How much of what's around a part of a page [reveal] shows with it, in
+  /// logical pixels.
+  static const _around = 24.0;
+
+  /// Scrolls as far as it takes to show [part] of the page at [index], in
+  /// shares of its width and height, or its start if it's bigger than the
+  /// view.
+  void reveal(int index, Rect part) {
+    if (index < 0 || index >= _tops.length || _viewport.isEmpty) return;
+    final wanted = _partRect(index, part).inflate(_around);
+    double by(double start, double end, double room) =>
+        start < 0 || end - start > room ? start : math.max(0, end - room);
+    final shift = Offset(
+      by(wanted.left, wanted.right, _viewport.width),
+      by(wanted.top, wanted.bottom, _viewport.height),
+    );
+    if (shift == Offset.zero || _clamp(_offset + shift) == _offset) return;
+    _fling.stop();
+    setState(() => _setView(_zoom, _offset + shift));
+  }
+
+  /// Shows [part] of the page at [index], in shares of its width and height,
+  /// and makes it the page being viewed. The view stays where it is if that's
+  /// well in it already; if not, [part] ends up a third of the way down, with
+  /// what comes before and after it.
+  void showPart(int index, Rect part) {
+    if (index < 0 || index >= _tops.length || _viewport.isEmpty) return;
+    _fling.stop();
+    final wanted = _partRect(index, part);
+    // From [from] to [to] in the view is where it may stay.
+    double by(double start, double end, double from, double to, double middle) {
+      if (start >= from && end <= to) return 0;
+      return end - start > to - from
+          ? start - from
+          : (start + end) / 2 - middle;
+    }
+
+    final height = _viewport.height - _covered;
+    final shift = Offset(
+      by(
+        wanted.left,
+        wanted.right,
+        _around,
+        _viewport.width - _around,
+        _viewport.width / 2,
+      ),
+      by(
+        wanted.top,
+        wanted.bottom,
+        _covered + _around,
+        // Bars such as the tools may lie over the lowest part.
+        _viewport.height - math.max(_around, height / 5),
+        _covered + height / 3,
+      ),
+    );
+    setState(() => _setView(_zoom, _offset + shift));
+    _setCurrentPage(index);
+  }
+
+  /// Where [part] of the page at [index], in shares of its width and height,
+  /// is in the view.
+  Rect _partRect(int index, Rect part) {
+    final page = _pageRect(index);
+    return Rect.fromLTRB(
+      page.left + part.left * page.width,
+      page.top + part.top * page.height,
+      page.left + part.right * page.width,
+      page.top + part.bottom * page.height,
+    );
+  }
+
+  /// Scrolls down by [distance], in logical pixels, or up when it's less
+  /// than 0.
+  void scrollBy(double distance) {
+    _fling.stop();
+    setState(() => _setView(_zoom, _offset + Offset(0, distance)));
   }
 
   /// Where [globalPosition] is on a page, or null when it's off the pages.
@@ -214,6 +436,12 @@ class PageScrollerState extends State<PageScroller>
     );
   }
 
+  /// Where the page at [index] is in the view; null until it's laid out.
+  Rect? pageRect(int index) =>
+      index < 0 || index >= _tops.length || _pageWidth == 0
+      ? null
+      : _pageRect(index);
+
   /// Where the page at [index] is in the view.
   Rect _pageRect(int index) => Rect.fromLTWH(
     _lefts[index] * _zoom - _offset.dx,
@@ -251,14 +479,18 @@ class PageScrollerState extends State<PageScroller>
   /// Keeps the pages in view, and centers them when they're smaller than it.
   Offset _clamp(Offset offset) {
     final width = _viewport.width * _zoom;
-    final height = _columnHeight * _zoom;
+    final height = _columnHeight * _zoom + (widget.end == null ? 0 : endHeight);
+    final room = _viewport.height - _covered;
     return Offset(
       width <= _viewport.width
           ? (width - _viewport.width) / 2
           : offset.dx.clamp(0.0, width - _viewport.width),
-      height <= _viewport.height
-          ? (height - _viewport.height) / 2
-          : offset.dy.clamp(0.0, height - _viewport.height),
+      height <= room
+          ? (height - room) / 2 - _covered
+          : offset.dy.clamp(
+              -math.max(_covered, widget.cornerRoom),
+              height - _viewport.height + widget.cornerRoom,
+            ),
     );
   }
 
@@ -308,12 +540,23 @@ class PageScrollerState extends State<PageScroller>
     final aspects = widget.pageAspectRatios;
     final columns = widget.pageColumns;
     if (viewport == _viewport &&
+        widget.coveredTop == _covered &&
         listEquals(aspects, _aspects) &&
         listEquals(columns, _columns)) {
       return;
     }
     final oldWidth = _viewport.width;
+    // Where the page being viewed is, to keep it there.
+    final viewed = _currentPage;
+    final before =
+        aspects.length == _tops.length &&
+            viewed < _tops.length &&
+            _pageWidth > 0
+        ? (corner: _pageRect(viewed).topLeft, width: _pageWidth)
+        : null;
+    final wasSpread = _columns != null;
     _viewport = viewport;
+    _covered = widget.coveredTop;
     _aspects = List.of(aspects);
     _columns = columns == null || columns.length != aspects.length
         ? null
@@ -330,13 +573,17 @@ class PageScrollerState extends State<PageScroller>
       }
     } else {
       // Two pages to a row, as wide as fits, and no taller than the view so
-      // a whole spread shows; the rows in the middle.
+      // a whole spread shows, unless the view is very low, such as over a
+      // keyboard; the rows in the middle.
       final tallest = _aspects.isEmpty ? 1.0 : 1 / _aspects.reduce(math.min);
       _spreadWidth = math.max(
         0,
         math.min(
           (viewport.width - 2 * widget.margin - gap) / 2,
-          (viewport.height - 2 * widget.margin) / tallest,
+          math.max(
+            _minSpreadWidth,
+            (viewport.height - 2 * widget.margin) / tallest,
+          ),
         ),
       );
       final start = (viewport.width - 2 * _spreadWidth - gap) / 2;
@@ -352,29 +599,86 @@ class PageScrollerState extends State<PageScroller>
       }
       top += rowHeight + gap;
     }
+    final (oldTops, oldLefts) = (_tops, _lefts);
     _tops = tops;
     _lefts = lefts;
     _columnHeight = tops.isEmpty ? 0 : top - gap + widget.margin;
-    // The column scales with the view's width, so keep the same spot in it.
-    if (oldWidth > 0) _offset = _offset * (viewport.width / oldWidth);
+    if (before == null) {
+      // The column scales with the view's width, so keep the same spot in it.
+      if (oldWidth > 0) _offset = _offset * (viewport.width / oldWidth);
+    } else {
+      final kept = _keeping(
+        viewed,
+        // A spread shows whole once pages go side by side.
+        !wasSpread && _columns != null && _zoom <= 1
+            ? Offset(before.corner.dx, widget.margin * _zoom)
+            : before.corner,
+        before.width,
+      );
+      // A glide goes on from there.
+      _flingStart += kept - _offset;
+      _offset = kept;
+    }
     _offset = _clamp(_offset);
+    // A page just added that's waiting to be shown, in this same frame so
+    // the view doesn't jump first. Any other change of pages drops it.
+    final waiting = _waiting;
+    _waiting = null;
+    if (waiting != null && waiting.pageCount == tops.length) {
+      final index = waiting.index;
+      if (index >= 0 && index < tops.length) {
+        _offset = _showing(index, waiting.inPlaceOf, oldTops, oldLefts);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _setCurrentPage(index);
+        });
+      }
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _updateCurrentPage();
     });
   }
 
+  late final _quickTouches = QuickTouchDetector(
+    pens: _pens,
+    onTouch: (touch) {
+      // A finger held on a selection is about to drag it.
+      final held = widget.holdsFingers?.call() ?? false;
+      if (touch == QuickTouch.fingerHold && held) return;
+      widget.onQuickTouch?.call(touch);
+    },
+  );
+
+  bool get _threeFingerSwipes => widget.quickTouches.any(
+    (touch) =>
+        touch == QuickTouch.threeFingerSwipeLeft ||
+        touch == QuickTouch.threeFingerSwipeRight ||
+        touch == QuickTouch.threeFingerSwipeUp,
+  );
+
   void _onPointerDown(PointerDownEvent event) {
+    _quickTouches
+      ..touches = {
+        if (widget.onQuickTouch != null)
+          for (final touch in widget.quickTouches)
+            // A finger that draws can't be held still to do something else.
+            if (touch != QuickTouch.fingerHold || widget.panWithOneFinger)
+              touch,
+      }
+      ..down(event);
     _fingersDown.add(event.pointer);
-    if (event.kind == PointerDeviceKind.stylus ||
-        event.kind == PointerDeviceKind.invertedStylus) {
-      _pensDown.add(event.pointer);
+    if (PenWatch.isPen(event)) {
       _penTouched = true;
       _fling.stop();
     }
   }
 
   void _onPointerGone(PointerEvent event) {
-    _pensDown.remove(event.pointer);
+    switch (event) {
+      case PointerUpEvent():
+        _quickTouches.up(event);
+      case PointerCancelEvent():
+        _quickTouches.cancel(event);
+    }
     _fingersDown.remove(event.pointer);
     // The finger left after another lifted may never have moved, so the
     // gesture won't end for it: glide when it lifts.
@@ -396,7 +700,7 @@ class PageScrollerState extends State<PageScroller>
           ? _flingDirection * _fling.velocity
           : Offset.zero;
       _panned = false;
-      _penTouched = _pensDown.isNotEmpty;
+      _penTouched = _pens.isDown;
     }
     _fling.stop();
     _zoomAtStart = _zoom;
@@ -409,7 +713,12 @@ class PageScrollerState extends State<PageScroller>
     final focal = details.localFocalPoint;
     final twoFingers = details.pointerCount >= 2 || _trackpad;
     final held = widget.holdsFingers?.call() ?? false;
-    if (_penTouched || held || !(twoFingers || widget.panWithOneFinger)) {
+    final swiping = _threeFingerSwipes && _quickTouches.fingers >= 3;
+    if (_pens.isDown) _penTouched = true;
+    if (_penTouched ||
+        held ||
+        swiping ||
+        !(twoFingers || widget.panWithOneFinger)) {
       _lastFocal = focal;
       return;
     }
@@ -509,6 +818,7 @@ class PageScrollerState extends State<PageScroller>
   @override
   void dispose() {
     _fling.dispose();
+    _quickTouches.dispose();
     super.dispose();
   }
 
@@ -541,6 +851,7 @@ class PageScrollerState extends State<PageScroller>
         }
         return Listener(
           onPointerDown: _onPointerDown,
+          onPointerMove: _quickTouches.move,
           onPointerUp: _onPointerGone,
           onPointerCancel: _onPointerGone,
           onPointerSignal: _onPointerSignal,
@@ -553,7 +864,33 @@ class PageScrollerState extends State<PageScroller>
             onScaleStart: _onScaleStart,
             onScaleUpdate: _onScaleUpdate,
             onScaleEnd: _onScaleEnd,
-            child: ClipRect(child: Stack(children: pages)),
+            child: ClipRect(
+              child: Stack(
+                children: [
+                  ...pages,
+                  if (widget.end case final end?
+                      when _tops.isNotEmpty &&
+                          _columnHeight * _zoom - _offset.dy < _viewport.height)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: _columnHeight * _zoom - _offset.dy,
+                      height: endHeight,
+                      child: Center(child: end),
+                    ),
+                  if (widget.overlayBuilder case final overlayBuilder?)
+                    Positioned.fill(
+                      child: overlayBuilder(
+                        context,
+                        _viewport,
+                        (index) => index < 0 || index >= _tops.length
+                            ? null
+                            : _pageRect(index),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         );
       },

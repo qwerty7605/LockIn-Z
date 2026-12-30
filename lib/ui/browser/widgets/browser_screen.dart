@@ -13,10 +13,14 @@ class BrowserScreen extends StatelessWidget {
     super.key,
     required this.onPicture,
     required this.onText,
+    required this.onFloat,
   });
 
   final Future<void> Function(WebPicture picture) onPicture;
   final void Function(String text, {required bool cut}) onText;
+
+  /// Called once it's closed, to show it in a small window instead.
+  final VoidCallback onFloat;
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +37,10 @@ class BrowserScreen extends StatelessWidget {
           child: BrowserView(
             onPicture: onPicture,
             onText: onText,
+            onFloat: () {
+              Navigator.pop(context);
+              onFloat();
+            },
             onClose: () => Navigator.pop(context),
           ),
         ),

@@ -5,6 +5,11 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/notebook_version.dart';
 import '../../../routing/routes.dart';
+import '../../core/ask.dart';
+import '../../core/layout/window_size.dart';
+import '../../core/screen_title.dart';
+import '../../core/sheet.dart';
+import '../../core/time_text.dart';
 import '../view_models/version_history_view_model.dart';
 
 /// A notebook's saved versions, by day, newest first. Each can be opened as
@@ -28,25 +33,27 @@ class VersionHistoryScreen extends StatelessWidget {
     } else {
       body = _VersionList(viewModel: viewModel);
     }
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Version history'),
-        actions: [
-          IconButton(
-            tooltip: 'Save a version now',
-            onPressed: viewModel.isBusy ? null : () => _saveNow(context),
-            icon: const Icon(LucideIcons.save),
-          ),
-          const SizedBox(width: 8),
-        ],
-        bottom: viewModel.isBusy
-            ? const PreferredSize(
-                preferredSize: Size.fromHeight(4),
-                child: LinearProgressIndicator(),
-              )
-            : null,
+    return PopScope(
+      canPop: !viewModel.isRestoring,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const ScreenTitle('Version history'),
+          actions: [
+            IconButton(
+              tooltip: 'Save a version now',
+              onPressed: viewModel.isBusy ? null : () => _saveNow(context),
+              icon: const Icon(LucideIcons.save),
+            ),
+          ],
+          bottom: viewModel.isBusy
+              ? const PreferredSize(
+                  preferredSize: Size.fromHeight(4),
+                  child: LinearProgressIndicator(),
+                )
+              : null,
+        ),
+        body: body,
       ),
-      body: body,
     );
   }
 
@@ -86,7 +93,7 @@ class _VersionList extends StatelessWidget {
       rows.add(
         ListTile(
           leading: const Icon(LucideIcons.history),
-          title: Text(_timeOf(context, version.savedAt)),
+          title: Text(timeText(context, version.savedAt)),
           subtitle: Text(
             '${version.title} · '
             '${version.pageCount == 1 ? '1 page' : '${version.pageCount} pages'}',
@@ -97,29 +104,25 @@ class _VersionList extends StatelessWidget {
         ),
       );
     }
-    return ListView(padding: const EdgeInsets.only(bottom: 24), children: rows);
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24) + rowMargins(context),
+      children: rows,
+    );
   }
 
   Future<void> _choose(BuildContext context, NotebookVersion version) async {
     final when =
         '${_dayOf(context, version.savedAt)}, '
-        '${_timeOf(context, version.savedAt)}';
-    final action = await showModalBottomSheet<_Action>(
-      context: context,
-      showDragHandle: true,
+        '${timeText(context, version.savedAt)}';
+    final action = await showSheet<_Action>(
+      context,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                child: Text(
-                  'Saved $when',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
+              SheetTitle('Saved $when'),
               const ListTile(
                 leading: Icon(LucideIcons.copyPlus),
                 title: Text('Open as a copy'),
@@ -162,15 +165,30 @@ class _VersionList extends StatelessWidget {
           return true;
         }, "Couldn't restore the version.");
         if (done != true) return;
-        // The notebook opens again, as the version has it.
+        // The notebook opens again, as the version has it, and the one
+        // beside it if there is one.
+        final under = router.routerDelegate.currentConfiguration.uri;
         router.go(Routes.notebooks);
         WidgetsBinding.instance.addPostFrameCallback(
-          (_) => router.go(Routes.notebook(viewModel.notebookId)),
+          (_) => router.go(
+            Routes.notebooksAt(under).isEmpty
+                ? Routes.notebook(viewModel.notebookId)
+                : '$under',
+          ),
         );
         messenger.showSnackBar(
           SnackBar(content: Text('Restored the version from $when.')),
         );
       case _Action.delete:
+        final sure = await ask(
+          context,
+          title: 'Delete this version?',
+          text:
+              'You can\'t go back to $when any more. The notebook stays as it '
+              'is now.',
+          yes: 'Delete',
+        );
+        if (!sure) return;
         await _tryOrTell(
           messenger,
           () => viewModel.delete(version),
@@ -258,10 +276,6 @@ String _dayOf(BuildContext context, DateTime time) {
   if (daysAgo == 1) return 'Yesterday';
   return MaterialLocalizations.of(context).formatMediumDate(local);
 }
-
-String _timeOf(BuildContext context, DateTime time) =>
-    MaterialLocalizations.of(context)
-        .formatTimeOfDay(TimeOfDay.fromDateTime(time.toLocal()));
 
 /// Runs [action]. If it fails, reports the error, shows [failureMessage]
 /// and returns null.

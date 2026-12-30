@@ -1,10 +1,13 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'file_names.dart';
 import 'move_file.dart';
+import 'pdf_readings.dart';
 
 /// The app's own copies of imported PDFs, each named by its ID, in storage
 /// only the app can change. The user's originals can then be moved or
@@ -31,8 +34,11 @@ class PdfStore {
   late final Future<Directory> _directory = _findDirectory();
   late final Future<Directory> _exportDirectory = _findExportDirectory();
 
+  /// Which of the PDFs are being read, and which are left out.
+  late final readings = PdfReadings(() => _directory);
+
   Future<String> pathOf(String fileId) async =>
-      p.join((await _directory).path, '$fileId.pdf');
+      p.join((await _directory).path, '${safeFileId(fileId)}.pdf');
 
   /// Copies the file at [sourcePath] in as [fileId], and returns the copy's
   /// path.
@@ -47,9 +53,57 @@ class PdfStore {
   Future<void> moveIn(String fileId, String sourcePath) async =>
       moveFileIn(sourcePath, await pathOf(fileId));
 
+  /// Those of the PDFs [fileIds] that are the same as the file at [path], to
+  /// the last byte.
+  Future<List<String>> sameAs(String path, Iterable<String> fileIds) async {
+    final length = await File(path).length();
+    final alike = <String, String>{};
+    for (final fileId in fileIds) {
+      final kept = File(await pathOf(fileId));
+      if (await kept.exists() && await kept.length() == length) {
+        alike[fileId] = kept.path;
+      }
+    }
+    if (alike.isEmpty) return const [];
+    // Big ones take a moment to go through.
+    return Isolate.run(
+      () => [
+        for (final MapEntry(key: fileId, value: kept) in alike.entries)
+          if (_areSame(path, kept)) fileId,
+      ],
+    );
+  }
+
+  /// Whether the files at [a] and [b], which are as long, hold the same.
+  static bool _areSame(String a, String b) {
+    final one = File(a).openSync();
+    try {
+      final other = File(b).openSync();
+      try {
+        final (here, there) = (Uint8List(_compared), Uint8List(_compared));
+        while (true) {
+          final count = one.readIntoSync(here);
+          if (count != other.readIntoSync(there)) return false;
+          for (var i = 0; i < count; i++) {
+            if (here[i] != there[i]) return false;
+          }
+          if (count == 0) return true;
+        }
+      } finally {
+        other.closeSync();
+      }
+    } finally {
+      one.closeSync();
+    }
+  }
+
+  /// How many bytes are compared at a time.
+  static const _compared = 1 << 20;
+
   Future<void> delete(String fileId) async {
     final file = File(await pathOf(fileId));
     if (await file.exists()) await file.delete();
+    await readings.allow(fileId);
   }
 
   /// Where to write an exported PDF called [fileName]. Earlier exports are

@@ -29,6 +29,16 @@ String folderNameFor(String title) {
   return name.isEmpty ? Notebook.defaultTitle : name;
 }
 
+/// [id] as the name of a file, which can only be one in the folder it's put
+/// in. Throws an [ArgumentError] if it could be anywhere else, like
+/// `../settings`.
+///
+/// IDs from outside the app are checked where they come in. This is in case
+/// one ever isn't.
+String safeFileId(String id) => RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(id)
+    ? id
+    : throw ArgumentError.value(id, 'id', "Can't name a file");
+
 /// The name of the file of a recording started at [startedAt], in local
 /// time, such as `2026-12-16 09-30-05.m4a`.
 String recordingFileName(DateTime startedAt) {

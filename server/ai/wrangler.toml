@@ -5,6 +5,11 @@ compatibility_date = "2025-09-01"
 
 # No logs of requests are kept beyond Cloudflare's defaults.
 workers_dev = true
+# Only the latest version answers: older ones may have weaknesses.
+preview_urls = false
+# Variables set on Cloudflare's website, like the spending limits, stay as
+# they are.
+keep_vars = true
 
 # Study with friends keeps its data in one Durable Object with SQLite
 # storage, which the free plan includes. No account details are needed here.
@@ -12,6 +17,15 @@ workers_dev = true
 name = "FRIENDS"
 class_name = "FriendsHub"
 
+# What the study tools have cost, to stop at the limits (see src/limits.js).
+[[durable_objects.bindings]]
+name = "SPENDING"
+class_name = "AiSpending"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["FriendsHub"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["AiSpending"]

@@ -30,8 +30,10 @@ void main() {
       recordings.watchRecordings(notebookId ?? notebook).first;
 
   test('records into a notebook in the background until stopped', () async {
+    expect(recordings.isRecording, isFalse);
     final active = await recordings.startRecording(notebook);
 
+    expect(recordings.isRecording, isTrue);
     expect(active.recording.startedAt, now);
     expect(active.recording.duration, isNull);
     expect(parts.background.running, isTrue);
@@ -42,6 +44,7 @@ void main() {
     now = now.add(const Duration(minutes: 2));
     final finished = await active.stop();
 
+    expect(recordings.isRecording, isFalse);
     expect(capture.stopped, isTrue);
     expect(parts.background.running, isFalse);
     expect(finished!.duration, const Duration(seconds: 90));
@@ -114,6 +117,7 @@ void main() {
     await first.stop();
     now = now.add(const Duration(hours: 1));
     final second = await recordings.startRecording(notebook);
+    await second.stop();
     await (await recordings.startRecording(other)).stop();
 
     expect((await saved()).map((recording) => recording.id), [
@@ -230,6 +234,65 @@ void main() {
       parts.player.opened.single.path,
       '/recordings/${active.recording.id}.m4a',
     );
+  });
+
+  test('records into one notebook at a time', () async {
+    final other = (await NotebookRepository(db).createNotebook('Physics')).id;
+    expect(recordings.recordingInto, isNull);
+    final active = await recordings.startRecording(notebook);
+    expect(recordings.recordingInto, notebook);
+    await active.pause();
+    expect(recordings.recordingInto, notebook);
+
+    await expectLater(recordings.startRecording(other), throwsStateError);
+    expect(parts.recorder.captures, hasLength(1));
+    expect(parts.background.running, isTrue);
+    expect(await saved(other), isEmpty);
+
+    // The next one waits for the microphone, and keeps its notification.
+    final stopping = active.stop();
+    expect(recordings.recordingInto, isNull);
+    final next = await recordings.startRecording(other);
+    await stopping;
+    expect(recordings.recordingInto, other);
+    expect(parts.recorder.captures.first.stopped, isTrue);
+    expect(parts.background.running, isTrue);
+    await next.stop();
+    expect(recordings.recordingInto, isNull);
+    expect(parts.background.running, isFalse);
+
+    // One that can't start leaves the microphone to the next.
+    parts.recorder.startError = Exception('No microphone');
+    await expectLater(recordings.startRecording(other), throwsException);
+    expect(recordings.recordingInto, isNull);
+    parts.recorder.startError = null;
+    await (await recordings.startRecording(notebook)).stop();
+    expect(await saved(), hasLength(2));
+  });
+
+  test('plays one recording at a time, and none while it records', () async {
+    final active = await recordings.startRecording(notebook);
+    await active.stop();
+    final first =
+        await recordings.open(active.recording.id) as FakeAudioPlayback;
+    final second =
+        await recordings.open(active.recording.id) as FakeAudioPlayback;
+
+    await recordings.play(first);
+    expect((first.isPlaying, second.isPlaying), (true, false));
+    await recordings.play(second);
+    expect((first.isPlaying, second.isPlaying), (false, true));
+    await recordings.play(second);
+    expect(second.isPlaying, isTrue);
+
+    // Closed ones are left alone.
+    await recordings.close(second);
+    expect(second.closed, isTrue);
+    await recordings.play(first);
+    expect(first.isPlaying, isTrue);
+
+    await (await recordings.startRecording(notebook)).stop();
+    expect(first.isPlaying, isFalse);
   });
 
   test('deletes a recording and its audio', () async {

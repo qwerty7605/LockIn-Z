@@ -1,14 +1,27 @@
+import 'dart:math' as math;
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/stroke.dart';
+import '../../../domain/models/tool_bar_preferences.dart';
+import '../../../domain/models/tool_bars.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../ink/rendered_stroke.dart';
+import '../../core/color_choice.dart';
 import '../../core/color_labels.dart';
+import '../../core/even.dart';
+import '../../core/guide.dart';
+import '../../core/readable_color.dart';
+import '../../core/side_scroll.dart';
 import '../view_models/editor_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'color_picker.dart';
+import 'editor_guide.dart';
+import 'named_button.dart';
+import 'options_card.dart';
 import 'shape_picker.dart';
+import 'side_by_side.dart';
 
 /// Names and icons for the tools.
 extension EditorToolLabels on EditorTool {
@@ -22,6 +35,14 @@ extension EditorToolLabels on EditorTool {
     EditorTool.shapes => 'Shapes',
     EditorTool.lasso => 'Lasso',
     EditorTool.text => 'Text',
+    EditorTool.laser => 'Laser pointer',
+  };
+
+  /// The same where there's room for a word, as under its icon.
+  String get shortLabel => switch (this) {
+    EditorTool.highlighter => 'Highlight',
+    EditorTool.laser => 'Laser',
+    _ => label,
   };
 
   IconData get icon => switch (this) {
@@ -34,47 +55,247 @@ extension EditorToolLabels on EditorTool {
     EditorTool.shapes => LucideIcons.shapes,
     EditorTool.lasso => LucideIcons.lasso,
     EditorTool.text => LucideIcons.type,
+    EditorTool.laser => LucideIcons.flashlight,
   };
 }
 
-/// Where a tool's options open, beside its button.
-enum ToolOptionsSide {
-  /// Below the button, or above it if there's no room below.
-  below,
+/// Names and icons for the shortcuts.
+extension ToolBarShortcutLabels on ToolBarShortcut {
+  String get label => switch (this) {
+    ToolBarShortcut.undo => 'Undo',
+    ToolBarShortcut.redo => 'Redo',
+    ToolBarShortcut.takePhoto => 'Take a photo',
+    ToolBarShortcut.insertImage => 'Insert image',
+    ToolBarShortcut.pasteImage => 'Paste',
+    ToolBarShortcut.stickers => 'Stickers',
+    ToolBarShortcut.addPage => 'Add page',
+    ToolBarShortcut.pages => 'All pages',
+    ToolBarShortcut.paper => 'Paper',
+    ToolBarShortcut.find => 'Find in notebook',
+    ToolBarShortcut.recordings => 'Recordings',
+    ToolBarShortcut.studyTimer => 'Study timer',
+    ToolBarShortcut.exportPdf => 'Export PDF',
+    ToolBarShortcut.sharePage => 'Share page as image',
+    ToolBarShortcut.scanPages => 'Scan pages',
+    ToolBarShortcut.zoomBox => 'Zoom box',
+    ToolBarShortcut.openAnother => 'Open another notebook',
+    ToolBarShortcut.ruler => 'Ruler',
+    ToolBarShortcut.readAloud => 'Read aloud',
+    ToolBarShortcut.calculator => 'Calculator',
+    ToolBarShortcut.study => 'Study guide',
+    ToolBarShortcut.note => 'Add a sticky note',
+    ToolBarShortcut.table => 'Add a table',
+    ToolBarShortcut.link => 'Add a link',
+    ToolBarShortcut.pageDesigns => 'Page designs',
+    ToolBarShortcut.protractor => 'Protractor',
+    ToolBarShortcut.compass => 'Compass',
+  };
 
-  /// To the right, for tools along the left side.
-  right,
+  /// The same where there's room for a word or two, as under its icon.
+  String get shortLabel => switch (this) {
+    ToolBarShortcut.takePhoto => 'Photo',
+    ToolBarShortcut.insertImage => 'Image',
+    ToolBarShortcut.pages => 'Pages',
+    ToolBarShortcut.find => 'Find',
+    ToolBarShortcut.recordings => 'Audio',
+    ToolBarShortcut.studyTimer => 'Timer',
+    ToolBarShortcut.exportPdf => 'Export',
+    ToolBarShortcut.sharePage => 'Share',
+    ToolBarShortcut.scanPages => 'Scan',
+    ToolBarShortcut.zoomBox => 'Zoom',
+    ToolBarShortcut.openAnother => 'Split',
+    ToolBarShortcut.readAloud => 'Read',
+    ToolBarShortcut.study => 'Study',
+    ToolBarShortcut.note => 'Note',
+    ToolBarShortcut.table => 'Table',
+    ToolBarShortcut.link => 'Link',
+    ToolBarShortcut.pageDesigns => 'Designs',
+    _ => label,
+  };
 
-  /// To the left, for tools along the right side.
-  left,
+  IconData get icon => switch (this) {
+    ToolBarShortcut.undo => LucideIcons.undo2,
+    ToolBarShortcut.redo => LucideIcons.redo2,
+    ToolBarShortcut.takePhoto => LucideIcons.camera,
+    ToolBarShortcut.insertImage => LucideIcons.imagePlus,
+    ToolBarShortcut.pasteImage => LucideIcons.clipboardPaste,
+    ToolBarShortcut.stickers => LucideIcons.sticker,
+    ToolBarShortcut.addPage => LucideIcons.filePlus,
+    ToolBarShortcut.pages => LucideIcons.layoutGrid,
+    ToolBarShortcut.paper => LucideIcons.notebookText,
+    ToolBarShortcut.find => LucideIcons.search,
+    ToolBarShortcut.recordings => LucideIcons.audioLines,
+    ToolBarShortcut.studyTimer => LucideIcons.timer,
+    ToolBarShortcut.exportPdf => LucideIcons.fileDown,
+    ToolBarShortcut.sharePage => LucideIcons.share2,
+    ToolBarShortcut.scanPages => LucideIcons.scanText,
+    ToolBarShortcut.zoomBox => LucideIcons.scanSearch,
+    ToolBarShortcut.openAnother => LucideIcons.columns2,
+    ToolBarShortcut.ruler => LucideIcons.ruler,
+    ToolBarShortcut.readAloud => LucideIcons.volume2,
+    ToolBarShortcut.calculator => LucideIcons.calculator,
+    ToolBarShortcut.study => LucideIcons.graduationCap,
+    ToolBarShortcut.note => LucideIcons.stickyNote,
+    ToolBarShortcut.table => LucideIcons.table,
+    ToolBarShortcut.link => LucideIcons.link,
+    ToolBarShortcut.pageDesigns => LucideIcons.layoutTemplate,
+    ToolBarShortcut.protractor => LucideIcons.gauge,
+    ToolBarShortcut.compass => LucideIcons.draftingCompass,
+  };
 }
 
-/// The hand and the tools in one row, along the top or bottom of tablets.
-/// A tool's color, size and other options open beside it when it's tapped
-/// again.
-class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
-  const WideToolBar({super.key, required this.viewModel});
+/// What a tool bar's buttons need the screen for that has it.
+class ToolBarActions {
+  const ToolBarActions({
+    required this.run,
+    required this.isOn,
+    required this.addTools,
+  });
 
-  final EditorViewModel viewModel;
+  /// Does what a shortcut does.
+  final ValueChanged<ToolBarShortcut> run;
 
-  @override
-  Size get preferredSize => const Size.fromHeight(toolBarThickness);
+  /// Whether what a shortcut switches on and off is on, such as the ruler.
+  final bool Function(ToolBarShortcut shortcut) isOn;
+
+  /// Opens the choice of what's on the bar.
+  final VoidCallback addTools;
+}
+
+/// What [pen] is, in words, such as "Pen, blue, size 2".
+String favoritePenName(FavoritePen pen) =>
+    '${pen.tool.label}, ${everydayColorName(pen.color).toLowerCase()}, size '
+    '${ToolSizeSlider.formatSize(pen.size)}';
+
+/// The buttons of the tool bar [which], as the user put them.
+List<Widget> _buttons(
+  EditorViewModel viewModel,
+  WhichToolBar which,
+  ToolOptionsSide optionsSide,
+  ToolBarActions actions,
+) => [
+  for (final button in viewModel.toolBars.at(which).buttons)
+    if (button.tool case final tool?)
+      ToolButton(
+        key: ValueKey(button.id),
+        viewModel: viewModel,
+        tool: tool,
+        optionsSide: optionsSide,
+      )
+    else if (button.shortcut case final shortcut?)
+      ShortcutButton(
+        key: ValueKey(button.id),
+        viewModel: viewModel,
+        shortcut: shortcut,
+        actions: actions,
+      )
+    else if (_favorite(viewModel, button.favorite) case final pen?)
+      FavoritePenButton(
+        key: ValueKey(button.id),
+        viewModel: viewModel,
+        pen: pen,
+      ),
+  // Picked from the menu: shown while it's in use, so it's clear why lines
+  // fade, and how to get its options.
+  if (which == WhichToolBar.first &&
+      viewModel.tool == EditorTool.laser &&
+      viewModel.toolBars.placeOf(const ToolBarButton.tool(EditorTool.laser)) ==
+          null)
+    ToolButton(
+      key: ValueKey(EditorTool.laser.name),
+      viewModel: viewModel,
+      tool: EditorTool.laser,
+      optionsSide: optionsSide,
+    ),
+];
+
+/// The picked tool's quick colors and saved sizes, to change them with one
+/// tap from the bar, as in other note apps. A tool with fewer than the others
+/// leaves their room empty, so that the bar stays as it is when another tool
+/// is picked.
+List<Widget> _quickPicks(EditorViewModel viewModel) {
+  final tool = viewModel.tool;
+  final color = viewModel.colorOf(tool);
+  final size = viewModel.sizeOf(tool);
+  final (colors, sizes) = _quickChoices(viewModel, tool);
+  final most = EditorTool.values
+      .map((tool) => _quickChoices(viewModel, tool))
+      .map((choices) => choices.$1.length + choices.$2.length)
+      .reduce(math.max);
+  return [
+    for (final option in colors)
+      _QuickColor(
+        color: option,
+        picked: option == color,
+        onTap: () => viewModel.setColorOf(tool, option),
+      ),
+    for (final option in sizes)
+      _QuickSize(
+        tool: tool,
+        size: option,
+        largest: sizes.last,
+        color: color,
+        picked: option == size,
+        onTap: () => viewModel.setSizeOf(tool, option),
+      ),
+    for (var i = colors.length + sizes.length; i < most; i++)
+      const SizedBox.shrink(),
+  ];
+}
+
+/// The quick colors and saved sizes of [tool] that the bar has.
+(List<int> colors, List<double> sizes) _quickChoices(
+  EditorViewModel viewModel,
+  EditorTool tool,
+) => (
+  viewModel.colorOf(tool) == null
+      ? const []
+      : [...ToolColors.quickColors(viewModel, tool).take(5)],
+  tool.hasSize ? [...viewModel.pinnedSizesOf(tool).take(4)] : const [],
+);
+
+/// A color on the bar.
+class _QuickColor extends StatelessWidget {
+  const _QuickColor({
+    required this.color,
+    required this.picked,
+    required this.onTap,
+  });
+
+  final int color;
+  final bool picked;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: preferredSize.height,
-      child: Center(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              HandButton(viewModel: viewModel),
-              const SizedBox(height: 24, child: VerticalDivider(width: 17)),
-              for (final tool in EditorTool.values)
-                ToolButton(viewModel: viewModel, tool: tool),
-            ],
+    final colors = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: everydayColorName(color),
+      child: Semantics(
+        button: true,
+        selected: picked,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 20,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Center(
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: Color(color),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: picked
+                        ? colors.primary
+                        : sampleEdge(Color(color), colors),
+                    width: picked ? 3 : 1,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -82,24 +303,145 @@ class WideToolBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
+/// A saved size on the bar, as a dot that big.
+class _QuickSize extends StatelessWidget {
+  const _QuickSize({
+    required this.tool,
+    required this.size,
+    required this.largest,
+    required this.color,
+    required this.picked,
+    required this.onTap,
+  });
+
+  final EditorTool tool;
+  final double size;
+
+  /// The biggest size shown, whose dot fills the circle.
+  final double largest;
+  final int? color;
+  final bool picked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ink = Color(color ?? 0x99000000);
+    final dot = (size / largest * 18).clamp(3.0, 18.0);
+    return Tooltip(
+      message: 'Size ${ToolSizeSlider.formatSize(size)}',
+      child: Semantics(
+        button: true,
+        selected: picked,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 20,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Center(
+              child: Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: picked ? colors.primary : colors.outlineVariant,
+                    width: picked ? 2.5 : 1,
+                  ),
+                ),
+                child: Container(
+                  width: dot,
+                  height: dot,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: color == null
+                        ? null
+                        : tool == EditorTool.highlighter
+                        ? ink.withValues(alpha: ink.a * 0.4)
+                        : ink,
+                    border: color == null
+                        ? Border.all(color: ink, width: 1.5)
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The names under the icons of the tool bar [which].
+List<String> _names(EditorViewModel viewModel, WhichToolBar which) => [
+  if (which == WhichToolBar.first) HandButton.name,
+  for (final button in viewModel.toolBars.at(which).buttons)
+    ?button.tool?.shortLabel ??
+        button.shortcut?.shortLabel ??
+        _favorite(viewModel, button.favorite)?.tool.shortLabel,
+  _addTools,
+];
+
+const _addTools = 'Add tools';
+
+FavoritePen? _favorite(EditorViewModel viewModel, String? id) {
+  for (final pen in viewModel.favoritePens) {
+    if (pen.id == id) return pen;
+  }
+  return null;
+}
+
 /// How high tool bars along the top and bottom are, and how wide those
 /// along the sides.
 const toolBarThickness = 56.0;
 
-/// The hand and the tools, for phones, for the sides of the screen, and for
-/// floating. The buttons share the length of the bar, so every one fits on
-/// narrow phones too; where even that is too long, such as beside the pages
-/// of a phone on its side, the bar scrolls.
-class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
+/// A tool bar in one row, along the top or bottom of tablets. A tool's color,
+/// size and other options open beside it when it's tapped again.
+class WideToolBar extends StatelessWidget {
+  const WideToolBar({
+    super.key,
+    required this.viewModel,
+    required this.which,
+    required this.actions,
+  });
+
+  final EditorViewModel viewModel;
+  final WhichToolBar which;
+  final ToolBarActions actions;
+
+  @override
+  Widget build(BuildContext context) => _BarLine(
+    margin: 8,
+    divider: 17,
+    buttons: _buttons(viewModel, which, ToolOptionsSide.below, actions),
+    quickPicks: viewModel.toolBars.at(which).quickPicks ?? true
+        ? _quickPicks(viewModel)
+        : const [],
+    viewModel: viewModel,
+    which: which,
+    onAdd: actions.addTools,
+  );
+}
+
+/// A tool bar for phones, for the sides of the screen, and for floating.
+class CompactToolBar extends StatelessWidget {
   const CompactToolBar({
     super.key,
     required this.viewModel,
+    required this.which,
+    required this.actions,
     this.axis = Axis.horizontal,
     this.optionsSide = ToolOptionsSide.below,
     this.handle,
   });
 
   final EditorViewModel viewModel;
+  final WhichToolBar which;
+  final ToolBarActions actions;
   final Axis axis;
 
   /// Where the tools' options open.
@@ -108,76 +450,219 @@ class CompactToolBar extends StatelessWidget implements PreferredSizeWidget {
   /// What the bar is dragged by, if it floats.
   final Widget? handle;
 
-  static const _minButton = 30.0;
-  static const _maxButton = 48.0;
-  static const _divider = 7.0;
-  static const _handle = 24.0;
-  static const _padding = 4.0;
-
   @override
-  Size get preferredSize => const Size.fromHeight(toolBarThickness);
+  Widget build(BuildContext context) => _BarLine(
+    axis: axis,
+    margin: 4,
+    divider: 7,
+    handle: handle,
+    buttons: _buttons(viewModel, which, optionsSide, actions),
+    quickPicks: viewModel.toolBars.at(which).quickPicks ?? false
+        ? _quickPicks(viewModel)
+        : const [],
+    viewModel: viewModel,
+    which: which,
+    onAdd: actions.addTools,
+  );
+}
+
+/// What's on a tool bar, in one line: the hand if it's the first, the
+/// buttons, the colors and sizes, and the button that adds tools. They share
+/// the length of the bar, so every one fits on narrow phones too; where even
+/// that is too long, such as beside the pages of a phone on its side, those
+/// between the ends scroll, to a button that was just added too.
+class _BarLine extends StatelessWidget {
+  const _BarLine({
+    required this.viewModel,
+    required this.which,
+    required this.buttons,
+    required this.quickPicks,
+    required this.onAdd,
+    required this.margin,
+    required this.divider,
+    this.axis = Axis.horizontal,
+    this.handle,
+  });
+
+  final EditorViewModel viewModel;
+  final WhichToolBar which;
+  final List<Widget> buttons;
+  final List<Widget> quickPicks;
+  final VoidCallback onAdd;
+
+  /// The room at both ends of the bar.
+  final double margin;
+
+  /// The room a line between two parts of the bar takes.
+  final double divider;
+  final Axis axis;
+  final Widget? handle;
+
+  static const _button = 48.0;
+  static const _handle = 24.0;
+
+  /// How long a button is along the bar, and a color or a size, where
+  /// [buttons] and [picks] of them share [room]: as long as is comfortable, or
+  /// less so that all fit.
+  static ({double button, double pick}) _lengths(
+    double room, {
+    required int buttons,
+    required int picks,
+    required bool named,
+    required bool vertical,
+  }) {
+    // Names need more room beside each other than below each other.
+    final mostButton = named && !vertical ? 56.0 : _button;
+    final leastButton = named ? 44.0 : 30.0;
+    const mostPick = 40.0;
+    final leastPick = named ? 28.0 : 25.0;
+    final least = buttons * leastButton + picks * leastPick;
+    if (room >= least) {
+      final most = buttons * mostButton + picks * mostPick;
+      final part = math.min(1.0, (room - least) / (most - least));
+      return (
+        button: leastButton + part * (mostButton - leastButton),
+        pick: leastPick + part * (mostPick - leastPick),
+      );
+    }
+    if (!named) return (button: leastButton, pick: leastPick);
+    // It scrolls anyway, so nothing has to be small. It ends in the middle of
+    // a button, which shows best that there are more, before the one that adds
+    // tools.
+    final shown = math.max(1, (room / _button - 1.5).round()) + 1.5;
+    return (button: math.min(room / shown, mostButton), pick: mostPick);
+  }
+
+  /// The key of the picked tool's button, or of the favorite pen in use if
+  /// the bar only has that. It stays in sight, also when the pen's own button
+  /// picked it.
+  Key? get _picked {
+    final keys = {for (final button in buttons) button.key};
+    final tool = ValueKey(ToolBarButton.tool(viewModel.tool).id);
+    if (keys.contains(tool)) return tool;
+    for (final pen in viewModel.favoritePens) {
+      final favorite = ValueKey(ToolBarButton.favorite(pen.id).id);
+      if (viewModel.isUsingFavorite(pen) && keys.contains(favorite)) {
+        return favorite;
+      }
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final vertical = axis == Axis.vertical;
-    final buttons = [
-      for (final tool in EditorTool.values)
-        ToolButton(viewModel: viewModel, tool: tool, optionsSide: optionsSide),
-    ];
-    return LayoutBuilder(
+    final isFirst = which == WhichToolBar.first;
+    final named = IconNames.shownIn(context);
+    // With a line after each.
+    final parts = [
+      if (isFirst) [HandButton(viewModel: viewModel)],
+      buttons,
+      quickPicks,
+    ].where((part) => part.isNotEmpty).toList();
+    final addLabel = isFirst ? _addTools : 'Add tools to the second toolbar';
+    Widget lit(EditorSpot spot, Widget child) =>
+        isFirst ? GuideSpot(spot, child: child) : child;
+    final bar = LayoutBuilder(
       builder: (context, constraints) {
         final room =
             (vertical ? constraints.maxHeight : constraints.maxWidth) -
-            2 * _padding -
-            _divider -
+            2 * margin -
+            parts.length * divider -
             (handle == null ? 0 : _handle);
-        final length = (room / (buttons.length + 1)).clamp(
-          _minButton,
-          _maxButton,
+        final lengths = _lengths(
+          room,
+          buttons: buttons.length + (isFirst ? 2 : 1),
+          picks: quickPicks.length,
+          named: named,
+          vertical: vertical,
         );
-        Widget slot(Widget child) => SizedBox(
-          width: vertical ? _maxButton : length,
-          height: vertical ? length : _maxButton,
+        Widget slot(Widget child, double length) => SizedBox(
+          key: child.key,
+          width: vertical ? _button : length,
+          height: vertical ? length : _button,
           child: child,
         );
+        final line = vertical
+            ? SizedBox(width: 24, child: Divider(height: divider))
+            : SizedBox(height: 24, child: VerticalDivider(width: divider));
+        final ends = margin - 4;
         return Padding(
-          padding: const EdgeInsets.all(_padding),
-          child: Flex(
-            direction: axis,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (handle case final handle?)
-                SizedBox(
-                  width: vertical ? _maxButton : _handle,
-                  height: vertical ? _handle : _maxButton,
-                  child: handle,
-                ),
-              Flexible(
-                child: SingleChildScrollView(
-                  scrollDirection: axis,
-                  child: Flex(
-                    direction: axis,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      slot(HandButton(viewModel: viewModel)),
-                      vertical
-                          ? const SizedBox(
-                              width: 24,
-                              child: Divider(height: _divider),
-                            )
-                          : const SizedBox(
-                              height: 24,
-                              child: VerticalDivider(width: _divider),
-                            ),
-                      ...buttons.map(slot),
-                    ],
+          padding: vertical
+              ? EdgeInsets.symmetric(horizontal: 4, vertical: 4 + ends)
+              : EdgeInsets.symmetric(horizontal: 4 + ends, vertical: 4),
+          child: EvenNames(
+            names: _names(viewModel, which),
+            width: vertical ? _button : lengths.button,
+            child: Flex(
+              direction: axis,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (handle case final handle?)
+                  SizedBox(
+                    width: vertical ? _button : _handle,
+                    height: vertical ? _handle : _button,
+                    child: handle,
                   ),
-                ),
-              ),
-            ],
+                if (parts.isNotEmpty) ...[
+                  Flexible(
+                    child: SideScroll(
+                      axis: axis,
+                      showsNew: true,
+                      current: _picked,
+                      children: [
+                        for (final (i, part) in parts.indexed) ...[
+                          if (i > 0) line,
+                          for (final child in part)
+                            slot(
+                              child,
+                              identical(part, quickPicks)
+                                  ? lengths.pick
+                                  : lengths.button,
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  line,
+                ],
+                // An empty bar says what it's for, where there's room.
+                if (parts.isEmpty && !vertical)
+                  Tooltip(
+                    message: addLabel,
+                    excludeFromSemantics: true,
+                    child: TextButton.icon(
+                      onPressed: onAdd,
+                      icon: const Icon(LucideIcons.plus),
+                      label: const Text(_addTools),
+                    ),
+                  )
+                else
+                  slot(
+                    lit(
+                      EditorSpot.addTools,
+                      _ToolBarButton(
+                        label: addLabel,
+                        name: _addTools,
+                        icon: LucideIcons.plus,
+                        picked: false,
+                        onPressed: onAdd,
+                      ),
+                    ),
+                    lengths.button,
+                  ),
+              ],
+            ),
           ),
         );
       },
+    );
+    // A part of its own for screen readers. Without that, Flutter loses the
+    // last button when the notebook goes from half of the screen to all of
+    // it.
+    return lit(
+      EditorSpot.tools,
+      Semantics(container: true, explicitChildNodes: true, child: bar),
     );
   }
 }
@@ -247,37 +732,18 @@ class _ToolButtonState extends State<ToolButton> {
     final viewModel = widget.viewModel;
     final tool = widget.tool;
     final picked = !viewModel.handPicked && tool == viewModel.tool;
-    final (alignment, offset) = switch (widget.optionsSide) {
-      ToolOptionsSide.below => (
-        AlignmentDirectional.bottomStart,
-        const Offset(0, 4),
-      ),
-      ToolOptionsSide.right => (Alignment.topRight, const Offset(8, 0)),
-      ToolOptionsSide.left => (
-        Alignment.topLeft,
-        const Offset(-ToolOptionsPanel.width - 8, 0),
-      ),
-    };
-    return MenuAnchor(
+    // A touch elsewhere closes the options, and still works there: on
+    // another button, it presses it. On the page, the view model keeps it
+    // from drawing.
+    return RawMenuAnchor(
       controller: _options,
       onOpen: () => _openChanged(true),
       onClose: () => _openChanged(false),
-      // A touch elsewhere closes the options, and still works there: on
-      // another button, it presses it. On the page, the view model keeps
-      // it from drawing.
-      consumeOutsideTap: false,
-      alignmentOffset: offset,
-      style: MenuStyle(
-        alignment: alignment,
-        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        ),
-      ),
-      menuChildren: [
-        // The options are outside the editor's provider, so they listen to
-        // the view model directly.
-        ListenableBuilder(
+      overlayBuilder: (context, menu) => OptionsCard(
+        menu: menu,
+        side: widget.optionsSide,
+        onClose: _options.close,
+        child: ListenableBuilder(
           listenable: viewModel,
           builder: (context, _) => ToolOptionsPanel(
             viewModel: viewModel,
@@ -285,9 +751,10 @@ class _ToolButtonState extends State<ToolButton> {
             onClose: _options.close,
           ),
         ),
-      ],
+      ),
       child: _ToolBarButton(
         label: tool.label,
+        name: tool.shortLabel,
         icon: tool.icon,
         // So nobody is surprised when a drawing turns into letters.
         makesText: viewModel.textPreferences.auto && _writes(tool),
@@ -314,9 +781,6 @@ class ToolOptionsPanel extends StatelessWidget {
     required this.onClose,
   });
 
-  /// How wide the card is.
-  static const width = 320.0;
-
   final EditorViewModel viewModel;
   final EditorTool tool;
 
@@ -327,57 +791,70 @@ class ToolOptionsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final extras = _extraOptions(viewModel, tool);
-    // The menu the card is in scrolls it when it's taller than the screen.
-    return SizedBox(
-      width: width,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(tool.label, style: theme.textTheme.titleMedium),
-            if (tool.kinds.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              InkKinds(viewModel: viewModel, tool: tool),
-            ],
-            if (tool == EditorTool.highlighter)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: const Text('Snap to PDF text'),
-                subtitle: const Text(
-                  'On PDF pages, highlighting covers the words neatly.',
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (FavoritePen.canBeFavorite(tool)) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(tool.label, style: theme.textTheme.titleMedium),
                 ),
-                value: viewModel.snapHighlights,
-                onChanged: viewModel.setSnapHighlights,
+                SaveFavoriteButton(viewModel: viewModel, tool: tool),
+              ],
+            ),
+            if (viewModel.favoritePens.isNotEmpty)
+              Wrap(
+                children: [
+                  for (final pen in viewModel.favoritePens)
+                    FavoritePenButton(viewModel: viewModel, pen: pen),
+                ],
               ),
-            if (tool == EditorTool.tape) ...[
-              const SizedBox(height: 8),
-              TapePatterns(viewModel: viewModel),
-              const SizedBox(height: 8),
-              TapeEnds(viewModel: viewModel),
-            ],
-            if (tool.hasSize) ...[
-              const SizedBox(height: 8),
-              PinnedSizes(viewModel: viewModel, tool: tool),
-              const SizedBox(height: 4),
-              ToolSizeSlider(viewModel: viewModel, tool: tool),
-            ],
-            if (tool.canSteady)
-              ToolStabilitySlider(viewModel: viewModel, tool: tool),
-            if (viewModel.colorOf(tool) != null) ...[
-              const SizedBox(height: 8),
-              ToolColors(viewModel: viewModel, tool: tool, onClose: onClose),
-            ],
-            if (tool == EditorTool.shapes)
-              ShapeGrid(viewModel: viewModel, onPicked: onClose),
-            if (extras.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 8, children: extras),
-            ],
+          ] else
+            Text(tool.label, style: theme.textTheme.titleMedium),
+          if (tool.kinds.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            InkKinds(viewModel: viewModel, tool: tool),
           ],
-        ),
+          if (tool == EditorTool.highlighter)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Snap to PDF text'),
+              subtitle: const Text(
+                'On PDF pages, highlighting covers the words neatly.',
+              ),
+              value: viewModel.snapHighlights,
+              onChanged: viewModel.setSnapHighlights,
+            ),
+          if (tool == EditorTool.tape) ...[
+            const SizedBox(height: 8),
+            TapePatterns(viewModel: viewModel),
+            const SizedBox(height: 8),
+            TapeEnds(viewModel: viewModel),
+          ],
+          if (tool.hasSize) ...[
+            const SizedBox(height: 8),
+            PinnedSizes(viewModel: viewModel, tool: tool),
+            const SizedBox(height: 4),
+            ToolSizeSlider(viewModel: viewModel, tool: tool),
+          ],
+          if (tool.canSteady)
+            ToolStabilitySlider(viewModel: viewModel, tool: tool),
+          if (viewModel.colorOf(tool) != null) ...[
+            const SizedBox(height: 8),
+            ToolColors(viewModel: viewModel, tool: tool, onClose: onClose),
+          ],
+          if (tool == EditorTool.shapes)
+            ShapeGrid(viewModel: viewModel, onPicked: onClose),
+          if (extras.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: extras),
+          ],
+        ],
       ),
     );
   }
@@ -411,21 +888,25 @@ class ToolColors extends StatelessWidget {
     0xFFFFE135,
   ];
 
+  /// Favorites and recent colors first; a few to start with fill the row.
+  static Iterable<int> quickColors(
+    EditorViewModel viewModel,
+    EditorTool tool,
+  ) => <int>{
+    ...viewModel.favoriteColors,
+    ...viewModel.recentColors,
+    ?tool.defaultColor,
+    ..._starters,
+  };
+
   @override
   Widget build(BuildContext context) {
     final color = viewModel.colorOf(tool);
     if (color == null) return const SizedBox.shrink();
-    // Favorites and recent colors first; a few to start with fill the row.
-    final quick = <int>{
-      ...viewModel.favoriteColors,
-      ...viewModel.recentColors,
-      ?tool.defaultColor,
-      ..._starters,
-    }.take(_quick);
-    return Wrap(
-      spacing: 4,
+    final quick = quickColors(viewModel, tool).take(_quick);
+    return EvenWrap(
+      spacing: 0,
       runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         for (final option in quick)
           _ColorDot(
@@ -437,6 +918,12 @@ class ToolColors extends StatelessWidget {
           value: colorName(color),
           child: IconButton(
             tooltip: 'Color',
+            // As big as the colors beside it.
+            style: IconButton.styleFrom(
+              minimumSize: const Size.square(36),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
             icon: const Icon(LucideIcons.palette),
             onPressed: () async {
               onClose();
@@ -483,7 +970,7 @@ class _ColorDot extends StatelessWidget {
             color: Color(color),
             shape: BoxShape.circle,
             border: Border.all(
-              color: picked ? colors.primary : colors.outlineVariant,
+              color: picked ? colors.primary : sampleEdge(Color(color), colors),
               width: picked ? 3 : 1,
             ),
           ),
@@ -499,6 +986,9 @@ class _ColorDot extends StatelessWidget {
 class HandButton extends StatelessWidget {
   const HandButton({super.key, required this.viewModel});
 
+  /// What's under its icon.
+  static const name = 'Scroll';
+
   final EditorViewModel viewModel;
 
   @override
@@ -506,9 +996,100 @@ class HandButton extends StatelessWidget {
     final draws = viewModel.drawWithFinger;
     return _ToolBarButton(
       label: 'Scroll with finger',
+      name: name,
       icon: LucideIcons.hand,
       picked: !draws,
       onPressed: () => viewModel.setDrawWithFinger(!draws),
+    );
+  }
+}
+
+/// Does one thing with a tap, such as adding a page or showing the ruler.
+/// It's picked while what it switches on is on.
+class ShortcutButton extends StatelessWidget {
+  const ShortcutButton({
+    super.key,
+    required this.viewModel,
+    required this.shortcut,
+    required this.actions,
+  });
+
+  final EditorViewModel viewModel;
+  final ToolBarShortcut shortcut;
+  final ToolBarActions actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = switch (shortcut) {
+      ToolBarShortcut.undo => viewModel.canUndo,
+      ToolBarShortcut.redo => viewModel.canRedo,
+      // No more than two fit.
+      ToolBarShortcut.openAnother =>
+        SideBySide.maybeOf(context)?.onOpenAnother != null,
+      _ => true,
+    };
+    return _ToolBarButton(
+      label: shortcut.label,
+      name: shortcut.shortLabel,
+      icon: shortcut.icon,
+      picked: actions.isOn(shortcut),
+      onPressed: enabled ? () => actions.run(shortcut) : null,
+    );
+  }
+}
+
+/// Picks [pen]'s tool, set just as [pen] is.
+class FavoritePenButton extends StatelessWidget {
+  const FavoritePenButton({
+    super.key,
+    required this.viewModel,
+    required this.pen,
+  });
+
+  final EditorViewModel viewModel;
+  final FavoritePen pen;
+
+  @override
+  Widget build(BuildContext context) => _ToolBarButton(
+    label: 'Favorite: ${favoritePenName(pen)}',
+    name: pen.tool.shortLabel,
+    icon: pen.tool.icon,
+    picked: viewModel.isUsingFavorite(pen),
+    color: pen.color,
+    favorite: true,
+    onPressed: () => viewModel.useFavoritePen(pen),
+  );
+}
+
+/// Saves [tool] as it is now as a favorite pen.
+class SaveFavoriteButton extends StatelessWidget {
+  const SaveFavoriteButton({
+    super.key,
+    required this.viewModel,
+    required this.tool,
+  });
+
+  final EditorViewModel viewModel;
+  final EditorTool tool;
+
+  @override
+  Widget build(BuildContext context) {
+    final pens = viewModel.favoritePens;
+    final saved = pens.any(
+      (pen) => pen.tool == tool && viewModel.isUsingFavorite(pen),
+    );
+    final full = pens.length >= FavoritePen.most;
+    return IconButton(
+      visualDensity: VisualDensity.compact,
+      tooltip: saved
+          ? 'Saved as a favorite pen'
+          : full
+          ? 'No room for more favorite pens'
+          : 'Save as a favorite pen',
+      onPressed: saved || full || tool != viewModel.tool
+          ? null
+          : viewModel.saveFavoritePen,
+      icon: const Icon(LucideIcons.star),
     );
   }
 }
@@ -517,14 +1098,19 @@ class HandButton extends StatelessWidget {
 class _ToolBarButton extends StatelessWidget {
   const _ToolBarButton({
     required this.label,
+    required this.name,
     required this.icon,
     required this.picked,
     required this.onPressed,
     this.makesText = false,
     this.color,
+    this.favorite = false,
   });
 
   final String label;
+
+  /// The same in a word or two, for under the icon.
+  final String name;
   final IconData icon;
   final bool picked;
 
@@ -533,19 +1119,30 @@ class _ToolBarButton extends StatelessWidget {
 
   /// Whether it's marked as turning writing into text.
   final bool makesText;
-  final VoidCallback onPressed;
+
+  /// Whether it's marked as a favorite pen.
+  final bool favorite;
+
+  /// Null when it can't be pressed now.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return IconButton(
-      tooltip: label,
-      isSelected: picked,
+    return NamedButton(
+      label: label,
+      name: name,
+      picked: picked,
+      isFilled: true,
       icon: Badge(
-        isLabelVisible: makesText,
+        isLabelVisible: makesText || favorite,
         backgroundColor: colors.primary,
         textColor: colors.onPrimary,
-        label: const ExcludeSemantics(child: Text('T')),
+        label: ExcludeSemantics(
+          child: favorite
+              ? Icon(LucideIcons.star, size: 8, color: colors.onPrimary)
+              : const Text('T'),
+        ),
         child: color == null
             ? Icon(icon)
             : Stack(
@@ -561,26 +1158,19 @@ class _ToolBarButton extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: Color(color!),
                         shape: BoxShape.circle,
-                        border: Border.all(color: colors.surface, width: 1.5),
+                        // Apart from the icon, and from the bar where it's
+                        // as dark or as light as the bar is.
+                        border: Border.all(
+                          color: contrastOf(Color(color!), colors.surface) < 1.5
+                              ? colors.outline
+                              : colors.surface,
+                          width: 1.5,
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
-      ),
-      // Leaves the icon its room where buttons are narrow.
-      padding: EdgeInsets.zero,
-      style: ButtonStyle(
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? colors.secondaryContainer
-              : null,
-        ),
-        foregroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? colors.onSecondaryContainer
-              : colors.onSurfaceVariant,
-        ),
       ),
       onPressed: onPressed,
     );
@@ -698,13 +1288,11 @@ class InkKinds extends StatelessWidget {
     final picked = viewModel.kindOf(tool);
     return Wrap(
       spacing: 6,
-      runSpacing: 6,
       children: [
         for (final kind in tool.kinds)
           ChoiceChip(
             label: Text(kind.label),
             selected: kind == picked,
-            showCheckmark: false,
             onSelected: (_) => viewModel.setKind(tool, kind),
           ),
       ],
@@ -759,7 +1347,7 @@ class TapePatterns extends StatelessWidget {
       );
     }
 
-    return Wrap(
+    return EvenWrap(
       spacing: 6,
       runSpacing: 6,
       children: [

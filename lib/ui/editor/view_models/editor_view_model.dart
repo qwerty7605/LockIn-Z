@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui show Image;
-import 'dart:ui' show Rect, Size;
+import 'dart:ui' show Color, Rect, Size;
 
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:uuid/uuid.dart';
@@ -11,10 +12,18 @@ import '../../../data/repositories/font_repository.dart';
 import '../../../data/repositories/handwriting_repository.dart';
 import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
+import '../../../data/repositories/opened_file_repository.dart';
+import '../../../data/repositories/page_clip_repository.dart';
+import '../../../data/repositories/page_design_repository.dart';
 import '../../../data/repositories/page_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
+import '../../../data/repositories/photo_repository.dart';
+import '../../../data/repositories/scan_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
+import '../../../data/repositories/phone_calendar_repository.dart';
+import '../../../data/repositories/reminder_repository.dart';
 import '../../../data/repositories/planner_repository.dart';
+import '../../../domain/models/outside_text.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/study_timer.dart';
 import '../widgets/planner_print.dart';
@@ -23,30 +32,48 @@ import '../../../data/repositories/writing_sound_repository.dart';
 import '../../../data/repositories/undo_repository.dart';
 import '../../../data/repositories/version_repository.dart';
 import '../../../data/repositories/sticker_repository.dart';
+import '../../../domain/models/subject.dart';
+import '../../../data/repositories/subject_repository.dart';
 import '../../../data/services/handwriting_lines.dart';
 import '../../../data/services/pdf_reader.dart';
+import '../../../data/services/phone_region.dart';
 import '../../../data/services/voice_player.dart';
 import '../../../domain/models/color_preferences.dart';
 import '../../../domain/models/image_drop.dart';
+import '../../../domain/models/guide_part.dart';
+import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_page.dart';
+import '../../../domain/models/page_clip.dart';
 import '../../../domain/models/page_export.dart';
 import '../../../domain/models/page_image.dart';
+import '../../../domain/models/page_link.dart';
+import '../../../domain/models/contents_page.dart';
+import '../../../domain/models/page_table.dart';
+import '../../../domain/models/text_replacing.dart';
+import '../../../domain/models/text_look.dart';
 import '../../../domain/models/page_text.dart';
 import '../../../domain/models/recording.dart';
+import '../../../domain/models/ruler_unit.dart';
+import '../../../domain/models/scan.dart';
 import '../../../domain/models/sticker.dart';
 import '../../../domain/models/stroke.dart';
 import '../../../domain/models/page_change.dart';
+import '../../../domain/models/page_design.dart';
 import '../../../domain/models/text_preferences.dart';
 import '../../../domain/models/tool_bar_preferences.dart';
+import '../../../domain/models/tool_bars.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../ink/eraser_cursor.dart';
 import '../ink/erasing.dart';
+import '../ink/guide.dart';
 import '../ink/ink_pointer.dart';
+import '../ink/laser_marks.dart';
 import '../ink/lasso.dart';
 import '../ink/page_image_frame.dart';
 import '../ink/pdf_shapes.dart';
 import '../ink/rendered_stroke.dart';
+import '../ink/selection_painter.dart' show InkSelection;
 import '../ink/selection_transform.dart';
 import '../ink/shape_recognition.dart';
 import '../ink/shapes.dart';
@@ -54,8 +81,11 @@ import '../ink/steady_ink.dart';
 import '../ink/stroke_outline.dart';
 import '../ink/text_export.dart';
 import '../ink/text_highlight.dart';
+import '../ink/table_layout.dart';
+import '../../core/readable_color.dart';
 import '../ink/text_layout.dart';
 import '../widgets/paper_ruling.dart';
+import 'drawn_along.dart';
 import 'page_ink.dart';
 import 'page_pictures.dart';
 import 'undo_history.dart';
@@ -65,10 +95,11 @@ import 'undo_history.dart';
 ///
 /// Palm rejection: pens and mice always draw. Fingers draw only while
 /// [drawWithFinger] is on, never during a pen stroke, and a second finger
-/// cancels a finger stroke, because two fingers mean a gesture. A pen landing
-/// during a finger stroke cancels that stroke too: the "finger" was most
-/// likely the side of the hand. The first time a pen is used, finger drawing
-/// turns off by itself. Erasing follows the same rules.
+/// cancels a finger stroke, because two fingers mean a gesture; no finger
+/// draws again until they all lift. A pen landing during a finger stroke
+/// cancels that stroke too: the "finger" was most likely the side of the
+/// hand. The first time a pen is used, finger drawing turns off by itself.
+/// Erasing follows the same rules.
 class EditorViewModel extends ChangeNotifier {
   EditorViewModel({
     required NotebookRepository notebookRepository,
@@ -81,13 +112,24 @@ class EditorViewModel extends ChangeNotifier {
     required this._handwritingRepository,
     required SettingsRepository settingsRepository,
     required this.notebookId,
+    this._openAt,
     this._versionRepository,
     this._undoRepository,
     this._plannerRepository,
+    this._subjectRepository,
+    this._phoneCalendarRepository,
+    this._reminderRepository,
     this._writingSound,
+    this._designRepository,
+    this._photoRepository,
+    this._scanRepository,
+    this._clipRepository,
+    this._openedFileRepository,
+    this._phoneRegion,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
-  }) : _settings = settingsRepository,
+  }) : _notebookRepository = notebookRepository,
+       _settings = settingsRepository,
        _clock = clock ?? (() => DateTime.now().toUtc()) {
     pictures = PagePictures(_imageRepository.load, onError: _report);
     _imagesOverSubscription = _imageRepository.imagesDraggedOver.listen((over) {
@@ -108,6 +150,14 @@ class EditorViewModel extends ChangeNotifier {
           _recordings = recordings;
           notifyListeners();
         }, onError: _report);
+    _designsSubscription = _designRepository?.watchDesigns().listen((designs) {
+      _designs = designs;
+      notifyListeners();
+    }, onError: _report);
+    _clipRepository?.addListener(notifyListeners);
+    _writingChangesSubscription = _settings.writingChanges.listen(
+      _onWritingChange,
+    );
     // Recordings cut off when the app was killed, finished while the
     // notebook opens.
     unawaited(
@@ -116,11 +166,25 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   final String notebookId;
+
+  /// The index of the page the notebook opens at; null for its first.
+  final int? _openAt;
   final PageRepository _pageRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
   final ImageRepository _imageRepository;
   final StickerRepository _stickerRepository;
+
+  /// Takes photos for the notebook's pages; none in some tests.
+  final PhotoRepository? _photoRepository;
+  final ScanRepository? _scanRepository;
+
+  /// Keeps what's copied from pages, to paste; none in some tests.
+  final PageClipRepository? _clipRepository;
+
+  /// Brings pictures other apps share; none in some tests.
+  final OpenedFileRepository? _openedFileRepository;
+  final PhoneRegion? _phoneRegion;
   final FontRepository _fontRepository;
   final HandwritingRepository _handwritingRepository;
   final SettingsRepository _settings;
@@ -147,6 +211,7 @@ class EditorViewModel extends ChangeNotifier {
   final DateTime Function() _clock;
   late final StreamSubscription<Notebook?> _notebookSubscription;
   late final StreamSubscription<bool> _imagesOverSubscription;
+  late final StreamSubscription<WritingChange> _writingChangesSubscription;
   bool _imagesOver = false;
   bool _acceptingDrops = false;
   final _penFirstUsed = StreamController<void>.broadcast();
@@ -252,6 +317,10 @@ class EditorViewModel extends ChangeNotifier {
 
   /// The PDFs the pages show, open while the editor is.
   final _pdfs = <OpenPdf>[];
+
+  /// The notebook's PDFs that are left out, as the app closed while it read
+  /// them.
+  final _leftOutPdfs = <String>{};
   List<PageInk> _pages = const [];
   bool _drawWithFinger = true;
   bool _penDetected = false;
@@ -264,24 +333,116 @@ class EditorViewModel extends ChangeNotifier {
   /// For a planner notebook: its entries and study time, printed on its
   /// pages.
   final PlannerRepository? _plannerRepository;
+  final SubjectRepository? _subjectRepository;
+  StreamSubscription<List<Subject>>? _subjectsSubscription;
   final plannerFill = ValueNotifier(const PlannerFill());
   StreamSubscription<List<PlanItem>>? _planSubscription;
-  StreamSubscription<StudyTimer>? _studySubscription;
-  final _pagesToShow = StreamController<int>.broadcast();
 
-  /// Pages the screen should scroll to, such as one a planner link goes to.
-  Stream<int> get pagesToShow => _pagesToShow.stream;
+  final NotebookRepository _notebookRepository;
+
+  /// Sets reminders again when a planner page adds or ticks off an entry.
+  final ReminderRepository? _reminderRepository;
+  final _entriesToAdd = StreamController<PlanAdd>.broadcast();
+
+  /// Planner entries a planner page asked to add, for the screen to open
+  /// the entry form for.
+  Stream<PlanAdd> get entriesToAdd => _entriesToAdd.stream;
+
+  /// The kinds offered for a new planner entry.
+  Future<List<PlanKind>> planKindChoices() async => [
+    for (final kind in await _plannerRepository?.kinds() ?? PlanKind.builtIn)
+      if (!kind.hidden) kind,
+  ];
+
+  /// The subjects a planner entry can be for.
+  List<Subject> get planSubjects => plannerFill.value.subjects;
+
+  /// The notebooks a planner entry can be linked to.
+  Future<List<Notebook>> notebooksToLink() =>
+      _notebookRepository.watchNotebooks().first;
+
+  /// Whether to show the user around a notebook's screen now, as when it's
+  /// the first one they open. True once.
+  Future<bool> takeGuide() async {
+    try {
+      return await _settings.takeGuidePart(GuidePart.notebook);
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return false;
+    }
+  }
+
+  /// Whether new reminders ring, as the user wants and this device can.
+  Future<bool> newRemindersRing() async => switch (_reminderRepository) {
+    final reminders? when reminders.hasAlarms =>
+      (await reminders.preferences()).ring,
+    _ => false,
+  };
+
+  /// Adds [item] to the planner, from a planner page, with its reminder.
+  Future<void> addPlanEntry(PlanItem item) async {
+    final planner = _plannerRepository;
+    if (planner == null) return;
+    if (item.remindBefore != null) {
+      try {
+        await _reminderRepository?.askToNotify();
+      } catch (error, stackTrace) {
+        _report(error, stackTrace);
+      }
+    }
+    await planner.add(item);
+    await _syncPlanReminders();
+  }
+
+  /// Ticks off [item], tapped in its box on a planner page, or unticks it.
+  Future<void> _tickPlanEntry(PlanItem item) async {
+    final planner = _plannerRepository;
+    if (planner == null) return;
+    try {
+      await planner.setDone(item.id, !item.done);
+      await _syncPlanReminders();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
+  Future<void> _syncPlanReminders() async {
+    final planner = _plannerRepository;
+    final reminders = _reminderRepository;
+    if (planner == null || reminders == null) return;
+    try {
+      await reminders.syncPlanner(await planner.items());
+    } catch (error, stackTrace) {
+      // The entry is saved; its reminder is set the next time.
+      _report(error, stackTrace);
+    }
+  }
+
+  /// The phone's calendar events, for a dated planner when the user shows
+  /// them in the planner.
+  final PhoneCalendarRepository? _phoneCalendarRepository;
+  StreamSubscription<Object?>? _phoneSettingsSubscription;
+  List<PlanItem> _ownPlanItems = const [];
+  List<PlanItem> _phonePlanItems = const [];
+  int _phoneReads = 0;
+  StreamSubscription<StudyTimer>? _studySubscription;
+  final _pagesToShow = StreamController<PageJump>.broadcast();
+
+  /// Pages the screen should go to, such as one a planner link goes to.
+  Stream<PageJump> get pagesToShow => _pagesToShow.stream;
 
   /// Whether this is a planner notebook.
   bool get isPlanner => _pages.any((page) => page.paper.template != null);
 
   /// The planner page of [kind] that covers the local date [day], or the
   /// closest bigger one: a week for a day, a month for a week.
-  int? plannerPageFor(PlannerPageKind kind, DateTime day) {
+  int? plannerPageFor(PlannerPageKind kind, DateTime day, {String? section}) {
     if (!kind.isDated) {
       // A section's first page.
       final index = _pages.indexWhere(
-        (page) => page.paper.template?.kind == kind,
+        (page) =>
+            page.paper.template?.kind == kind &&
+            page.paper.template!.section == section,
       );
       return index < 0 ? null : index;
     }
@@ -297,9 +458,214 @@ class EditorViewModel extends ChangeNotifier {
     return null;
   }
 
-  /// Scrolls to the page of [kind] for [day], if the planner has one.
-  void showPlannerPage(PlannerPageKind kind, DateTime day) {
-    if (plannerPageFor(kind, day) case final index?) _pagesToShow.add(index);
+  /// Goes to the page of [kind] for [day], if the planner has one. A day
+  /// gets its page the first time it's opened, so every day has one
+  /// without a planner starting with hundreds of empty pages. The page
+  /// takes the place of the page at [from] (the page being viewed unless
+  /// given) on screen, so the view stays as it is and only the page
+  /// changes, as when turning a paper planner's pages.
+  /// A tab of the user's own, of [section], gets its first page the first
+  /// time it's opened.
+  void showPlannerPage(
+    PlannerPageKind kind,
+    DateTime day, {
+    int? from,
+    String? section,
+  }) {
+    final shown = from == null || from < 0 ? _currentPage : from;
+    final index = kind == PlannerPageKind.day && !_hasDayPage(day)
+        ? _addDayPage(day) ?? plannerPageFor(kind, day)
+        : plannerPageFor(kind, day, section: section) ??
+              (section == null ? null : _addSectionPage(section));
+    if (index == null) return;
+    _pagesToShow.add((index: index, inPlaceOf: shown));
+  }
+
+  /// Adds the first page of the section of the user's tab [section] at the
+  /// end, and returns its index; null if the planner has no such tab.
+  int? _addSectionPage(String section) {
+    final last = _pages.lastIndexWhere((page) => page.paper.template != null);
+    if (last < 0) return null;
+    final before = _pages[last];
+    final template = before.paper.template!;
+    if (!template.tabs.any((tab) => tab.id == section)) return null;
+    return _insertPage(
+      _pages.length,
+      PagePaper(
+        template: template.other(
+          PlannerPageKind.notes,
+          template.start,
+          side: _sideAt(_pages.length),
+          section: section,
+        ),
+      ),
+      width: before.width,
+      height: before.height,
+    );
+  }
+
+  /// The planner's tabs of the user's own.
+  List<PlannerTab> get plannerOwnTabs {
+    for (final page in _pages) {
+      if (page.paper.template case final template?) return template.tabs;
+    }
+    return const [];
+  }
+
+  /// How many pages the section of the user's tab [section] has.
+  int sectionPageCount(String section) =>
+      _pages.where((page) => page.paper.template?.section == section).length;
+
+  /// Adds a tab of the user's own named [name] in [color], after the
+  /// others, if there's room for it.
+  void addPlannerTab(String name, int color) {
+    final tabs = plannerOwnTabs;
+    final kept = name.trim();
+    if (tabs.length >= PlannerTab.most || kept.isEmpty) return;
+    setPlannerTabs([
+      ...tabs,
+      PlannerTab(id: _uuid.v4(), name: _tabName(kept), color: color),
+    ]);
+  }
+
+  /// Renames or recolors the user's tab with [tab]'s ID.
+  void changePlannerTab(PlannerTab tab) {
+    final name = _tabName(tab.name.trim());
+    if (name.isEmpty) return;
+    setPlannerTabs([
+      for (final other in plannerOwnTabs)
+        other.id == tab.id ? tab.copyWith(name: name) : other,
+    ]);
+  }
+
+  /// Deletes the user's tab [id] and its pages, which can't be undone.
+  void deletePlannerTab(String id) => setPlannerTabs([
+    for (final tab in plannerOwnTabs)
+      if (tab.id != id) tab,
+  ]);
+
+  static String _tabName(String name) => name.length > PlannerTab.longestName
+      ? firstPart(name, PlannerTab.longestName).trimRight()
+      : name;
+
+  /// Gives the planner [tabs] of the user's own, on every page. The pages
+  /// of tabs taken away are deleted, which can't be undone.
+  void setPlannerTabs(List<PlannerTab> tabs) {
+    final kept = {for (final tab in tabs) tab.id};
+    for (final page in [..._pages]) {
+      final section = page.paper.template?.section;
+      if (section != null && !kept.contains(section)) deletePage(page);
+    }
+    final changed = <String, PlannerTemplate>{};
+    for (final page in _pages) {
+      final template = page.paper.template;
+      if (template == null) continue;
+      final next = template.withTabs(tabs);
+      if (next == template) continue;
+      page.paper = page.paper.withTemplate(next);
+      changed[page.pageId] = next;
+    }
+    if (changed.isEmpty) return;
+    notifyListeners();
+    _enqueue(() => _pageRepository.setTemplates(changed));
+  }
+
+  bool _hasDayPage(DateTime day) => _pages.any(
+    (page) =>
+        page.paper.template?.kind == PlannerPageKind.day &&
+        page.paper.template!.covers(day),
+  );
+
+  /// Adds [day]'s page in date order: after the week that covers it, or
+  /// its month in a planner without weeks, and the days before it with
+  /// their notes. Returns its index; null if the planner doesn't cover the
+  /// day or its dates aren't known.
+  int? _addDayPage(DateTime when) {
+    // The day, without the time of day.
+    final day = DateTime(when.year, when.month, when.day);
+    int? week;
+    int? month;
+    for (final (i, page) in _pages.indexed) {
+      final template = page.paper.template;
+      if (template == null || template.undated || !template.covers(day)) {
+        continue;
+      }
+      if (template.kind == PlannerPageKind.week) week = i;
+      if (template.kind == PlannerPageKind.month) month = i;
+    }
+    final after = week ?? month;
+    if (after == null) return null;
+    var index = after + 1;
+    while (index < _pages.length) {
+      final template = _pages[index].paper.template;
+      final isDay =
+          template?.kind == PlannerPageKind.day ||
+          template?.kind == PlannerPageKind.dayNotes;
+      if (!isDay || !template!.date.isBefore(day)) break;
+      index++;
+    }
+    final before = _pages[after];
+    return _insertPage(
+      index,
+      PagePaper(
+        style: before.paper.style,
+        template: before.paper.template!.other(
+          PlannerPageKind.day,
+          day,
+          side: _sideAt(index),
+        ),
+      ),
+      width: before.width,
+      height: before.height,
+    );
+  }
+
+  /// Adds a page of notes on [style] for [day] after its page and the
+  /// notes it has. Returns its index; null if the day has no page.
+  int? _addDayNotesPage(DateTime day, PaperStyle style) {
+    final at = _pages.indexWhere(
+      (page) =>
+          page.paper.template?.kind == PlannerPageKind.day &&
+          page.paper.template!.covers(day),
+    );
+    if (at < 0) return null;
+    var index = at + 1;
+    while (index < _pages.length &&
+        _pages[index].paper.template?.kind == PlannerPageKind.dayNotes &&
+        _pages[index].paper.template!.date == _pages[at].paper.template!.date) {
+      index++;
+    }
+    final dayPage = _pages[at];
+    final template = dayPage.paper.template!;
+    return _insertPage(
+      index,
+      PagePaper(
+        style: style,
+        template: template.other(
+          PlannerPageKind.dayNotes,
+          template.date,
+          side: _sideAt(index),
+        ),
+      ),
+      width: dayPage.width,
+      height: dayPage.height,
+    );
+  }
+
+  /// The side of a spread a page added at [index] goes on: facing a left
+  /// page just before it, as a day's notes face the day, or else on the
+  /// left. Pages of a planner without spreads are alone.
+  PlannerSide _sideAt(int index) {
+    final spreads = _pages.any(
+      (page) =>
+          (page.paper.template?.side ?? PlannerSide.single) !=
+          PlannerSide.single,
+    );
+    if (!spreads) return PlannerSide.single;
+    return index > 0 &&
+            _pages[index - 1].paper.template?.side == PlannerSide.left
+        ? PlannerSide.right
+        : PlannerSide.left;
   }
 
   /// The planner's year and month pages, for tabs to go to them.
@@ -337,7 +703,9 @@ class EditorViewModel extends ChangeNotifier {
   DateTime? get plannerDay {
     if (_pages.isEmpty) return null;
     final template = _pages[_currentPage].paper.template;
-    if (template == null || template.undated || !template.kind.isDated) {
+    if (template == null || template.undated) return null;
+    // A day's notes are about the day too.
+    if (!template.kind.isDated && template.kind != PlannerPageKind.dayNotes) {
       return null;
     }
     return template.date;
@@ -351,25 +719,98 @@ class EditorViewModel extends ChangeNotifier {
   bool get plannerIsDated =>
       _pages.any((page) => !(page.paper.template?.undated ?? true));
 
+  /// One of the planner's day pages as they are now, for the day being
+  /// viewed or the planner's first, and the size of its pages; null if the
+  /// notebook isn't a planner.
+  ({PlannerTemplate template, Size size})? get plannerDayPage {
+    for (final page in _pages) {
+      if (page.paper.template case final template?) {
+        return (
+          template: template.other(
+            PlannerPageKind.day,
+            plannerDay ?? template.start,
+          ),
+          size: Size(page.width, page.height),
+        );
+      }
+    }
+    return null;
+  }
+
+  /// Gives the planner's day pages [day], and its times a 24-hour clock if
+  /// [clock24]. Every page keeps them, so day pages made later have them.
+  void setPlannerDayPages(DayPageLayout day, {required bool clock24}) {
+    final changed = <String, PlannerTemplate>{};
+    for (final page in _pages) {
+      final template = page.paper.template;
+      if (template == null) continue;
+      final next = template.withDayPages(day, clock24: clock24);
+      if (next == template) continue;
+      page.paper = page.paper.withTemplate(next);
+      changed[page.pageId] = next;
+    }
+    if (changed.isEmpty) return;
+    notifyListeners();
+    _enqueue(() => _pageRepository.setTemplates(changed));
+  }
+
   /// Prints the planner's entries and study time on its pages, and keeps
   /// them up to date.
   void _fillPlanner() {
     final planner = _plannerRepository;
     if (planner == null || !isPlanner || _planSubscription != null) return;
-    _planSubscription = planner.watchItems().listen(
-      (items) => plannerFill.value = PlannerFill(
-        items: items,
-        focusLog: plannerFill.value.focusLog,
-      ),
-      onError: _report,
-    );
+    _planSubscription = planner.watchItems().listen((items) {
+      _ownPlanItems = items;
+      _showPlanItems();
+    }, onError: _report);
+    if (plannerIsDated) {
+      _phoneSettingsSubscription = _phoneCalendarRepository
+          ?.watchSettings()
+          .listen((_) => unawaited(refreshPhoneCalendar()), onError: _report);
+    }
     _studySubscription = _settings.watchStudyTimer().listen(
-      (timer) => plannerFill.value = PlannerFill(
-        items: plannerFill.value.items,
+      (timer) => plannerFill.value = plannerFill.value.copyWith(
         focusLog: timer.focusLog,
+        subjectLog: timer.subjectLog,
       ),
       onError: _report,
     );
+    _subjectsSubscription = _subjectRepository?.watchSubjects().listen(
+      (subjects) =>
+          plannerFill.value = plannerFill.value.copyWith(subjects: subjects),
+      onError: _report,
+    );
+  }
+
+  void _showPlanItems() => plannerFill.value = plannerFill.value.copyWith(
+    items: [..._ownPlanItems, ..._phonePlanItems],
+  );
+
+  /// Reads the phone's calendar again for a dated planner's year, with the
+  /// weeks around it, as it may have changed, such as when the app comes
+  /// back.
+  Future<void> refreshPhoneCalendar() async {
+    final repository = _phoneCalendarRepository;
+    if (repository == null || _phoneSettingsSubscription == null) return;
+    final start = _pages
+        .map((page) => page.paper.template)
+        .nonNulls
+        .where((template) => !template.undated)
+        .map((template) => template.start)
+        .firstOrNull;
+    if (start == null) return;
+    final read = ++_phoneReads;
+    try {
+      final items = await repository.items(
+        DateTime(start.year, start.month, start.day - 7),
+        DateTime(start.year, start.month + 12, 8),
+      );
+      if (_disposed || read != _phoneReads) return;
+      _phonePlanItems = items;
+      _showPlanItems();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
   }
 
   /// Runs while the pointer drawing a stroke holds still.
@@ -388,7 +829,7 @@ class EditorViewModel extends ChangeNotifier {
 
   ToolPreferences _tools = const ToolPreferences();
   bool _toolsSaveQueued = false;
-  ToolBarPreferences _toolBar = const ToolBarPreferences();
+  ToolBars _toolBars = const ToolBars();
   ColorPreferences _colors = const ColorPreferences();
   TextPreferences _text = const TextPreferences();
   bool _colorsSaveQueued = false;
@@ -418,10 +859,24 @@ class EditorViewModel extends ChangeNotifier {
   /// shown. Add them with [addImages].
   Stream<ImageDrop> get onImagesDropped => _imageRepository.imagesDropped;
 
+  /// Has [put] put pictures other apps share on the page in view, once the
+  /// pages are there and until the notebook closes.
+  Future<void> takeSharedPictures(PictureTaker put) async {
+    await ready;
+    if (_disposed || _hasError || _pages.isEmpty) return;
+    _openedFileRepository?.openNotebook(notebookId, this, put);
+  }
+
   /// A copy of the picture on the clipboard, to add with [addImages]; null
   /// if the clipboard holds none.
   Future<({String path, String name})?> clipboardImage() =>
       _imageRepository.clipboardImage();
+
+  /// The text on the clipboard, to add with [addTextBlock]: empty if the
+  /// clipboard holds none. [cut] says it was too long to take whole.
+  Future<({String text, bool cut})> clipboardText() async =>
+      await _clipRepository?.phoneText() ?? (text: '', cut: false);
+
   bool get hasError => _hasError;
   List<PageInk> get pages => _pages;
   bool get drawWithFinger => _drawWithFinger;
@@ -494,6 +949,15 @@ class EditorViewModel extends ChangeNotifier {
   /// Whether something is selected that can be saved as a sticker.
   bool get canSaveSticker => _selectionPage?.selection.value != null;
 
+  /// Whether to offer to paste what was copied from a page: right after
+  /// it's copied, until it's pasted once, and always with the lasso.
+  bool get offersPaste {
+    final clips = _clipRepository;
+    return clips?.clip != null &&
+        !hasSelection &&
+        (clips!.isNew || tool == EditorTool.lasso);
+  }
+
   /// The selected text, when it's selected alone, so it can be edited.
   PageText? get selectedText {
     final selected = _selectionPage?.selection.value;
@@ -534,8 +998,8 @@ class EditorViewModel extends ChangeNotifier {
         selected?.texts.firstOrNull?.color;
   }
 
-  /// Where the tool bar is.
-  ToolBarPreferences get toolBar => _toolBar;
+  /// Where the tool bars are, and what's on them.
+  ToolBars get toolBars => _toolBars;
 
   /// The picked tool, or while a pen's side button is held, the one picked
   /// for it.
@@ -616,7 +1080,7 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Puts text saying [content] on [page] where the text tool tapped, [at],
   /// in its size and color, and selects it, in one undo step.
-  void addTypedText(PageInk page, Offset at, String content) {
+  void addTypedText(PageInk page, Offset at, String content, {TextLook? look}) {
     final said = content.trimRight();
     if (said.trim().isEmpty || _disposed || !_pages.contains(page)) return;
     _cancelGesture();
@@ -630,6 +1094,7 @@ class EditorViewModel extends ChangeNotifier {
       font: _text.font,
       fontSize: size,
       color: toolColor!,
+      look: look,
       // The tap is in the middle of the first line.
       x: at.dx.clamp(0, page.width),
       y: (at.dy - height / 2).clamp(0, page.height),
@@ -652,18 +1117,25 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Puts text saying [content] from elsewhere, such as a web page, on
-  /// [page], centered on [center], in page points, as far as the page
-  /// allows. It has the text tool's size, color and font, its lines wrap at
-  /// [_textBlockShare] of the page's width, and it's selected, in one undo
-  /// step.
-  void addTextBlock(PageInk page, Offset center, String content) {
-    final said = content.trim();
-    if (said.isEmpty || _disposed || !_pages.contains(page)) return;
+  /// Puts text saying [content] from elsewhere, such as a web page or
+  /// another app, on [page], centered on [center], in page points, as far as
+  /// the page allows, or under the text that's there already. It has the text
+  /// tool's size, color and font, its lines wrap at [_textBlockWidth] of the
+  /// page's width, and it's selected, in one undo step. Returns what the page
+  /// has no room for, for [addPagesOfText]: empty if it all fits. With [link],
+  /// a tap on it goes there.
+  String addTextBlock(
+    PageInk page,
+    Offset center,
+    String content, {
+    PageLink? link,
+  }) {
+    final said = content.trimRight();
+    if (said.isEmpty || _disposed || !_pages.contains(page)) return '';
     _cancelGesture();
     _deselect();
     final size = _tools.sizeOf(EditorTool.text);
-    var text = PageText(
+    final whole = PageText(
       id: _uuid.v7(),
       pageId: page.pageId,
       content: said,
@@ -672,22 +1144,88 @@ class EditorViewModel extends ChangeNotifier {
       color: _tools.colorOf(EditorTool.text)!,
       x: 0,
       y: 0,
-      width: page.width * _textBlockShare,
+      width: page.width * _textBlockWidth,
       height: size * textLineHeight,
+      link: link,
       addedAt: _clock(),
     );
     // As narrow as its longest line, when that's narrower.
-    text = fitted(
-      text.copyWith(width: math.min(text.width, unwrappedWidth(text) + 1)),
+    final (text: start, :rest) = firstLines(
+      whole.copyWith(width: math.min(whole.width, unwrappedWidth(whole) + 1)),
+      page.height * _textBlockHeight,
     );
-    text = text.copyWith(
-      x: (center.dx - text.width / 2).clamp(
-        0,
-        math.max(0, page.width - text.width),
+    final text = _underTexts(
+      page,
+      start.copyWith(
+        x: (center.dx - start.width / 2).clamp(
+          0,
+          math.max(0, page.width - start.width),
+        ),
+        y: (center.dy - start.height / 2).clamp(
+          0,
+          math.max(0, page.height - start.height),
+        ),
       ),
-      y: (center.dy - text.height / 2).clamp(
+    );
+    final change = PageChange(addedTexts: [text]);
+    _show(change);
+    _commit(change);
+    page.select(const {}, textIds: {text.id});
+    _selectionPage = page;
+    _justDrawnShape = false;
+    notifyListeners();
+    return rest;
+  }
+
+  /// [text] moved down until it's over none of the texts on [page], so one sum
+  /// after another from the calculator can be read. Where it was if there's no
+  /// room under them.
+  static PageText _underTexts(PageInk page, PageText text) {
+    var place = text.frame;
+    final others = [for (final other in page.texts.value) other.bounds]
+      ..sort((a, b) => a.top.compareTo(b.top));
+    for (final other in others) {
+      if (other.overlaps(place)) {
+        place = place.translate(0, other.bottom - place.top);
+      }
+    }
+    return place.bottom > page.height ? text : text.copyWith(y: place.top);
+  }
+
+  /// Puts a [table] with [cells] on [page], centered on [center], in page
+  /// points, as wide as text from elsewhere, and selects it, in one undo
+  /// step.
+  void addTable(
+    PageInk page,
+    Offset center,
+    List<List<String>> cells,
+    PageTable table,
+  ) {
+    if (cells.isEmpty || _disposed || !_pages.contains(page)) return;
+    _cancelGesture();
+    _deselect();
+    final width = page.width * _textBlockWidth;
+    final sized = fitted(
+      PageText(
+        id: _uuid.v7(),
+        pageId: page.pageId,
+        content: PageTable.contentOf(cells),
+        font: _text.font,
+        fontSize: _tools.sizeOf(EditorTool.text),
+        color: _tools.colorOf(EditorTool.text)!,
+        x: 0,
+        y: 0,
+        width: width,
+        height: table.rowHeight,
+        table: table,
+        addedAt: _clock(),
+      ),
+    );
+    final text = sized.copyWith(
+      x: (center.dx - width / 2).clamp(0, page.width - width),
+      y: (center.dy - sized.height / 2).clamp(
         0,
-        math.max(0, page.height - text.height),
+        math.max(0, page.height - sized.height),
       ),
     );
     final change = PageChange(addedTexts: [text]);
@@ -699,8 +1237,306 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// How much of a page's width text from elsewhere takes at most.
-  static const _textBlockShare = 0.8;
+  /// Makes the selected table say [cells] and look like [table].
+  void editTable(List<List<String>> cells, PageTable table) {
+    if (cells.isEmpty) return;
+    _changeText(
+      (text) =>
+          text.copyWith(content: PageTable.contentOf(cells), table: table),
+    );
+  }
+
+  /// The text of every page as it is now, by page ID.
+  Future<Map<String, List<PageText>>> _everyText() async {
+    await _saving;
+    final texts = await _pageRepository.getTextsByPage(notebookId);
+    return {
+      for (final page in _pages)
+        page.pageId: page.isLoaded
+            ? page.texts.value
+            : texts[page.pageId] ?? const [],
+    };
+  }
+
+  /// Puts [to] in place of [find] in everything typed in the notebook, in
+  /// one undo step. Returns how many places that were, on how many pages.
+  /// Handwriting, pictures and the PDF's own words stay as they are.
+  Future<({int places, int pages})> replaceTyped(
+    String find,
+    String to, {
+    bool matchCase = false,
+    bool wholeWords = false,
+  }) async {
+    final texts = await _everyText();
+    if (_disposed) return (places: 0, pages: 0);
+    final before = <PageText>[];
+    final after = <PageText>[];
+    var places = 0;
+    for (final page in _pages) {
+      for (final text in texts[page.pageId] ?? const <PageText>[]) {
+        final (:content, :look, :count) = replaceWords(
+          text.content,
+          text.look,
+          find: find,
+          to: to,
+          matchCase: matchCase,
+          wholeWords: wholeWords,
+        );
+        if (count == 0) continue;
+        places += count;
+        before.add(text);
+        if (content.trim().isEmpty && text.table == null) continue;
+        final changed = text.copyWith(content: content, look: () => look);
+        // Lines that weren't wrapped still aren't, if the page has room.
+        final wasWhole =
+            text.table == null &&
+            !text.isNote &&
+            unwrappedWidth(text) <= text.width;
+        after.add(
+          wasWhole
+              ? _widened(changed, page, text.x + text.width)
+              : fitted(changed),
+        );
+      }
+    }
+    if (before.isNotEmpty) {
+      _cancelGesture();
+      _deselect();
+      final change = PageChange(addedTexts: after, removedTexts: before);
+      _show(change);
+      _commit(change);
+      notifyListeners();
+    }
+    return (
+      places: places,
+      pages: {for (final text in before) text.pageId}.length,
+    );
+  }
+
+  /// Lists the notebook's bookmarks, titles and headings on a page at its
+  /// start, each leading to its page, or lists them anew where it was made
+  /// before, also when some are gone. Returns the page's index, or null if
+  /// there's nothing to list.
+  Future<int?> makeContents() async {
+    final texts = await _everyText();
+    if (_disposed || _pages.isEmpty) return null;
+    List<PageText> on(PageInk page) => texts[page.pageId] ?? const [];
+    final isContents = {
+      for (final page in _pages)
+        if (isContentsPage(on(page), notebookId)) page,
+    };
+    List<ContentsEntry> list() => contentsOf([
+      for (final (index, page) in _pages.indexed)
+        if (!isContents.contains(page))
+          (index: index, bookmark: page.bookmark.value, texts: on(page)),
+    ], bookmarkName: bookmarkName);
+    final count = list().length;
+    if (count == 0) return null;
+
+    final like = isContents.firstOrNull ?? _pages.first;
+    final rows = math.max(
+      1,
+      ((like.height * 0.9 - _contentsTop) / _contentsRow).floor(),
+    );
+    // As many as were there, and more after them if those are too few.
+    final sheets = [...isContents];
+    while (sheets.length * rows < count) {
+      final at = sheets.isEmpty ? 0 : _pages.indexOf(sheets.last) + 1;
+      _insertPage(
+        at,
+        like.paper.template == null ? like.paper : paper.withoutTemplate,
+        width: like.width,
+        height: like.height,
+      );
+      sheets.add(_pages[at]);
+      isContents.add(_pages[at]);
+    }
+
+    // With the pages' numbers as they are now.
+    final entries = list();
+    _cancelGesture();
+    _deselect();
+    final added = <PageText>[];
+    for (final (i, sheet) in sheets.indexed) {
+      if (i * rows >= entries.length) break;
+      added.addAll(
+        _contentsOn(sheet, entries.skip(i * rows).take(rows).toList()),
+      );
+    }
+    final change = PageChange(
+      addedTexts: added,
+      removedTexts: [
+        for (final sheet in sheets) ...madeForContents(on(sheet), notebookId),
+      ],
+    );
+    _show(change);
+    _commit(change);
+    final index = _pages.indexOf(sheets.first);
+    _currentPage = index;
+    notifyListeners();
+    return index;
+  }
+
+  static const _contentsLetters = 14.0;
+  static const _contentsRow = _contentsLetters * textLineHeight * 1.35;
+  static const _contentsTop = 96.0;
+
+  /// The title and [entries] of a contents page on [sheet]: what each is
+  /// called, and its page's number at the right.
+  List<PageText> _contentsOn(PageInk sheet, List<ContentsEntry> entries) {
+    final color = textOn(Color(sheet.paper.color)).toARGB32();
+    final edge = sheet.width * 0.1;
+    // Each a little after the one before, which keeps them in order.
+    var added = _clock();
+    PageText text(
+      String content, {
+      required double x,
+      required double y,
+      double size = _contentsLetters,
+      TextLook? look,
+      PageLink? link,
+    }) {
+      final text = PageText(
+        id: _uuid.v7(),
+        pageId: sheet.pageId,
+        content: content,
+        font: _text.font,
+        fontSize: size,
+        color: color,
+        x: x,
+        y: y,
+        width: 1,
+        height: size * textLineHeight,
+        look: look,
+        link: link,
+        addedAt: added = added.add(const Duration(microseconds: 1)),
+      );
+      return fitted(text.copyWith(width: unwrappedWidth(text) + 1));
+    }
+
+    final right = sheet.width - edge;
+    return [
+      text(
+        contentsTitle,
+        x: edge,
+        y: 48,
+        look: const TextLook(lines: [LineLook(size: LineSize.title)]),
+      ),
+      for (final (i, (:index, :name, :level)) in entries.indexed)
+        ...() {
+          final y = _contentsTop + i * _contentsRow;
+          final x = edge + level * _contentsLetters * 1.5;
+          final link = PageLink(
+            notebookId: notebookId,
+            pageId: _pages[index].pageId,
+          );
+          PageText number() => text('${index + 1}', x: 0, y: y, link: link);
+          final room = right - number().width - _contentsLetters - x;
+          var entry = text(name, x: x, y: y, link: link);
+          // One line for each, however long it is.
+          for (
+            var letters = name.characters;
+            entry.width > room && letters.length > 1;
+          ) {
+            final fits = (letters.length * room / entry.width).floor();
+            letters = letters.take(fits.clamp(1, letters.length - 1));
+            entry = text('$letters…', x: x, y: y, link: link);
+          }
+          final last = number();
+          return [entry, last.copyWith(x: right - last.width)];
+        }(),
+    ];
+  }
+
+  /// Puts a sticky note saying [content] on [page], centered on [center], in
+  /// page points, as far as the page allows, and selects it.
+  void addNote(PageInk page, Offset center, String content) {
+    final said = content.trim();
+    if (said.isEmpty || _disposed || !_pages.contains(page)) return;
+    _cancelGesture();
+    _deselect();
+    final note = fitted(
+      PageText(
+        id: _uuid.v7(),
+        pageId: page.pageId,
+        content: said,
+        fontSize: _noteLetters,
+        color: _noteColor,
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 1,
+        look: TextLook.note,
+        addedAt: _clock(),
+      ),
+    );
+    final half = note.width / 2;
+    final text = note.copyWith(
+      x: (center.dx - half).clamp(0, page.width - note.width),
+      y: (center.dy - half).clamp(0, math.max(0, page.height - note.height)),
+    );
+    final change = PageChange(addedTexts: [text]);
+    _show(change);
+    _commit(change);
+    page.select(const {}, textIds: {text.id});
+    _selectionPage = page;
+    _justDrawnShape = false;
+    notifyListeners();
+  }
+
+  /// The yellow of sticky notes, and the size of letters that makes their
+  /// sign easy to tap.
+  static const _noteColor = 0xFFFFD54F;
+  static const _noteLetters = 18.0;
+
+  /// How far beside a sticky note's sign a tap still counts, in page points.
+  static const _noteReach = 6.0;
+
+  /// Sticky notes the user taps, for the screen to open.
+  Stream<({PageInk page, PageText text})> get notesToOpen =>
+      _notesToOpen.stream;
+  final _notesToOpen =
+      StreamController<({PageInk page, PageText text})>.broadcast();
+
+  /// Changes what sticky note [id] on [page] says; it's deleted if that's
+  /// nothing.
+  void editNote(PageInk page, String id, String content) {
+    final before = page.texts.value.where((text) => text.id == id).firstOrNull;
+    final said = content.trim();
+    if (before == null || before.content == said) return;
+    _cancelGesture();
+    _deselect();
+    final change = PageChange(
+      addedTexts: [if (said.isNotEmpty) before.copyWith(content: said)],
+      removedTexts: [before],
+    );
+    _show(change);
+    _commit(change);
+    notifyListeners();
+  }
+
+  /// Adds pages like [after] after it, as many as [content] needs, and puts
+  /// it on them as [addTextBlock] does, but selects nothing. Returns the
+  /// index of the first and how many there are.
+  ({int first, int count}) addPagesOfText(PageInk after, String content) {
+    final index = _pages.indexOf(after);
+    if (index >= 0) _currentPage = index;
+    final first = _currentPage + 1;
+    var count = 0;
+    for (var rest = content; rest.isNotEmpty; count++) {
+      final added = addPage();
+      final page = _pages[added];
+      rest = addTextBlock(page, Offset(page.width / 2, page.height / 2), rest);
+    }
+    _deselect();
+    notifyListeners();
+    return (first: first, count: count);
+  }
+
+  /// How much of a page's width and height text from elsewhere takes at
+  /// most.
+  static const _textBlockWidth = 0.8;
+  static const _textBlockHeight = 0.9;
 
   /// Completes when every change made so far is saved.
   Future<void> get saved => _saving;
@@ -753,6 +1589,7 @@ class EditorViewModel extends ChangeNotifier {
   void setTool(EditorTool tool) {
     if (handPicked) setDrawWithFinger(true);
     if (tool == _tools.tool) return;
+    _toolBefore = _tools.tool;
     _deselect();
     _pickingColor = false;
     _tools = _tools.withTool(tool);
@@ -804,6 +1641,15 @@ class EditorViewModel extends ChangeNotifier {
   /// Sets [tool]'s size, kept within its range.
   void setSizeOf(EditorTool tool, double size) {
     _tools = _tools.withSize(tool, size);
+    notifyListeners();
+    _saveTools();
+  }
+
+  /// Whether the icons have their names under them.
+  bool get iconNames => _tools.iconNames;
+
+  void setIconNames(bool shown) {
+    _tools = _tools.withIconNames(shown);
     notifyListeners();
     _saveTools();
   }
@@ -918,10 +1764,109 @@ class EditorViewModel extends ChangeNotifier {
     _saveTools();
   }
 
-  void setToolBar(ToolBarPreferences value) {
-    _toolBar = value;
+  /// Moves the tool bar [which], or changes what it shows besides its
+  /// buttons.
+  void setToolBar(WhichToolBar which, ToolBarPreferences value) =>
+      _setToolBars(_toolBars.withBar(which, value));
+
+  /// Switches the second tool bar on or off.
+  void setSecondToolBar(bool on) => _setToolBars(_toolBars.withSecond(on));
+
+  void _setToolBars(ToolBars value) {
+    _toolBars = value;
     notifyListeners();
-    _enqueue(() => _settings.setToolBarPreferences(value));
+    _tellWritingChange(value);
+    _enqueue(() => _settings.setToolBars(value));
+  }
+
+  /// The tool picked before the one picked now, for switching back.
+  EditorTool? _toolBefore;
+
+  /// Picks [tool], or the tool picked before it if it's picked already, as
+  /// for a quick touch that switches to the eraser and back.
+  void switchTool(EditorTool tool) => setTool(
+    _tools.tool == tool && !handPicked ? _toolBefore ?? EditorTool.pen : tool,
+  );
+
+  /// Picks the tool picked before the one picked now.
+  void switchToToolBefore() {
+    if (_toolBefore case final tool?) setTool(tool);
+  }
+
+  /// What touches with several fingers, or a held finger, do.
+  QuickTouches get quickTouches => _tools.quickTouches;
+
+  void setQuickTouch(QuickTouch touch, QuickTouchAction action) {
+    _tools = _tools.withQuickTouch(touch, action);
+    notifyListeners();
+    _saveTools();
+  }
+
+  /// The pens the user saved as favorites.
+  List<FavoritePen> get favoritePens => _tools.favorites;
+
+  /// Saves the picked tool as it is now as a favorite pen, and puts it on
+  /// the tool bar. Returns it; null if it can't be a favorite, is saved
+  /// already, or there's no room.
+  FavoritePen? saveFavoritePen() {
+    final tool = _tools.tool;
+    if (!FavoritePen.canBeFavorite(tool)) return null;
+    final pen = _tools.favoriteOf(tool, _uuid.v4());
+    final next = _tools.withFavorite(pen);
+    if (identical(next, _tools)) return null;
+    _tools = next;
+    _saveTools();
+    setToolBarButtons(WhichToolBar.first, [
+      ..._toolBars.first.buttons,
+      ToolBarButton.favorite(pen.id),
+    ]);
+    return pen;
+  }
+
+  /// Picks [pen]'s tool, set just as [pen] is.
+  void useFavoritePen(FavoritePen pen) {
+    if (handPicked) setDrawWithFinger(true);
+    if (pen.tool != _tools.tool) _toolBefore = _tools.tool;
+    _deselect();
+    _pickingColor = false;
+    _tools = _tools.withFavoriteUsed(pen);
+    notifyListeners();
+    _saveTools();
+  }
+
+  /// Whether [pen] is what draws now.
+  bool isUsingFavorite(FavoritePen pen) =>
+      !handPicked && _buttonTool == null && _tools.isUsing(pen);
+
+  /// Deletes the favorite pen [id], and takes it off the tool bars.
+  void deleteFavoritePen(String id) {
+    _tools = _tools.withoutFavorite(id);
+    _saveTools();
+    _setToolBars(_toolBars.withoutFavorite(id));
+  }
+
+  /// Puts [buttons] on the tool bar [which], in their order, unless that
+  /// leaves the first one without a tool. Those on the other bar move here.
+  /// A tool taken off the bars while picked gives way to the first one on
+  /// them.
+  void setToolBarButtons(WhichToolBar which, List<ToolBarButton> buttons) {
+    if (_toolBars.withButtons(which, buttons) case final bars?) {
+      setToolBarsFilled(bars);
+    }
+  }
+
+  /// Changes what's on the tool bars to what's on [bars].
+  void setToolBarsFilled(ToolBars bars) {
+    final tools = [
+      for (final bar in bars.shown)
+        for (final button in bars.at(bar).buttons) ?button.tool,
+    ];
+    if (!tools.contains(_tools.tool)) {
+      _deselect();
+      _tools = _tools.withTool(tools.first);
+      _saveTools();
+    }
+    _setToolBars(bars);
   }
 
   void setShape(ShapeKind shape) {
@@ -945,6 +1890,20 @@ class EditorViewModel extends ChangeNotifier {
 
   void setHoldTime(Duration time) {
     _tools = _tools.withHoldTime(time);
+    notifyListeners();
+    _saveTools();
+  }
+
+  /// What the ruler measures in: what the user picked, or else what's usual
+  /// where they are.
+  RulerUnit get rulerUnit =>
+      _tools.rulerUnit ??
+      (_phoneRegion?.usesInches ?? false
+          ? RulerUnit.inches
+          : RulerUnit.centimeters);
+
+  void setRulerUnit(RulerUnit unit) {
+    _tools = _tools.withRulerUnit(unit);
     notifyListeners();
     _saveTools();
   }
@@ -989,6 +1948,7 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void _saveColors() {
+    _tellWritingChange(_colors);
     if (_colorsSaveQueued) return;
     _colorsSaveQueued = true;
     _enqueue(() {
@@ -998,6 +1958,7 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void _saveTools() {
+    _tellWritingChange(_tools);
     if (_toolsSaveQueued) return;
     _toolsSaveQueued = true;
     _enqueue(() {
@@ -1006,12 +1967,225 @@ class EditorViewModel extends ChangeNotifier {
     });
   }
 
+  void _tellWritingChange(Object value) =>
+      _settings.tellWritingChange((by: this, value: value));
+
+  /// Takes over what a notebook open beside this one changed: all of them
+  /// write with the same pens, colors and tool bar, and the one saved last
+  /// would undo the others' changes. Each keeps the tool it has picked, so
+  /// one can have a highlighter while the other has a pen.
+  void _onWritingChange(WritingChange change) {
+    if (change.by == this || _disposed) return;
+    switch (change.value) {
+      case final ToolPreferences tools:
+        _tools = tools.withTool(_tools.tool);
+        _openWritingSound(_tools.writingSound);
+      case final ColorPreferences colors:
+        _colors = colors;
+      case final TextPreferences text:
+        if (!text.auto) _forgetUnread();
+        _readyFonts([?text.font]);
+        _text = text;
+      case final ToolBars toolBars:
+        _toolBars = toolBars;
+      case penFound:
+        _penDetected = true;
+        // The hand that writes there may rest on this one.
+        if (_drawWithFinger) unawaited(setDrawWithFinger(false));
+    }
+    notifyListeners();
+  }
+
   /// Notes which page is being viewed.
   void setCurrentPage(int index) {
     if (index == _currentPage || index < 0 || index >= _pages.length) return;
     _currentPage = index;
     _readLinksNear(index);
+    unawaited(_loadPagesNeeded());
     notifyListeners();
+  }
+
+  /// How many pages on each side of the one in view are read before they're
+  /// scrolled to.
+  static const pagesReadAhead = 3;
+
+  /// How many pages keep what's on them once they're read, the last ones
+  /// needed, so scrolling back to them stays smooth. The others let go of
+  /// it, so a long notebook doesn't fill the memory.
+  static const pagesKept = 24;
+
+  /// How many places show each page now, such as the notebook's view and
+  /// "All pages".
+  final _showing = <PageInk, int>{};
+
+  /// The pages read that aren't let go of yet, the last needed last.
+  final _kept = <PageInk>{};
+
+  /// The pages that couldn't be read when they were last tried.
+  final _failed = <PageInk>{};
+
+  /// The changes saved since the page being read was asked for, which it's
+  /// read without; null when none is being read.
+  List<PageChange>? _changedWhileRead;
+  bool _loadingPages = false;
+
+  /// Says that [page] is on screen somewhere, so what's on it is read, and
+  /// kept until as many calls of [stopShowing].
+  void startShowing(PageInk page) {
+    _showing[page] = (_showing[page] ?? 0) + 1;
+    if (page.isLoaded) {
+      _keep(page);
+    } else {
+      // Tried again each time it comes into view.
+      _failed.remove(page);
+      unawaited(_loadPagesNeeded());
+    }
+  }
+
+  /// Says that a place that showed [page] no longer does.
+  void stopShowing(PageInk page) {
+    final places = _showing.remove(page) ?? 0;
+    if (places > 1) _showing[page] = places - 1;
+  }
+
+  /// Reads the pages needed one at a time, the most needed first: while one
+  /// is read, scrolling may make others more needed.
+  Future<void> _loadPagesNeeded() async {
+    if (_loadingPages || !_pagesLoaded) return;
+    _loadingPages = true;
+    try {
+      for (
+        var page = _mostNeeded();
+        page != null && !_disposed;
+        page = _mostNeeded()
+      ) {
+        await _load(page);
+      }
+    } finally {
+      _loadingPages = false;
+    }
+  }
+
+  /// The page to read next: one on screen, or else around the one in view,
+  /// the nearest first; null when they're all read.
+  PageInk? _mostNeeded() {
+    PageInk? most;
+    var leastAway = double.infinity;
+    for (final (i, page) in _pages.indexed) {
+      if (page.isLoaded || _failed.contains(page) || !_isNeeded(page, i)) {
+        continue;
+      }
+      final around = (i - _currentPage).abs();
+      final away = _showing.containsKey(page) ? around : _pages.length + around;
+      if (away < leastAway) {
+        most = page;
+        leastAway = away.toDouble();
+      }
+    }
+    return most;
+  }
+
+  /// Whether [page], at [index], is on screen, or may be soon, as those read
+  /// while the notebook opens will be.
+  bool _isNeeded(PageInk page, int index) =>
+      !_pagesLoaded ||
+      _showing.containsKey(page) ||
+      (index - _currentPage).abs() <= pagesReadAhead;
+
+  /// Reads what's on [page].
+  Future<void> _load(PageInk page) async {
+    // Read in line with the changes being saved, so it has all those made
+    // before now, and [_save] notes the ones after.
+    final since = _changedWhileRead = [];
+    PageContent? content;
+    await _enqueue(
+      () async => content = await _pageRepository.getContent(page.pageId),
+    );
+    final ink = [
+      for (final stroke in content?.strokes ?? const <Stroke>[])
+        RenderedStroke(stroke),
+    ];
+    final built = await _buildShapes(ink, page);
+    _changedWhileRead = null;
+    // The page may have been deleted, or the editor closed, meanwhile.
+    if (!built || _disposed || !_pages.contains(page)) return;
+    if (content case final content?) {
+      page.load(
+        ink: ink,
+        images: content.images,
+        texts: content.texts,
+        since: since,
+      );
+      // The eraser may be on it already.
+      if (_gesture case _Erase(:final change)) page.apply(change);
+      _keep(page);
+    } else {
+      _failed.add(page);
+      page.unreadable.value = true;
+    }
+  }
+
+  /// Builds the shapes of [ink], on [page], a little at a time, so scrolling
+  /// goes on smoothly meanwhile: a full page's take as long as a few frames.
+  /// Gives up, and returns false, if the page is scrolled past before.
+  Future<bool> _buildShapes(List<RenderedStroke> ink, PageInk page) async {
+    var points = 0;
+    for (final stroke in ink) {
+      stroke.buildShapes();
+      points += stroke.stroke.points.length;
+      if (points < _pointsAtOnce) continue;
+      points = 0;
+      await Future<void>.delayed(Duration.zero);
+      if (_disposed || !_isNeeded(page, _pages.indexOf(page))) return false;
+    }
+    return true;
+  }
+
+  /// How many points of ink are made into shapes at a time: a few
+  /// milliseconds' work.
+  static const _pointsAtOnce = 1500;
+
+  /// Notes that [page] was just needed, and lets go of what's on those last
+  /// needed longest ago.
+  void _keep(PageInk page) {
+    _kept
+      ..remove(page)
+      ..add(page);
+    if (_kept.length <= pagesKept) return;
+    final near = {
+      for (
+        var i = math.max(0, _currentPage - pagesReadAhead);
+        i <= _currentPage + pagesReadAhead && i < _pages.length;
+        i++
+      )
+        _pages[i],
+    };
+    for (final page in [..._kept]) {
+      if (_kept.length <= pagesKept) return;
+      if (_showing.containsKey(page) ||
+          near.contains(page) ||
+          page == _selectionPage ||
+          page == _gesture?.page ||
+          _unreadOn(page).isNotEmpty) {
+        continue;
+      }
+      _kept.remove(page);
+      page.unload();
+    }
+  }
+
+  /// All that's on [page] as it is now, read for this if it isn't loaded.
+  Future<PageContent> contentOf(PageInk page) async {
+    if (!page.isLoaded) {
+      // With the changes still being saved.
+      await _saving;
+      return _pageRepository.getContent(page.pageId);
+    }
+    return (
+      strokes: [for (final rendered in page.allStrokes) rendered.stroke],
+      images: page.images.value,
+      texts: page.texts.value,
+    );
   }
 
   /// Each PDF page's links, by page ID, read as the page comes into view.
@@ -1064,31 +2238,122 @@ class EditorViewModel extends ChangeNotifier {
     final index = _pages.indexWhere(
       (other) => other.pdf?.fileId == fileId && other.pdf?.index == target,
     );
-    if (index >= 0) _pagesToShow.add(index);
+    if (index >= 0) _pagesToShow.add((index: index, inPlaceOf: null));
   }
 
-  /// Adds a page after the one being viewed, with the same paper and size,
-  /// makes it the page being viewed, and returns its index.
-  int addPage() {
+  final PageDesignRepository? _designRepository;
+  StreamSubscription<List<PageDesign>>? _designsSubscription;
+  List<PageDesign> _designs = const [];
+
+  /// The pages the user saved as designs, oldest first.
+  List<PageDesign> get designs => _designs;
+
+  /// Whether the page being viewed can be saved as a design: not a PDF's.
+  bool get canSaveDesign =>
+      _designRepository != null &&
+      _pages.isNotEmpty &&
+      _pages[_currentPage].pdf == null;
+
+  /// Saves the page being viewed as a design called [name], with all that's
+  /// on it, to use again for new pages and notebooks. Returns null if there
+  /// are as many designs as can be kept, or the page can't be one.
+  Future<PageDesign?> savePageAsDesign(String name) async {
+    final repository = _designRepository;
+    if (repository == null || !canSaveDesign) return null;
+    final page = _pages[_currentPage];
+    final content = await contentOf(page);
+    final files = <String, DesignFile>{};
+    for (final image in content.images) {
+      if (files.containsKey(image.fileId)) continue;
+      final file = await _imageRepository.readFile(image.fileId);
+      files[image.fileId] = (bytes: file.bytes, name: file.name);
+    }
+    return repository.save(
+      name: name,
+      paper: page.paper,
+      width: page.width,
+      height: page.height,
+      strokes: content.strokes,
+      texts: content.texts,
+      images: content.images,
+      files: files,
+    );
+  }
+
+  /// Adds a page made from [design] after the one being viewed, makes it
+  /// the page being viewed, and returns its index. A binder planner's page
+  /// keeps its tabs.
+  Future<int?> addPageFromDesign(PageDesign design) async {
+    final repository = _designRepository;
+    if (repository == null) return null;
+    final pageId = _uuid.v7();
+    final change = await repository.contentFor(
+      design,
+      notebookId: notebookId,
+      pageId: pageId,
+      images: _imageRepository,
+    );
+    if (_disposed) return null;
     final current = _pages.isEmpty ? null : _pages[_currentPage];
     final template = current?.paper.template;
-    return _insertPage(
+    final index = _insertPage(
       current == null ? 0 : _currentPage + 1,
+      template != null && template.binder
+          ? design.paper.withTemplate(template.notesPage(template))
+          : design.paper,
+      width: design.width,
+      height: design.height,
+      id: pageId,
+    );
+    // The page comes with them, and adding it isn't undone.
+    _show(change);
+    _save(change);
+    notifyListeners();
+    return index;
+  }
+
+  /// What's on design [id], to show it.
+  Future<PageDesignContent> designContent(String id) async =>
+      await _designRepository?.content(id) ?? const PageDesignContent();
+
+  /// Renames design [id].
+  Future<void> renameDesign(String id, String name) async =>
+      _designRepository?.rename(id, name);
+
+  /// Deletes design [id]. Pages made from it stay as they are.
+  Future<void> deleteDesign(String id) async => _designRepository?.delete(id);
+
+  /// Adds a page after the one being viewed, or after the last one if [last],
+  /// with the same paper and size, makes it the page being viewed, and
+  /// returns its index.
+  int addPage({bool last = false}) {
+    final index = last ? _pages.length : _currentPage + 1;
+    final before = _pages.isEmpty ? null : _pages[index - 1];
+    final paper = before?.paper ?? const PagePaper();
+    final template = paper.template;
+    return _insertPage(
+      before == null ? 0 : index,
       // A planner's page added for notes doesn't repeat its date; a binder
       // planner's keeps its cover and tabs.
       template != null && template.binder
           ? paper.withTemplate(template.notesPage(template))
           : paper.withoutTemplate,
-      width: current?.width,
-      height: current?.height,
+      width: before?.width,
+      height: before?.height,
     );
   }
 
   /// Adds a page of [paper] at [index], makes it the page being viewed, and
   /// returns its index.
-  int _insertPage(int index, PagePaper paper, {double? width, double? height}) {
+  int _insertPage(
+    int index,
+    PagePaper paper, {
+    double? width,
+    double? height,
+    String? id,
+  }) {
     final page = NotebookPage(
-      id: _uuid.v7(),
+      id: id ?? _uuid.v7(),
       notebookId: notebookId,
       position: index,
       paper: paper,
@@ -1108,17 +2373,19 @@ class EditorViewModel extends ChangeNotifier {
       );
     _currentPage = index;
     notifyListeners();
-    _enqueue(() => _pageRepository.insertPage(page));
+    _savePages(() => _pageRepository.insertPage(page));
     return index;
   }
 
   /// Adds a page of [style] to the end of a binder planner's notes section,
-  /// and goes there.
-  void _addNotesPage(PaperStyle style) {
+  /// or of the section of the user's tab [section], and turns to it in place
+  /// of the page at [from].
+  void _addNotesPage(PaperStyle style, {required int from, String? section}) {
     var last = -1;
     for (final (i, page) in _pages.indexed) {
       final kind = page.paper.template?.kind;
-      if (kind == PlannerPageKind.notes || kind == PlannerPageKind.paper) {
+      if ((kind == PlannerPageKind.notes || kind == PlannerPageKind.paper) &&
+          page.paper.template!.section == section) {
         last = i;
       }
     }
@@ -1131,7 +2398,7 @@ class EditorViewModel extends ChangeNotifier {
       width: before.width,
       height: before.height,
     );
-    _pagesToShow.add(index);
+    _pagesToShow.add((index: index, inPlaceOf: from));
   }
 
   /// Deletes [page] and its ink, which can't be undone. A notebook keeps at
@@ -1144,11 +2411,13 @@ class EditorViewModel extends ChangeNotifier {
     _history.forgetPage(page.pageId);
     _saveUndoSoon();
     _pages = [..._pages]..removeAt(index);
+    _kept.remove(page);
+    _tape.remove(page.pageId);
     if (index < _currentPage || _currentPage == _pages.length) {
       _currentPage--;
     }
     notifyListeners();
-    _enqueue(() => _pageRepository.deletePage(page.pageId));
+    _savePages(() => _pageRepository.deletePage(page.pageId));
     // Its painters stop listening when the screen rebuilds, which is allowed
     // after disposal.
     page.dispose();
@@ -1169,7 +2438,7 @@ class EditorViewModel extends ChangeNotifier {
     _currentPage = _pages.indexOf(viewed);
     notifyListeners();
     final order = [for (final page in _pages) page.pageId];
-    _enqueue(() => _pageRepository.reorderPages(notebookId, order));
+    _savePages(() => _pageRepository.reorderPages(notebookId, order));
   }
 
   /// Deletes [pages], keeping at least one page in the notebook.
@@ -1219,11 +2488,7 @@ class EditorViewModel extends ChangeNotifier {
     if (index < 0 || index >= _pages.length) return;
     final page = _pages[index];
     final kept = name?.trim();
-    final saved = kept == null
-        ? null
-        : kept.length > maxBookmarkLength
-        ? kept.substring(0, maxBookmarkLength)
-        : kept;
+    final saved = kept == null ? null : firstPart(kept, maxBookmarkLength);
     if (page.bookmark.value == saved) return;
     page.bookmark.value = saved;
     notifyListeners();
@@ -1289,7 +2554,7 @@ class EditorViewModel extends ChangeNotifier {
     final before = selectedText;
     if (page == null || before == null) return;
     final changed = change(before);
-    if (changed.content.trim().isEmpty) {
+    if (changed.content.trim().isEmpty && changed.table == null) {
       deleteSelection();
       return;
     }
@@ -1299,11 +2564,101 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Changes what the selected text says.
-  void editText(String content) {
-    if (content == selectedText?.content) return;
-    _changeText((text) => text.copyWith(content: content));
+  /// Changes what the selected text says and how it looks: all of it is
+  /// plain without [look].
+  void editText(String content, {TextLook? look}) {
+    final before = selectedText;
+    if (content == before?.content && '$look' == '${before?.look}') return;
+    _changeText((text) => text.copyWith(content: content, look: () => look));
   }
+
+  /// The checkbox at [at] on [page], if one of its texts has one there.
+  ({String textId, int line})? _checkboxAt(PageInk page, Offset at) {
+    for (final text in page.texts.value.reversed) {
+      final look = text.look;
+      if (look == null ||
+          !look.lines.any((line) => line.marker == LineMarker.checkbox) ||
+          !text.frame
+              .inflate(_checkboxReach)
+              .contains(turnedAbout(text.frame.center, at, -text.rotation))) {
+        continue;
+      }
+      final point =
+          turnedAbout(text.frame.center, at, -text.rotation) -
+          text.frame.topLeft;
+      final laidOut = LaidOutText(text);
+      final signs = laidOut.signs;
+      laidOut.dispose();
+      ({String textId, int line})? nearest;
+      var closest = double.infinity;
+      for (final sign in signs) {
+        if (sign.look.marker != LineMarker.checkbox) continue;
+        final away = (sign.box.center - point).distance;
+        if (away < closest &&
+            sign.box.inflate(_checkboxReach).contains(point)) {
+          closest = away;
+          nearest = (textId: text.id, line: sign.line);
+        }
+      }
+      if (nearest != null) return nearest;
+    }
+    return null;
+  }
+
+  /// How far beside a checkbox a tap still counts, in page points.
+  static const _checkboxReach = 6.0;
+
+  /// Ticks the checkbox before [line] of [text] on [page], or unticks it.
+  void _tickLine(PageInk page, String id, int line) {
+    final before = page.texts.value.where((text) => text.id == id).firstOrNull;
+    final look = before?.look;
+    if (before == null || look == null || line >= look.lines.length) return;
+    _cancelGesture();
+    final after = before.copyWith(
+      look: () => look.copyWith(
+        lines: [
+          for (final (i, each) in look.lines.indexed)
+            i == line ? each.copyWith(isDone: !each.isDone) : each,
+        ],
+      ),
+    );
+    final change = PageChange(addedTexts: [after], removedTexts: [before]);
+    _show(change);
+    _commit(change);
+    notifyListeners();
+  }
+
+  /// Makes the selected text a link to [link], or no link if it's null.
+  void setTextLink(PageLink? link) {
+    if (link == selectedText?.link) return;
+    _changeText((text) => text.copyWith(link: () => link));
+  }
+
+  /// Links the user follows, for the screen to go where they lead.
+  Stream<PageLink> get linksToFollow => _linksToFollow.stream;
+  final _linksToFollow = StreamController<PageLink>.broadcast();
+
+  /// Goes where [link] leads.
+  void followLink(PageLink link) => _linksToFollow.add(link);
+
+  /// The index of the page of this notebook that [link] leads to, as it is
+  /// now, which may not be saved yet; null if it leads elsewhere.
+  int? indexOfLink(PageLink link) {
+    if (link.pageId == null) return link.notebookId == notebookId ? 0 : null;
+    final index = _pages.indexWhere((page) => page.pageId == link.pageId);
+    return index < 0 ? null : index;
+  }
+
+  /// Where [link] leads in another notebook; null if that's gone.
+  Future<({String notebookId, int index})?> placeOfLink(PageLink link) =>
+      _pageRepository.placeOf(link);
+
+  /// The pages of notebook [id] that can be linked to.
+  Future<List<({String id, String? bookmark})>> pagesToLink(String id) =>
+      _pageRepository.pagesToLink(id);
+
+  /// The folders the notebooks are in.
+  Future<Library> library() => _settings.library();
 
   /// Puts the selected text in the font with [key], or in the app's own if
   /// it's null. Text made later gets it too.
@@ -1340,7 +2695,18 @@ class EditorViewModel extends ChangeNotifier {
   void _setTextPreferences(TextPreferences value) {
     _text = value;
     notifyListeners();
+    _tellWritingChange(value);
     _enqueue(() => _settings.setTextPreferences(value));
+  }
+
+  /// Takes over the text settings as they're saved, as when the language of
+  /// the handwriting was picked outside the notebook.
+  Future<void> reloadTextPreferences() async {
+    await saved;
+    final text = await _settings.textPreferences();
+    if (_disposed) return;
+    _text = text;
+    notifyListeners();
   }
 
   /// Whether the selection has handwriting to turn into text.
@@ -1643,8 +3009,6 @@ class EditorViewModel extends ChangeNotifier {
   /// Image file [fileId], decoded to show whole, such as to crop it.
   Future<ui.Image> loadPicture(String fileId) => _imageRepository.load(fileId);
 
-  /// Makes the selected image [imageId] show [crop] of its picture, with
-  /// what it still shows where it was on the page.
   /// Turns the selection a quarter turn clockwise about its middle, in one
   /// undo step.
   void turnSelection() {
@@ -1658,6 +3022,8 @@ class EditorViewModel extends ChangeNotifier {
     );
   }
 
+  /// Makes the selected image [imageId] show [crop] of its picture, with
+  /// what it still shows where it was on the page.
   void cropImage(String imageId, ImageCrop crop) {
     _cancelGesture();
     final page = _selectionPage;
@@ -1666,6 +3032,202 @@ class EditorViewModel extends ChangeNotifier {
     final after = before.croppedTo(crop);
     page.replaceSelection(const [], updatedImages: [after]);
     _commit(PageChange(addedImages: [after], removedImages: [before]));
+  }
+
+  /// Makes the selected image [imageId] show the picture in [jpeg] instead,
+  /// such as its own straightened, where it was on the page.
+  Future<void> replacePicture(String imageId, Uint8List jpeg) async {
+    final before = selectedImage;
+    if (before == null || before.id != imageId) return;
+    final file = await _imageRepository.importBytes(
+      notebookId,
+      jpeg,
+      name: 'Photo',
+    );
+    // It may have been changed, or the editor closed, meanwhile.
+    final page = _selectionPage;
+    if (_disposed || page == null || selectedImage != before) return;
+    _cancelGesture();
+    final after = before.showing(file);
+    page.replaceSelection(const [], updatedImages: [after]);
+    _commit(PageChange(addedImages: [after], removedImages: [before]));
+  }
+
+  /// The path of a photo taken now with the camera; null if the user didn't
+  /// take one.
+  Future<String?> takePhoto() async => _photoRepository?.takePhoto(notebookId);
+
+  /// The path of a photo taken for this notebook just before Android closed
+  /// the app; null if there's none.
+  Future<String?> lostPhoto() async => _photoRepository?.lostPhoto(notebookId);
+
+  /// The photo at [path], to straighten.
+  Future<ui.Image> loadPhoto(String path) => _photoRepository!.load(path);
+
+  /// Deletes the app's copy of the photo at [path], once it's on a page or
+  /// isn't wanted.
+  Future<void> forgetPhoto(String path) async => _photoRepository?.forget(path);
+
+  /// Puts the photo in [jpeg] on [page], centered on [center], in page
+  /// points, and selects it, as [addImages] does.
+  Future<void> addPhoto(
+    PageInk page,
+    Uint8List jpeg, {
+    required Offset center,
+    required double pointsPerPixel,
+  }) async {
+    final file = await _imageRepository.importBytes(
+      notebookId,
+      jpeg,
+      name: 'Photo',
+    );
+    _placeImages(page, [file], center: center, pointsPerPixel: pointsPerPixel);
+  }
+
+  /// Starts photographing pages in one go, to go after the one being viewed.
+  Future<void> startScan() async {
+    await _scanRepository?.start(
+      notebookId: notebookId,
+      afterPageId: _pages.isEmpty ? null : _pages[_currentPage].pageId,
+    );
+  }
+
+  /// The pages photographed for this notebook that aren't in it yet; null if
+  /// there are none.
+  Future<Scan?> scanUnderWay() async {
+    final scan = await _scanRepository?.current();
+    return scan != null && scan.isUnderWay && scan.notebookId == notebookId
+        ? scan
+        : null;
+  }
+
+  /// Adds the pages photographed, each filled with its picture, after the one
+  /// that was being viewed, and makes the first of them the page being
+  /// viewed. Returns its index and how many there are.
+  ///
+  /// Each photo goes once its page is saved, so if the app is closed in
+  /// between, or this fails, the others are added next time and none twice.
+  Future<({int first, int count})?> addScannedPages() async {
+    final scans = _scanRepository;
+    final scan = await scanUnderWay();
+    if (scans == null || scan == null || _disposed) return null;
+    var before = scan.afterPageId;
+    final added = <String>[];
+    for (final scanned in scan.pages) {
+      final pictureId = scanned.pictureId;
+      if (pictureId == null) continue;
+      if (_pages.every((page) => page.pageId != scanned.id)) {
+        final file = await _imageRepository.importBytes(
+          notebookId,
+          await scans.readPicture(pictureId),
+          name: 'Page',
+        );
+        if (_disposed) return null;
+        final after = _pages.indexWhere((page) => page.pageId == before);
+        await _insertPicturePage(
+          scanned.id,
+          file,
+          after: after >= 0 ? after : _currentPage,
+        );
+      }
+      before = scanned.id;
+      added.add(scanned.id);
+      await scans.added(scanned.id);
+      if (_disposed) return null;
+    }
+    if (added.isEmpty) return null;
+    if (scan.isNewNotebook) await _deleteStartPage(except: added);
+    final first = _pages.indexWhere((page) => page.pageId == added.first);
+    if (_disposed || first < 0) return null;
+    _currentPage = first;
+    notifyListeners();
+    return (first: first, count: added.length);
+  }
+
+  /// How wide a page made from a picture can be, in points, to be as wide as
+  /// those around it.
+  static const _pictureWidths = (300.0, 1300.0);
+
+  /// Adds page [id], filled with the picture in [file], after the page at
+  /// [after], and saves it. It's as wide as that one, and as high as the
+  /// picture needs. Throws if it can't be saved, and leaves the page out.
+  Future<void> _insertPicturePage(
+    String id,
+    ImageFile file, {
+    required int after,
+  }) async {
+    final (narrowest, widest) = _pictureWidths;
+    final beside = after < _pages.length ? _pages[after].width : 0;
+    final width = beside >= narrowest && beside <= widest
+        ? beside.toDouble()
+        : NotebookPage.a4Width;
+    final height = (width * file.height / file.width).clamp(
+      width / 3,
+      width * 3,
+    );
+    final scale = math.min(width / file.width, height / file.height);
+    final size = Size(file.width * scale, file.height * scale);
+    final image = PageImage(
+      id: _uuid.v7(),
+      pageId: id,
+      fileId: file.id,
+      x: (width - size.width) / 2,
+      y: (height - size.height) / 2,
+      width: size.width,
+      height: size.height,
+      addedAt: _clock(),
+    );
+    final index = math.min(after + 1, _pages.length);
+    final page = NotebookPage(
+      id: id,
+      notebookId: notebookId,
+      position: index,
+      width: width,
+      height: height,
+    );
+    final ink = PageInk(
+      id,
+      const [],
+      images: [image],
+      width: width,
+      height: height,
+    );
+    _pages = [..._pages]..insert(index, ink);
+    if (index <= _currentPage) _currentPage++;
+    notifyListeners();
+    var saved = false;
+    await _savePages(() async {
+      await _pageRepository.insertPage(
+        page,
+        content: PageChange(addedImages: [image]),
+      );
+      saved = true;
+    });
+    if (saved) return;
+    if (!_disposed) {
+      final at = _pages.indexOf(ink);
+      _pages = [..._pages]..remove(ink);
+      if (at >= 0 && at < _currentPage) _currentPage--;
+      notifyListeners();
+      ink.dispose();
+    }
+    throw StateError("Couldn't save the page");
+  }
+
+  /// Deletes the page a new notebook starts with, once there are pages from
+  /// photos in it, unless something is on it already.
+  Future<void> _deleteStartPage({required List<String> except}) async {
+    final start = _pages.first;
+    if (except.contains(start.pageId)) return;
+    await _saving;
+    final content = await _pageRepository.getContent(start.pageId);
+    if (_disposed ||
+        content.strokes.isNotEmpty ||
+        content.images.isNotEmpty ||
+        content.texts.isNotEmpty) {
+      return;
+    }
+    deletePage(start);
   }
 
   /// Puts the images in [files] on [page], centered on [center], in page
@@ -1698,9 +3260,20 @@ class EditorViewModel extends ChangeNotifier {
         failed++;
       }
     }
+    _placeImages(page, added, center: center, pointsPerPixel: pointsPerPixel);
+    return failed;
+  }
+
+  /// Puts [added] on [page] and selects them, as [addImages] says.
+  void _placeImages(
+    PageInk page,
+    List<ImageFile> added, {
+    required Offset center,
+    required double pointsPerPixel,
+  }) {
     // The page may have been deleted, or the editor closed, meanwhile. The
     // kept files go when the notebook is next opened.
-    if (added.isEmpty || _disposed || !_pages.contains(page)) return failed;
+    if (added.isEmpty || _disposed || !_pages.contains(page)) return;
 
     _cancelGesture();
     _deselect();
@@ -1739,7 +3312,6 @@ class EditorViewModel extends ChangeNotifier {
     _selectionPage = page;
     _justDrawnShape = false;
     notifyListeners();
-    return failed;
   }
 
   /// Saves the selected ink, images and text to the sticker collection, to
@@ -1749,40 +3321,103 @@ class EditorViewModel extends ChangeNotifier {
     _cancelGesture();
     final selected = _selectionPage?.selection.value;
     if (selected == null) return;
+    final copy = await _copyOf(selected);
+    final sticker = copy.content;
+    await _stickerRepository.addSticker(
+      width: sticker.width,
+      height: sticker.height,
+      ink: sticker.ink,
+      images: [
+        for (final image in sticker.images)
+          (
+            bytes: copy.pictures[image.fileId]!,
+            name: image.name,
+            format: image.format,
+            x: image.x,
+            y: image.y,
+            width: image.width,
+            height: image.height,
+            crop: image.crop,
+            rotation: image.rotation,
+          ),
+      ],
+      texts: sticker.texts,
+    );
+  }
+
+  /// Copies the selected ink, images and text, to paste on a page of any
+  /// notebook, and lets go of them.
+  Future<void> copySelection() => _copySelection(cut: false);
+
+  /// Copies the selection, as [copySelection] does, and takes it off the
+  /// page.
+  Future<void> cutSelection() => _copySelection(cut: true);
+
+  Future<void> _copySelection({required bool cut}) async {
+    _cancelGesture();
+    final page = _selectionPage;
+    final selected = page?.selection.value;
+    final clips = _clipRepository;
+    if (page == null || selected == null || clips == null) return;
+    clips.copy(await _copyOf(selected));
+    // It may have been moved or let go of, or the editor closed, meanwhile.
+    if (_disposed ||
+        page != _selectionPage ||
+        page.selection.value != selected) {
+      return;
+    }
+    if (cut) {
+      deleteSelection();
+    } else {
+      clearSelection();
+    }
+  }
+
+  /// A copy of what's [selected], with the files of its pictures.
+  Future<PageClip> _copyOf(InkSelection selected) async {
     final bounds = selected.bounds;
-    // From the sticker's top left.
+    // From its top left.
     final shift = SelectionTransform(
       origin: Offset.zero,
       offset: -bounds.topLeft,
     );
-    final images = <NewStickerImage>[];
+    final pictures = <String, Uint8List>{};
+    final images = <StickerImage>[];
     for (final image in selected.images) {
       final file = await _imageRepository.readFile(image.fileId);
+      pictures[image.fileId] = file.bytes;
       final frame = shift.applyToRect(image.frame);
-      images.add((
-        bytes: file.bytes,
-        name: file.name,
-        format: file.format,
-        x: frame.left,
-        y: frame.top,
-        width: frame.width,
-        height: frame.height,
-        crop: image.crop,
-        rotation: image.rotation,
-      ));
+      images.add(
+        StickerImage(
+          fileId: image.fileId,
+          name: file.name,
+          format: file.format,
+          x: frame.left,
+          y: frame.top,
+          width: frame.width,
+          height: frame.height,
+          crop: image.crop,
+          rotation: image.rotation,
+        ),
+      );
     }
-    await _stickerRepository.addSticker(
-      width: bounds.width,
-      height: bounds.height,
-      ink: [
-        for (final rendered in selected.strokes)
-          _stickerInk(shift.applyToStroke(rendered.stroke)),
-      ],
-      images: images,
-      texts: [
-        for (final text in selected.texts)
-          StickerText.of(shift.applyToText(text)),
-      ],
+    return PageClip(
+      content: Sticker(
+        id: _uuid.v7(),
+        width: bounds.width,
+        height: bounds.height,
+        ink: [
+          for (final rendered in selected.strokes)
+            _stickerInk(shift.applyToStroke(rendered.stroke)),
+        ],
+        images: images,
+        texts: [
+          for (final text in selected.texts)
+            StickerText.of(shift.applyToText(text)),
+        ],
+        createdAt: _clock(),
+      ),
+      pictures: pictures,
     );
   }
 
@@ -1804,6 +3439,57 @@ class EditorViewModel extends ChangeNotifier {
     PageInk page,
     Sticker sticker, {
     required Offset center,
+  }) => _addCopy(
+    page,
+    sticker,
+    center: center,
+    read: _stickerRepository.readImage,
+    maxShare: _maxImageShare,
+  );
+
+  /// Whether pasting puts what was copied from a page last, rather than
+  /// what's on the phone's clipboard: whichever was copied last.
+  Future<bool> pastesCopy() async => await _clipRepository?.isNewest() ?? false;
+
+  /// Puts what was copied from a page last on [page], centered on [center]
+  /// in page points, and selects it, in one undo step. Pasting again in the
+  /// same place puts it a little below and right of the one before.
+  Future<void> paste(PageInk page, {required Offset center}) async {
+    final clips = _clipRepository;
+    final clip = clips?.clip;
+    if (clips == null || clip == null) return;
+    final last = _lastPaste;
+    final again =
+        last != null &&
+        last.clip == clip &&
+        last.page == page &&
+        last.center == center;
+    final times = again ? last.times + 1 : 0;
+    _lastPaste = (clip: clip, page: page, center: center, times: times);
+    await _addCopy(
+      page,
+      clip.content,
+      center: center + Offset(_imageStep, _imageStep) * times.toDouble(),
+      read: (image) async => clip.pictures[image.fileId]!,
+      maxShare: 1,
+    );
+    clips.pasted();
+  }
+
+  ({PageClip clip, PageInk page, Offset center, int times})? _lastPaste;
+
+  /// Puts what was copied away, so it's no longer offered.
+  void forgetCopy() => _clipRepository?.forget();
+
+  /// Puts a copy of [sticker] on [page], as [addSticker] says, at most
+  /// [maxShare] of the page's width and height. [read] gets the file of one
+  /// of its pictures.
+  Future<int> _addCopy(
+    PageInk page,
+    Sticker sticker, {
+    required Offset center,
+    required Future<Uint8List> Function(StickerImage image) read,
+    required double maxShare,
   }) async {
     final kept = <(StickerImage, String)>[];
     var failed = 0;
@@ -1811,7 +3497,7 @@ class EditorViewModel extends ChangeNotifier {
       try {
         final file = await _imageRepository.importBytes(
           notebookId,
-          await _stickerRepository.readImage(image),
+          await read(image),
           name: image.name,
           sourceId: image.fileId,
         );
@@ -1833,8 +3519,8 @@ class EditorViewModel extends ChangeNotifier {
     final scale = math.min(
       1.0,
       math.min(
-        page.width * _maxImageShare / sticker.width,
-        page.height * _maxImageShare / sticker.height,
+        page.width * maxShare / sticker.width,
+        page.height * maxShare / sticker.height,
       ),
     );
     final width = sticker.width * scale;
@@ -1940,8 +3626,34 @@ class EditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A pointer touched [page].
-  void pointerDown(PageInk page, InkPointer pointer) {
+  /// The fingers on the pages now, and whether each is in the zoom box.
+  final _fingersDown = <int, bool>{};
+
+  /// A pointer touched [page], or [inZoomBox] what that shows of it. There
+  /// fingers write until a pen is used, also while the hand is picked, which
+  /// is to scroll the pages. What's drawn keeps to [along], a tool that lies
+  /// on the page, such as the ruler.
+  void pointerDown(
+    PageInk page,
+    InkPointer pointer, {
+    bool inZoomBox = false,
+    ToolOnPage? along,
+  }) => _pointerDown(
+    page,
+    pointer,
+    inZoomBox: inZoomBox,
+    guide: along == null ? null : () => _guideOf(along, pointer),
+  );
+
+  /// As [pointerDown], kept to a tool on the page by [guide], if one is out.
+  void _pointerDown(
+    PageInk page,
+    InkPointer pointer, {
+    bool inZoomBox = false,
+    ValueGetter<Guide?>? guide,
+  }) {
+    final finger = pointer.kind == PointerDeviceKind.touch;
+    if (finger) _fingersDown[pointer.pointer] = inZoomBox;
     if (_pickingColor) {
       if (pointer.isPen) _notePenUsed();
       _pickColorAt(page, pointer);
@@ -1954,7 +3666,26 @@ class EditorViewModel extends ChangeNotifier {
       if (pointer.isPen) _notePenUsed();
       return;
     }
-    final gesture = _gesture;
+    var gesture = _gesture;
+    if (finger && gesture != null && !gesture.isPen) {
+      // A finger in the zoom box writes while another rests on the pages,
+      // such as the thumb of the hand that holds the phone.
+      final writesInBox = _fingersDown[gesture.pointer] ?? false;
+      if (writesInBox && !inZoomBox) return;
+      if (inZoomBox && !writesInBox) {
+        _tapeTap = null;
+        _cancelGesture();
+        gesture = null;
+      }
+    }
+    if (finger &&
+        _fingersDown.values.where((inBox) => inBox == inZoomBox).length > 1) {
+      // Fingers together are a gesture, such as a pinch or a two-finger
+      // tap: none of them draws, ticks or follows a link.
+      _tapeTap = null;
+      if (gesture != null && !gesture.isPen) _cancelGesture();
+      return;
+    }
     if (pointer.isPen && gesture?.isPen != true) _useButtonTool(pointer);
     _watchForTapeTap(page, pointer);
     if (pointer.isPen) {
@@ -1963,20 +3694,35 @@ class EditorViewModel extends ChangeNotifier {
         if (gesture.isPen) return;
         _cancelGesture();
       }
-      _startGesture(page, pointer);
+      _startGesture(page, pointer, guide);
       return;
     }
     if (gesture != null) {
       if (!gesture.isPen) _cancelGesture();
       return;
     }
-    if (pointer.kind == PointerDeviceKind.touch && !_drawWithFinger) {
+    if (finger && !_drawWithFinger && !(inZoomBox && handPicked)) {
       // Fingers don't draw, but they can move what's selected.
       _startSelectionDrag(page, pointer);
       return;
     }
-    _startGesture(page, pointer);
+    _startGesture(page, pointer, guide);
   }
+
+  /// Stops what a finger is doing: a pen landed, maybe in a notebook open
+  /// beside this one, so it's the hand that holds it.
+  void cancelFinger() {
+    if (_gesture?.isPen ?? true) return;
+    _tapeTap = null;
+    _cancelGesture();
+  }
+
+  /// Whether the gesture of [pointer] is writing, rather than erasing,
+  /// selecting or drawing a shape.
+  bool isWriting(int pointer) =>
+      _gesture is _StrokeDraft &&
+      _gesture?.pointer == pointer &&
+      tool.canSteady;
 
   /// The longest and furthest a touch lasts and moves as a tap.
   static const _tapTime = Duration(milliseconds: 400);
@@ -1994,46 +3740,90 @@ class EditorViewModel extends ChangeNotifier {
     final at = Offset(pointer.x, pointer.y);
     if (page.selection.value?.covers(at) ?? false) return;
     final tape = page.tapeAt(at);
-    final link = tape == null
-        ? switch (page.paper.template) {
-            final template? => plannerLinkAt(
-              template,
-              Size(page.width, page.height),
-              at,
-            ),
-            null => null,
-          }
+    final template = page.paper.template;
+    final size = Size(page.width, page.height);
+    final link = switch (tape == null && template != null
+        ? plannerLinkAt(template, size, at)
+        : null) {
+      // Adding needs the planner.
+      final link? when link.add != null && _plannerRepository == null => null,
+      final link => link,
+    };
+    final tick = tape == null && link == null && template != null
+        ? plannerTickAt(template, size, plannerFill.value.items, at)
         : null;
     _readLinks(page);
-    final pdfLink = tape == null && link == null ? _pdfLinkAt(page, at) : null;
-    if (tape == null && link == null && pdfLink == null) return;
+    final pdfLink = tape == null && link == null && tick == null
+        ? _pdfLinkAt(page, at)
+        : null;
+    // The lasso picks text, and the text tool changes it.
+    final textLink =
+        tape == null &&
+            link == null &&
+            tick == null &&
+            tool != EditorTool.lasso &&
+            tool != EditorTool.text
+        ? page.textAt(at)?.link
+        : null;
+    final check =
+        tape == null &&
+            link == null &&
+            tick == null &&
+            tool != EditorTool.lasso &&
+            tool != EditorTool.text
+        ? _checkboxAt(page, at)
+        : null;
+    // Sticky notes open with any tool that doesn't pick them.
+    final note =
+        tape == null && link == null && tick == null && tool != EditorTool.lasso
+        ? page.texts.value.reversed
+              .where(
+                (text) =>
+                    text.isNote && text.frame.inflate(_noteReach).contains(at),
+              )
+              .firstOrNull
+        : null;
+    if (tape == null &&
+        link == null &&
+        tick == null &&
+        pdfLink == null &&
+        textLink == null &&
+        check == null &&
+        note == null) {
+      return;
+    }
     _tapeTap = _TapeTap(
       page: page,
       tapeId: tape?.id,
       link: link,
+      tick: tick,
       pdfLink: pdfLink,
+      textLink: textLink,
+      check: check,
+      note: note,
       pointer: pointer.pointer,
       at: at,
       time: pointer.timeStamp,
     );
   }
 
+  /// The IDs of the tape on the pages, by page ID, also on those that
+  /// aren't loaded.
+  final _tape = <String, Set<String>>{};
+
   /// Whether any tape in the notebook shows what's under it.
-  bool get anyTapeShownThrough => _pages.any(
-    (page) =>
-        page.tape.any((tape) => page.shownThrough.value.contains(tape.id)),
-  );
+  bool get anyTapeShownThrough => _pages.any((page) {
+    final tape = _tape[page.pageId];
+    return tape != null && page.shownThrough.value.any(tape.contains);
+  });
 
   /// Whether the notebook has tape.
-  bool get hasTape => _pages.any((page) => page.tape.isNotEmpty);
+  bool get hasTape => _tape.values.any((tape) => tape.isNotEmpty);
 
   /// Shows what's under all the notebook's tape, or covers it again.
   void showThroughAllTape(bool show) {
     for (final page in _pages) {
-      page.shownThrough.value = {
-        if (show)
-          for (final tape in page.tape) tape.id,
-      };
+      page.shownThrough.value = {if (show) ...?_tape[page.pageId]};
     }
     notifyListeners();
   }
@@ -2047,16 +3837,22 @@ class EditorViewModel extends ChangeNotifier {
     }
     final gesture = _gesture;
     if (gesture == null || gesture.pointer != pointer.pointer) return;
+    if (_guide case final guide?) {
+      pointer = guide.follow(pointer);
+      _addBends(gesture, guide);
+    }
     switch (gesture) {
       case _StrokeDraft(neat: _?):
         _dragNeat(gesture, pointer);
       case _StrokeDraft():
         if (_addPoint(gesture, pointer)) _showDraft(gesture);
+        _measureStroke(gesture, pointer);
         _watchForHold(gesture, pointer);
         _moveWritingSound(gesture, pointer);
       case _ShapeDraft():
-        gesture.dragTo(Offset(pointer.x, pointer.y));
+        _dragShape(gesture, Offset(pointer.x, pointer.y), _guide);
         _showShape(gesture);
+        _measureLine(gesture, _guide);
       case _Erase():
         _eraseTo(gesture, pointer);
       case _LassoDraft():
@@ -2066,6 +3862,13 @@ class EditorViewModel extends ChangeNotifier {
         gesture.page.lasso.value = List.unmodifiable(gesture.points);
       case _SelectionDrag():
         gesture.page.transformSelection(_dragTransform(gesture, pointer));
+      case _LaserDraft():
+        final at = Offset(pointer.x, pointer.y);
+        final marks = gesture.page.laser;
+        if ((at - marks.value.lines.last.points.last).distance < _minStep) {
+          return;
+        }
+        marks.value = marks.value.goingTo(at);
       case _TextTap():
         // A drag isn't a tap.
         if ((Offset(pointer.x, pointer.y) - gesture.at).distance >
@@ -2082,22 +3885,34 @@ class EditorViewModel extends ChangeNotifier {
   };
 
   /// Whether the gesture of [pointer] carries on onto another page when it
-  /// moves there: writing and erasing do; moving, selecting and shapes stay
-  /// on their page.
+  /// moves there: writing, erasing and pointing do; moving, selecting and
+  /// shapes stay on their page.
   bool carriesAcross(int pointer) => switch (_gesture) {
     final _StrokeDraft draft when draft.pointer == pointer =>
       draft.neat == null,
     final _Erase erase when erase.pointer == pointer => true,
+    final _LaserDraft laser when laser.pointer == pointer => true,
     _ => false,
   };
 
   /// [pointer] moved off its gesture's page onto [next], where it is
   /// [onNext]: the gesture ends at the edge of its page, as if lifted
-  /// there, and the same goes on on [next].
-  void pointerCrossed(InkPointer pointer, PageInk next, InkPointer onNext) {
+  /// there, and the same goes on on [next], along the same tool, which lies
+  /// there as [along].
+  void pointerCrossed(
+    InkPointer pointer,
+    PageInk next,
+    InkPointer onNext, {
+    ToolOnPage? along,
+  }) {
     final gesture = _gesture;
     if (gesture == null || gesture.pointer != pointer.pointer) return;
     final page = gesture.page;
+    final guide = _guide;
+    if (guide != null) {
+      pointer = guide.follow(pointer);
+      _addBends(gesture, guide);
+    }
     var end = Offset(pointer.x, pointer.y);
     if (gesture case _StrokeDraft(:final points)) {
       // Points between the pages are off this one: the stroke ends where
@@ -2122,9 +3937,14 @@ class EditorViewModel extends ChangeNotifier {
         end.dy.clamp(0, page.height),
         1 / pointer.pixel,
       ),
+      followed: guide,
     );
     _tapeTap = null;
-    pointerDown(next, onNext);
+    _pointerDown(
+      next,
+      onNext,
+      guide: guide == null || along == null ? null : () => guide.on(along),
+    );
     // Not a tap on tape where it came onto the page.
     _tapeTap = null;
   }
@@ -2148,22 +3968,62 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void pointerUp(InkPointer pointer) {
+    _fingersDown.remove(pointer.pointer);
     _pointerUp(pointer);
     if (pointer.isPen && _gesture == null) _dropButtonTool();
   }
 
-  void _pointerUp(InkPointer pointer) {
+  /// The gesture of [pointer], if it has one, ends there. It's where the
+  /// tool on the page lets it be if it [followed] that already.
+  void _pointerUp(InkPointer pointer, {Guide? followed}) {
     if (_tapeTap case final tap? when tap.pointer == pointer.pointer) {
       _tapeTap = null;
       if (pointer.timeStamp - tap.time <= _tapTime) {
         // Not a dot.
         _cancelGesture();
+        if (tap.note case final note?) {
+          _notesToOpen.add((page: tap.page, text: note));
+          return;
+        }
+        if (tap.check case (:final textId, :final line)) {
+          _tickLine(tap.page, textId, line);
+          return;
+        }
+        if (tap.link case final link? when link.add != null) {
+          final date = link.date;
+          _entriesToAdd.add((
+            day: DateTime(date.year, date.month, date.day),
+            hour: link.add == PlannerAdd.atHour ? date.hour : null,
+            todo: link.add == PlannerAdd.todo,
+          ));
+          return;
+        }
+        if (tap.tick case final item?) {
+          unawaited(_tickPlanEntry(item));
+          return;
+        }
         if (tap.link case final link?) {
+          final from = _pages.indexOf(tap.page);
           if (link.paper case final style?) {
-            _addNotesPage(style);
+            if (link.kind == PlannerPageKind.dayNotes) {
+              if (_addDayNotesPage(link.date, style) case final index?) {
+                _pagesToShow.add((index: index, inPlaceOf: from));
+              }
+            } else {
+              _addNotesPage(style, from: from, section: link.section);
+            }
           } else {
-            showPlannerPage(link.kind, link.date);
+            showPlannerPage(
+              link.kind,
+              link.date,
+              from: from,
+              section: link.section,
+            );
           }
+          return;
+        }
+        if (tap.textLink case final link?) {
+          followLink(link);
           return;
         }
         if (tap.pdfLink case final link?) {
@@ -2183,8 +4043,19 @@ class EditorViewModel extends ChangeNotifier {
     if (gesture == null || gesture.pointer != pointer.pointer) return;
     _gesture = null;
     _holdTimer?.cancel();
+    final guide = _guide;
+    if (guide != null && followed == null) {
+      pointer = guide.follow(pointer);
+      _addBends(gesture, guide);
+    }
+    final alongTool = guide?.touched ?? false;
+    if (gesture case final _StrokeDraft draft when draft.neat == null) {
+      _measureStroke(draft, pointer);
+    }
+    _guide = null;
     switch (gesture) {
       case _StrokeDraft():
+        drawnAlong.value = null;
         _stopWritingSound(gesture);
         if (gesture.neat == null) {
           // Lift-off often reports zero pressure, so keep the last pressure.
@@ -2195,7 +4066,7 @@ class EditorViewModel extends ChangeNotifier {
         gesture.page.active.value = const [];
         final stroke = _strokeFrom(gesture);
         if (_isSpeckOfTape(stroke)) return;
-        final snapped = gesture.neat == null
+        final snapped = gesture.neat == null && !alongTool
             ? _snapToText(gesture.page, stroke)
             : null;
         final change = PageChange(addedStrokes: snapped ?? [stroke]);
@@ -2211,14 +4082,16 @@ class EditorViewModel extends ChangeNotifier {
           notifyListeners();
         }
       case _ShapeDraft():
-        gesture.dragTo(Offset(pointer.x, pointer.y));
+        _dragShape(gesture, Offset(pointer.x, pointer.y), guide);
+        _measureLine(gesture, guide);
+        drawnAlong.value = null;
         gesture.page.active.value = const [];
         // A tap isn't a shape.
         if ((gesture.to - gesture.from).distance < _minShapeSize) return;
         final shape = _shapeFrom(gesture);
         if (_isSpeckOfTape(shape)) return;
         final change = PageChange(
-          addedStrokes: gesture.kind == ShapeKind.line
+          addedStrokes: gesture.kind == ShapeKind.line && !alongTool
               ? _snapToText(gesture.page, shape) ?? [shape]
               : [shape],
         );
@@ -2257,6 +4130,8 @@ class EditorViewModel extends ChangeNotifier {
         notifyListeners();
       case _SelectionDrag():
         _transformSelection(gesture.page, _dragTransform(gesture, pointer));
+      case _LaserDraft():
+        _fadeLaserSoon();
       case _TextTap():
         final page = gesture.page;
         final text = page.textAt(gesture.at);
@@ -2320,6 +4195,7 @@ class EditorViewModel extends ChangeNotifier {
   }
 
   void pointerCancel(int pointer) {
+    _fingersDown.remove(pointer);
     if (_tapeTap?.pointer == pointer) _tapeTap = null;
     if (_gesture?.pointer == pointer) _cancelGesture();
     if (_gesture == null) _dropButtonTool();
@@ -2351,8 +4227,28 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
-  void _save(PageChange change) =>
-      _enqueue(() => _pageRepository.applyChange(change));
+  void _save(PageChange change) {
+    for (final stroke in change.removedStrokes) {
+      _tape[stroke.pageId]?.remove(stroke.id);
+    }
+    for (final stroke in change.addedStrokes) {
+      if (stroke.tool != StrokeTool.tape) continue;
+      (_tape[stroke.pageId] ??= {}).add(stroke.id);
+    }
+    _changedWhileRead?.add(change);
+    _savePages(() => _pageRepository.applyChange(change));
+  }
+
+  /// Tells that something was written, moved or erased on the pages, or that
+  /// there are others now, or in another order.
+  final _pagesChanged = StreamController<void>.broadcast();
+  Stream<void> get pagesChanged => _pagesChanged.stream;
+
+  /// Runs [write], which saves what [pagesChanged] tells of.
+  Future<void> _savePages(Future<void> Function() write) {
+    if (!_disposed) _pagesChanged.add(null);
+    return _enqueue(write);
+  }
 
   /// Runs writes one after another, in the order they were made, so a quick
   /// undo can never be saved before the stroke it undoes.
@@ -2368,6 +4264,7 @@ class EditorViewModel extends ChangeNotifier {
   void _notePenUsed() {
     if (_penDetected) return;
     _penDetected = true;
+    _tellWritingChange(penFound);
     _enqueue(_settings.setPenDetected);
     if (_drawWithFinger) {
       setDrawWithFinger(false);
@@ -2377,7 +4274,64 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
-  void _startGesture(PageInk page, InkPointer pointer) {
+  /// What's being drawn along a tool on the page now, such as the ruler, or
+  /// null.
+  final drawnAlong = ValueNotifier<DrawnAlong?>(null);
+
+  void _measureStroke(_StrokeDraft draft, InkPointer pointer) =>
+      _tellMeasured(draft.page, Offset(pointer.x, pointer.y), _guide?.drawn);
+
+  void _measureLine(_ShapeDraft draft, Guide? guide) => _tellMeasured(
+    draft.page,
+    draft.to,
+    runsAlong(draft.kind) ? guide?.between(draft.from, draft.to) : null,
+  );
+
+  void _tellMeasured(PageInk page, Offset at, ToolMeasure? measured) =>
+      drawnAlong.value = measured == null || measured.isNothing
+      ? null
+      : DrawnAlong(page: page, at: at, measured: measured);
+
+  /// What keeps what's being drawn to the tool that lies on the page, such as
+  /// the ruler, if one is out.
+  Guide? _guide;
+
+  /// Whether something is being drawn that a tool on the page guides.
+  bool get isGuided => _guide != null;
+
+  /// [pointer] where the tool on the page lets its gesture draw.
+  InkPointer guided(InkPointer pointer) => _gesture?.pointer == pointer.pointer
+      ? _guide?.follow(pointer) ?? pointer
+      : pointer;
+
+  /// How [along], a tool on the page, guides what the picked tool draws from
+  /// [start] on. Null for tools that don't draw: they work under it.
+  Guide? _guideOf(ToolOnPage along, InkPointer start) {
+    final kind = switch (tool) {
+      EditorTool.shapes =>
+        runsAlong(_tools.shape) ? LineKind.straight : LineKind.box,
+      _ when tool.drawsFreely => LineKind.free,
+      _ => null,
+    };
+    return kind == null
+        ? null
+        : along.guide(start, width: toolSize, kind: kind);
+  }
+
+  /// Adds what [gesture] passed on its way to where [guide] has it now.
+  void _addBends(_Gesture gesture, Guide guide) {
+    if (gesture is! _StrokeDraft || gesture.neat != null) return;
+    for (final bend in guide.bends) {
+      _addPoint(gesture, bend);
+    }
+  }
+
+  void _startGesture(
+    PageInk page,
+    InkPointer pointer,
+    ValueGetter<Guide?>? guideThere,
+  ) {
+    _guide = null;
     // The pen's eraser end erases whatever tool is picked, and so does its
     // side button unless another tool is picked for it.
     if (tool == EditorTool.eraser || pointer.wantsEraser) {
@@ -2385,10 +4339,19 @@ class EditorViewModel extends ChangeNotifier {
       _startErase(page, pointer);
       return;
     }
+    if (tool == EditorTool.laser) {
+      // It only shows: nothing on the page moves.
+      _deselect();
+      _startLaser(page, pointer);
+      return;
+    }
     // What's selected moves whatever the tool, so a new image can be put in
     // place straight away. Touching elsewhere lets go of it.
     if (_startSelectionDrag(page, pointer)) return;
     _deselect();
+    final guide = _guide = guideThere?.call();
+    if (guide != null) pointer = guide.follow(pointer);
+    final alongTool = guide?.touched ?? false;
     if (tool == EditorTool.lasso) {
       _startLasso(page, pointer);
     } else if (tool == EditorTool.text) {
@@ -2400,7 +4363,7 @@ class EditorViewModel extends ChangeNotifier {
       );
     } else if (tool == EditorTool.shapes) {
       _startShape(page, pointer, kind: _tools.shape);
-    } else if (_tools.straight.contains(tool)) {
+    } else if (!alongTool && _tools.straight.contains(tool)) {
       _startShape(page, pointer, kind: ShapeKind.line, levels: true);
     } else {
       _startDraft(page, pointer);
@@ -2410,6 +4373,8 @@ class EditorViewModel extends ChangeNotifier {
   void _cancelGesture() {
     final gesture = _gesture;
     _gesture = null;
+    _guide = null;
+    drawnAlong.value = null;
     _holdTimer?.cancel();
     switch (gesture) {
       case null:
@@ -2426,9 +4391,50 @@ class EditorViewModel extends ChangeNotifier {
         gesture.page.lasso.value = const [];
       case _SelectionDrag():
         gesture.page.transformSelection(null);
+      case _LaserDraft():
+        gesture.page.laser.value = gesture.page.laser.value.withoutLast;
+        _fadeLaserSoon();
       case _TextTap():
         break;
     }
+  }
+
+  /// The pages with laser lines on them, and what fades those.
+  final _laserPages = <PageInk>{};
+  Timer? _laserTimer;
+
+  /// Starts a line of the laser pointer. The lines before it stay as long as
+  /// there are new ones, so a word can be underlined and circled.
+  void _startLaser(PageInk page, InkPointer pointer) {
+    _laserTimer?.cancel();
+    if (_laserPages.any((page) => page.laser.value.isFading)) _clearLaser();
+    _laserPages.add(page);
+    page.laser.value = page.laser.value.startingAt(
+      Offset(pointer.x, pointer.y),
+      toolColor!,
+    );
+    _gesture = _LaserDraft(
+      page: page,
+      pointer: pointer.pointer,
+      isPen: pointer.isPen,
+    );
+  }
+
+  void _fadeLaserSoon() {
+    _laserTimer?.cancel();
+    _laserTimer = Timer(LaserMarks.staysFor, () {
+      for (final page in _laserPages.where(_pages.contains)) {
+        page.laser.value = page.laser.value.fading;
+      }
+      _laserTimer = Timer(LaserMarks.fadesFor, _clearLaser);
+    });
+  }
+
+  void _clearLaser() {
+    for (final page in _laserPages.where(_pages.contains)) {
+      page.laser.value = const LaserMarks();
+    }
+    _laserPages.clear();
   }
 
   /// Each PDF page's letters, by page ID, read as the highlighter first
@@ -2513,7 +4519,10 @@ class EditorViewModel extends ChangeNotifier {
       startTime: pointer.timeStamp,
       pattern: tool == EditorTool.tape ? _tools.tapePattern?.name : null,
       roundEnds: tool == EditorTool.tape ? _tools.tapeRoundEnds : 0,
-      steady: steadiness > 0 ? SteadyInk(steadiness) : null,
+      // It would take the bends out of a line round a tool.
+      steady: steadiness > 0 && (_guide?.isStraight ?? true)
+          ? SteadyInk(steadiness)
+          : null,
     );
     _gesture = draft;
     _addPoint(draft, pointer);
@@ -2566,7 +4575,11 @@ class EditorViewModel extends ChangeNotifier {
   /// Starts counting how long the pointer drawing [draft] holds still, or
   /// starts over if it moved on.
   void _watchForHold(_StrokeDraft draft, InkPointer pointer) {
-    if (!_tools.holdForShapes) return;
+    // Along a tool it's neat already.
+    if (!_tools.holdForShapes || (_guide?.touched ?? false)) {
+      _holdTimer?.cancel();
+      return;
+    }
     final at = Offset(pointer.x, pointer.y);
     final since = draft.holdingAt;
     if (since != null && (at - since).distance <= _holdWobble * pointer.pixel) {
@@ -2792,6 +4805,46 @@ class EditorViewModel extends ChangeNotifier {
     _showShape(draft);
   }
 
+  /// Drags [draft] to [at], as big as the tool on the page lets it be, which
+  /// [guide] keeps it off.
+  void _dragShape(_ShapeDraft draft, Offset at, Guide? guide) {
+    draft.dragTo(at);
+    if (guide == null) return;
+    bool fits(Offset to) {
+      if (runsAlong(draft.kind)) return !guide.blocks(draft.from, to);
+      final points = [
+        for (final point in shapePoints(
+          draft.kind,
+          draft.from,
+          to,
+          width: draft.width,
+        ))
+          Offset(point.x, point.y),
+      ];
+      for (var i = 1; i < points.length; i++) {
+        if (guide.blocks(points[i - 1], points[i])) return false;
+      }
+      return true;
+    }
+
+    // Made level, a line could end past the edge.
+    if (fits(draft.to)) return;
+    if (fits(at)) {
+      draft.to = at;
+      return;
+    }
+    var (small, big) = (0.0, 1.0);
+    for (var i = 0; i < 10; i++) {
+      final between = (small + big) / 2;
+      if (fits(Offset.lerp(draft.from, at, between)!)) {
+        small = between;
+      } else {
+        big = between;
+      }
+    }
+    draft.to = Offset.lerp(draft.from, at, small)!;
+  }
+
   /// Shapes smaller than this, in page points, are taps.
   static const _minShapeSize = 1.0;
 
@@ -2860,9 +4913,12 @@ class EditorViewModel extends ChangeNotifier {
     erase.track(removed: removed, added: added);
   }
 
+  /// Opens the notebook: all its pages, and what's on those around the one
+  /// it opens at. The others are read as they're needed.
   Future<void> _loadPages() async {
     final pages = <PageInk>[];
     final pdfs = <String, OpenPdf?>{};
+    var fonts = const <String>{};
     try {
       // Images deleted in an earlier session can't come back now.
       await _imageRepository.deleteUnused(notebookId);
@@ -2876,27 +4932,16 @@ class EditorViewModel extends ChangeNotifier {
       _penDetected = await _settings.penDetected();
       _tools = await _settings.toolPreferences();
       _openWritingSound(_tools.writingSound);
-      _toolBar = await _settings.toolBarPreferences();
+      _toolBars = await _settings.toolBars();
       _colors = await _settings.colorPreferences();
       _text = await _settings.textPreferences();
-      final content = await _pageRepository.getNotebookContent(notebookId);
       for (final page in await _pageRepository.getPages(notebookId)) {
-        final onPage = content[page.id];
         pages.add(
-          PageInk(
-            page.id,
-            onPage?.strokes ?? const [],
-            images: onPage?.images ?? const [],
-            texts: onPage?.texts ?? const [],
-            paper: page.paper,
-            width: page.width,
-            height: page.height,
-            pdf: page.pdf,
-            pdfPage: await _pdfPage(page.pdf, pdfs),
-            bookmark: page.bookmark,
-          ),
+          PageInk.unloaded(page, pdfPage: await _pdfPage(page.pdf, pdfs)),
         );
       }
+      _tape.addAll(await _pageRepository.getTape(notebookId));
+      fonts = await _pageRepository.getFonts(notebookId);
     } catch (error, stackTrace) {
       _report(error, stackTrace);
       _hasError = true;
@@ -2910,17 +4955,18 @@ class EditorViewModel extends ChangeNotifier {
       return;
     }
     _pages = pages;
+    for (final page in pages.skip(math.max(0, (_openAt ?? 0) - 1)).take(3)) {
+      await _load(page);
+      if (_disposed) return;
+    }
     _readLinksNear(_currentPage);
     _fillPlanner();
     await _loadUndo();
-    _readyFonts([
-      ?_text.font,
-      for (final page in pages)
-        for (final text in page.texts.value) ?text.font,
-    ]);
+    _readyFonts([?_text.font, ...fonts]);
     _pagesLoaded = true;
     if (!_hasError && pages.isNotEmpty) _acceptDrops(true);
     notifyListeners();
+    unawaited(_loadPagesNeeded());
   }
 
   /// Lets images from other apps be dropped on the pages while [accept].
@@ -2932,7 +4978,8 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Starts recording audio into the notebook, if the user lets the app
   /// use the microphone. Returns whether they do. Recording goes on in
-  /// the background, until it's stopped or the notebook closes.
+  /// the background, until it's stopped or the notebook closes. Not while
+  /// it [recordsElsewhere].
   Future<bool> startRecording() async {
     if (_recording != null || _startingRecording) return true;
     _startingRecording = true;
@@ -2955,6 +5002,14 @@ class EditorViewModel extends ChangeNotifier {
     } finally {
       _startingRecording = false;
     }
+  }
+
+  /// Whether a notebook open beside this one is being recorded into. There's
+  /// one microphone, so this one can't be until that stops, and nothing plays
+  /// that would be in the recording.
+  bool get recordsElsewhere {
+    final into = _recordingRepository.recordingInto;
+    return into != null && into != notebookId;
   }
 
   /// Opens the device's settings where the user can let the app use the
@@ -3057,7 +5112,7 @@ class EditorViewModel extends ChangeNotifier {
     }
     final playback = await _recordingRepository.open(recording.id);
     if (_disposed || change != _playerChanges) {
-      await playback.close();
+      await _recordingRepository.close(playback);
       return;
     }
     unawaited(_releasePlayback());
@@ -3078,7 +5133,7 @@ class EditorViewModel extends ChangeNotifier {
     if (_resumeAt[recording.id] case final position?) {
       await playback.seek(position);
     }
-    await playback.play();
+    await _recordingRepository.play(playback);
   }
 
   /// Plays the recording in the player if it's paused, or pauses it.
@@ -3089,7 +5144,8 @@ class EditorViewModel extends ChangeNotifier {
     _isPlaying = !_isPlaying;
     notifyListeners();
     unawaited(
-      (_isPlaying ? playback.play() : playback.pause()).catchError(_report),
+      (_isPlaying ? _recordingRepository.play(playback) : playback.pause())
+          .catchError(_report),
     );
   }
 
@@ -3148,7 +5204,7 @@ class EditorViewModel extends ChangeNotifier {
     _listeningTo = null;
     _isPlaying = false;
     _stopFollowingPlayback();
-    return playback.close().catchError(_report);
+    return _recordingRepository.close(playback).catchError(_report);
   }
 
   void _stopFollowingPlayback() {
@@ -3216,20 +5272,21 @@ class EditorViewModel extends ChangeNotifier {
     PageInk page,
     Map<String?, Uint8List> fonts,
   ) async {
-    final images = page.images.value;
+    final content = await contentOf(page);
     final onDark = page.pdf == null && isDarkPaper(page.paper.color);
     final ink = [
-      for (final rendered in page.allStrokes)
+      for (final stroke in content.strokes)
         // Tape that shows what's under it would hide it.
-        if (!page.shownThrough.value.contains(rendered.stroke.id))
-          ...strokeShapes(rendered.stroke, onDark: onDark),
+        if (!page.shownThrough.value.contains(stroke.id))
+          ...strokeShapes(stroke, onDark: onDark),
     ];
     final files = await _imageRepository.filesOf({
-      for (final image in images) image.fileId,
+      for (final image in content.images) image.fileId,
     });
     final texts = <TextExport>[];
     // Text the PDF can't show goes in as pictures.
     final drawnTexts = <ImageExport>[];
+    final textLines = <PdfShape>[];
     final pageSize = Size(page.width, page.height);
     final planner = switch (page.paper.template) {
       final template? => [
@@ -3239,19 +5296,24 @@ class EditorViewModel extends ChangeNotifier {
           pageSize,
           plannerFill.value.items,
           plannerFill.value.focusLog,
+          subjectLog: plannerFill.value.subjectLog,
+          subjects: plannerFill.value.subjects,
         ),
       ],
       null => const <PageText>[],
     };
     // A planner's printing lies under what's typed on it.
-    for (final text in [...planner, ...page.texts.value]) {
+    for (final text in [...planner, ...content.texts]) {
       final font = fonts[text.font] ??= await _fontRepository.bytesOf(
         text.font,
       );
-      if (textExport(text, font) case final export?) {
-        texts.add(export);
-      } else {
-        drawnTexts.add(await drawText(text));
+      textLines.addAll(tableShapes(text));
+      for (final plain in plainTextsOf(text)) {
+        if (textExports(plain, font) case final exports?) {
+          texts.addAll(exports);
+        } else {
+          drawnTexts.add(await drawText(plain));
+        }
       }
     }
     return PageExport(
@@ -3265,7 +5327,7 @@ class EditorViewModel extends ChangeNotifier {
         filled: page.pdf == null,
       ),
       images: [
-        for (final image in images)
+        for (final image in content.images)
           if (files[image.fileId] case final file?)
             ImageExport(
               path: file.path,
@@ -3280,7 +5342,7 @@ class EditorViewModel extends ChangeNotifier {
         ...drawnTexts,
       ],
       texts: texts,
-      ink: ink,
+      ink: [...textLines, ...ink],
     );
   }
 
@@ -3294,6 +5356,9 @@ class EditorViewModel extends ChangeNotifier {
     if (!open.containsKey(ref.fileId)) {
       try {
         open[ref.fileId] = await _pdfRepository.open(ref.fileId);
+      } on PdfLeftOutException {
+        _leftOutPdfs.add(ref.fileId);
+        open[ref.fileId] = null;
       } catch (error, stackTrace) {
         // The pages still open, without their PDF.
         _report(error, stackTrace);
@@ -3301,6 +5366,29 @@ class EditorViewModel extends ChangeNotifier {
       }
     }
     return open[ref.fileId]?.pages.elementAtOrNull(ref.index);
+  }
+
+  /// Whether a PDF of the notebook is left out, so its pages are blank: the
+  /// app closed while it read that PDF. See [showLeftOutPdfs].
+  bool get leavesOutPdf => _leftOutPdfs.isNotEmpty;
+
+  /// Shows the PDFs left out after all.
+  Future<void> showLeftOutPdfs() async {
+    final leftOut = {..._leftOutPdfs};
+    _leftOutPdfs.clear();
+    for (final fileId in leftOut) {
+      await _pdfRepository.showAgain(fileId);
+    }
+    final open = <String, OpenPdf?>{};
+    for (final page in _pages) {
+      if (page.pdf case final pdf? when leftOut.contains(pdf.fileId)) {
+        page.pdfPage = await _pdfPage(pdf, open);
+      }
+    }
+    _pdfs.addAll(open.values.nonNulls);
+    if (_disposed) return _closePdfs();
+    notifyListeners();
+    _readLinksNear(_currentPage);
   }
 
   void _closePdfs() {
@@ -3342,7 +5430,10 @@ class EditorViewModel extends ChangeNotifier {
     saveNow();
   }
 
-  void appResumed() => _openWritingSound(_tools.writingSound);
+  void appResumed() {
+    _openWritingSound(_tools.writingSound);
+    unawaited(refreshPhoneCalendar());
+  }
 
   /// Saves the undo steps now, and a version if it changed and the last is
   /// old enough.
@@ -3398,23 +5489,35 @@ class EditorViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _clipRepository?.removeListener(notifyListeners);
     _openWritingSound(false);
+    unawaited(_designsSubscription?.cancel());
     unawaited(_planSubscription?.cancel());
+    unawaited(_phoneSettingsSubscription?.cancel());
     unawaited(_studySubscription?.cancel());
+    unawaited(_subjectsSubscription?.cancel());
     unawaited(_pagesToShow.close());
+    unawaited(_entriesToAdd.close());
     unawaited(_webLinks.close());
+    unawaited(_linksToFollow.close());
+    unawaited(_notesToOpen.close());
+    unawaited(_pagesChanged.close());
     plannerFill.dispose();
+    drawnAlong.dispose();
     _versionTimer?.cancel();
     _saveUndoNow();
     // What was written last is in the history next time it opens, if not
     // now.
     unawaited(_saveVersion());
     _acceptDrops(false);
+    _openedFileRepository?.closeNotebook(notebookId, this);
     _imagesOverSubscription.cancel();
+    _writingChangesSubscription.cancel();
     _notebookSubscription.cancel();
     _penFirstUsed.close();
     _textWanted.close();
     _stopSoundChecks();
+    _laserTimer?.cancel();
     _holdTimer?.cancel();
     _readTimer?.cancel();
     _languageMissing.close();
@@ -3434,12 +5537,22 @@ class EditorViewModel extends ChangeNotifier {
 }
 
 /// A touch on tape, which is a tap if it lifts soon and stays in place.
+/// A page for the screen to go to: from its top, or in place of the page
+/// at [inPlaceOf], where that one is on screen, keeping the view as it is.
+/// [inPlaceOf] is that page's index as the screen shows it, before any
+/// page just added; [index] counts the pages added.
+typedef PageJump = ({int index, int? inPlaceOf});
+
 class _TapeTap {
   const _TapeTap({
     required this.page,
+    this.check,
+    this.note,
     this.tapeId,
     this.link,
+    this.tick,
     this.pdfLink,
+    this.textLink,
     required this.pointer,
     required this.at,
     required this.time,
@@ -3447,12 +5560,24 @@ class _TapeTap {
 
   final PageInk page;
 
+  /// The line of a text whose checkbox was tapped.
+  final ({String textId, int line})? check;
+
+  /// The sticky note tapped.
+  final PageText? note;
+
   /// The tape tapped, or where on a planner page the tap goes.
   final String? tapeId;
   final PlannerLink? link;
 
+  /// The to-do whose box on a planner page was tapped, to tick off.
+  final PlanItem? tick;
+
   /// The PDF's link tapped.
   final PdfPageLink? pdfLink;
+
+  /// Where the text tapped leads.
+  final PageLink? textLink;
   final int pointer;
   final Offset at;
   final Duration time;
@@ -3585,6 +5710,15 @@ class _LassoDraft extends _Gesture {
   final points = <Offset>[];
 }
 
+/// A line of the laser pointer.
+class _LaserDraft extends _Gesture {
+  _LaserDraft({
+    required super.page,
+    required super.pointer,
+    required super.isPen,
+  });
+}
+
 enum _DragKind { move, resize, turn }
 
 /// Selected ink being moved, or resized or turned by its handles.
@@ -3657,11 +5791,34 @@ class _Erase extends _Gesture {
   }
 }
 
+/// A planner entry to add from a planner page: on [day], at [hour] if
+/// given, and a to-do if [todo].
+typedef PlanAdd = ({DateTime day, int? hour, bool todo});
+
 /// What a planner notebook prints on its pages that changes: the planner's
-/// entries and the seconds studied each day.
+/// entries and the seconds studied each day, also by subject.
 class PlannerFill {
-  const PlannerFill({this.items = const [], this.focusLog = const {}});
+  const PlannerFill({
+    this.items = const [],
+    this.focusLog = const {},
+    this.subjectLog = const {},
+    this.subjects = const [],
+  });
 
   final List<PlanItem> items;
   final Map<String, int> focusLog;
+  final Map<String, Map<String, int>> subjectLog;
+  final List<Subject> subjects;
+
+  PlannerFill copyWith({
+    List<PlanItem>? items,
+    Map<String, int>? focusLog,
+    Map<String, Map<String, int>>? subjectLog,
+    List<Subject>? subjects,
+  }) => PlannerFill(
+    items: items ?? this.items,
+    focusLog: focusLog ?? this.focusLog,
+    subjectLog: subjectLog ?? this.subjectLog,
+    subjects: subjects ?? this.subjects,
+  );
 }

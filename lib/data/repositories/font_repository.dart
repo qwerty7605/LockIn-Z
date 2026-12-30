@@ -38,6 +38,10 @@ class FontRepository {
 
   static const _appFont = 'assets/fonts/NotoSans-Regular.ttf';
 
+  /// In bytes: fonts with all of Chinese and Japanese take up to 30 MB. The
+  /// whole file goes in the memory.
+  static const _biggestFont = 100000000;
+
   /// Fonts being made ready to draw with, or ready already, by key.
   final _ready = <String, Future<bool>>{};
   final _previews = <String, Future<String?>>{};
@@ -91,6 +95,9 @@ class FontRepository {
   /// Keeps a copy of the font file at [path]. Throws [FontImportException]
   /// if it isn't a font the app can use.
   Future<TextFont> import(String path) async {
+    if (await File(path).length() > _biggestFont) {
+      throw const FontImportException('Too big');
+    }
     final bytes = await File(path).readAsBytes();
     final FontFile file;
     try {

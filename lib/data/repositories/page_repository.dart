@@ -3,8 +3,12 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../domain/models/notebook_page.dart';
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_change.dart';
 import '../../domain/models/page_image.dart';
+import '../../domain/models/page_link.dart';
+import '../../domain/models/page_table.dart';
+import '../../domain/models/text_look.dart';
 import '../../domain/models/page_text.dart';
 import '../../domain/models/stroke.dart';
 import '../database/app_database.dart';
@@ -22,35 +26,38 @@ class PageRepository {
     final query = _db.select(_db.pages)
       ..where((p) => p.notebookId.equals(notebookId))
       ..orderBy([(p) => OrderingTerm.asc(p.position)]);
-    return [
-      for (final row in await query.get())
-        NotebookPage(
-          id: row.id,
-          notebookId: row.notebookId,
-          position: row.position,
-          paper: PagePaper(
-            style: row.paper,
-            spacing: row.paperSpacing,
-            color: row.paperColor ?? PagePaper.white,
-            lineColor: row.paperLineColor,
-            template: templateFromSql(row.paperTemplate),
-          ),
-          width: row.width,
-          height: row.height,
-          pdf: switch ((row.pdfFileId, row.pdfPageIndex)) {
-            (final fileId?, final index?) => PdfPageRef(
-              fileId: fileId,
-              index: index,
-            ),
-            _ => null,
-          },
-          bookmark: row.bookmark,
-        ),
-    ];
+    return [for (final row in await query.get()) _pageFrom(row)];
   }
 
-  /// Adds [page] at its position, moving the pages from there on down one.
-  Future<void> insertPage(NotebookPage page) async {
+  static NotebookPage _pageFrom(PageRow row) {
+    final (:width, :height) = safePageSize(row.width, row.height);
+    return NotebookPage(
+      id: row.id,
+      notebookId: row.notebookId,
+      position: row.position,
+      paper: PagePaper(
+        style: row.paper,
+        spacing: row.paperSpacing,
+        color: row.paperColor ?? PagePaper.white,
+        lineColor: row.paperLineColor,
+        template: templateFromSql(row.paperTemplate),
+      ),
+      width: width,
+      height: height,
+      pdf: switch ((row.pdfFileId, row.pdfPageIndex)) {
+        (final fileId?, final index?) => PdfPageRef(
+          fileId: fileId,
+          index: index,
+        ),
+        _ => null,
+      },
+      bookmark: row.bookmark,
+    );
+  }
+
+  /// Adds [page] at its position, moving the pages from there on down one,
+  /// with [content] on it, if there's any: both are saved, or neither.
+  Future<void> insertPage(NotebookPage page, {PageChange? content}) async {
     final now = _clock();
     await _db.transaction(() async {
       await (_db.update(_db.pages)..where(
@@ -84,8 +91,46 @@ class PageRepository {
               updatedAt: now,
             ),
           );
+      if (content != null) await applyChange(content);
       await _touchNotebook(page.notebookId, now);
     });
+  }
+
+  /// The pages of notebook [notebookId] to link to, in order: their IDs, and
+  /// the names of those bookmarked.
+  Future<List<({String id, String? bookmark})>> pagesToLink(
+    String notebookId,
+  ) async {
+    final query = _db.select(_db.pages)
+      ..where((page) => page.notebookId.equals(notebookId))
+      ..orderBy([(page) => OrderingTerm.asc(page.position)]);
+    return [
+      for (final page in await query.get())
+        (id: page.id, bookmark: page.bookmark),
+    ];
+  }
+
+  /// Where [link] leads now: the notebook, and the page's place in it. Null
+  /// if it's gone or in Recently deleted.
+  Future<({String notebookId, int index})?> placeOf(PageLink link) async {
+    final row = await _db
+        .customSelect(
+          link.pageId == null
+              ? 'SELECT id AS notebook, 0 AS position FROM notebooks '
+                    'WHERE id = ?1 AND id NOT IN '
+                    '(SELECT notebook_id FROM binned_notebooks)'
+              : 'SELECT notebook_id AS notebook, position FROM pages '
+                    'WHERE id = ?1 AND notebook_id NOT IN '
+                    '(SELECT notebook_id FROM binned_notebooks)',
+          variables: [Variable(link.pageId ?? link.notebookId)],
+        )
+        .getSingleOrNull();
+    return row == null
+        ? null
+        : (
+            notebookId: row.read<String>('notebook'),
+            index: row.read<int>('position'),
+          );
   }
 
   /// Deletes the page with [pageId] and its ink, moving the pages after it
@@ -142,7 +187,7 @@ class PageRepository {
   static PlannerTemplate? templateFromSql(String? json) {
     if (json == null) return null;
     try {
-      return PlannerTemplate.fromJson(jsonDecode(json));
+      return PlannerTemplate.fromJson(safeJson(jsonDecode(json)));
     } on FormatException {
       return null;
     }
@@ -169,6 +214,23 @@ class PageRepository {
     });
   }
 
+  /// Changes what's printed on planner pages: [templates] by page ID.
+  Future<void> setTemplates(Map<String, PlannerTemplate> templates) async {
+    if (templates.isEmpty) return;
+    final now = _clock();
+    await _db.transaction(() async {
+      for (final MapEntry(key: id, value: template) in templates.entries) {
+        await (_db.update(_db.pages)..where((p) => p.id.equals(id))).write(
+          PagesCompanion(
+            paperTemplate: Value(templateToSql(template)),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+      await _touchNotebooksOf(templates.keys.toSet(), now);
+    });
+  }
+
   /// Bookmarks the page with [pageId] as [name], empty for none, or takes
   /// its bookmark away when [name] is null.
   Future<void> setBookmark(String pageId, String? name) async {
@@ -181,7 +243,9 @@ class PageRepository {
     });
   }
 
-  /// The page's strokes, in the order they were drawn.
+  /// The page's strokes, in the order they were drawn. They're read some at
+  /// a time, so the screen keeps moving meanwhile: a full page has over a
+  /// thousand.
   Future<List<Stroke>> getStrokes(String pageId) async {
     final query = _db.select(_db.strokes)
       ..where((s) => s.pageId.equals(pageId))
@@ -189,8 +253,17 @@ class PageRepository {
         (s) => OrderingTerm.asc(s.startedAt),
         (s) => OrderingTerm.asc(s.id),
       ]);
-    return [for (final row in await query.get()) _toStroke(row)];
+    final strokes = <Stroke>[];
+    while (true) {
+      final rows = await (query..limit(strokesAtOnce, offset: strokes.length))
+          .get();
+      strokes.addAll(rows.map(_toStroke));
+      if (rows.length < strokesAtOnce) return strokes;
+    }
   }
+
+  /// How many strokes are read at a time.
+  static const strokesAtOnce = 200;
 
   /// The page's images, bottom first.
   Future<List<PageImage>> getImages(String pageId) async {
@@ -214,54 +287,108 @@ class PageRepository {
     return [for (final row in await query.get()) _toText(row)];
   }
 
-  /// The strokes, images and text of every page in the notebook, by page
-  /// ID, each bottom first as in getStrokes, getImages and getTexts. Three
-  /// queries in all, however many pages there are.
-  Future<Map<String, PageContent>> getNotebookContent(String notebookId) async {
-    Expression<bool> inNotebook(GeneratedColumn<String> pageId) =>
-        pageId.isInQuery(
-          _db.selectOnly(_db.pages)
-            ..addColumns([_db.pages.id])
-            ..where(_db.pages.notebookId.equals(notebookId)),
-        );
-    final strokes =
-        await (_db.select(_db.strokes)
-              ..where((s) => inNotebook(s.pageId))
-              ..orderBy([
-                (s) => OrderingTerm.asc(s.startedAt),
-                (s) => OrderingTerm.asc(s.id),
-              ]))
-            .get();
-    final images =
-        await (_db.select(_db.pageImages)
-              ..where((i) => inNotebook(i.pageId))
-              ..orderBy([
-                (i) => OrderingTerm.asc(i.addedAt),
-                (i) => OrderingTerm.asc(i.id),
-              ]))
-            .get();
-    final texts =
-        await (_db.select(_db.pageTexts)
-              ..where((t) => inNotebook(t.pageId))
-              ..orderBy([
-                (t) => OrderingTerm.asc(t.addedAt),
-                (t) => OrderingTerm.asc(t.id),
-              ]))
-            .get();
-    final content = <String, PageContent>{};
-    PageContent of(String pageId) =>
-        content[pageId] ??= (strokes: [], images: [], texts: []);
-    for (final row in strokes) {
-      of(row.pageId).strokes.add(_toStroke(row));
+  /// The text of all the notebook's pages, by page ID, bottom first.
+  Future<Map<String, List<PageText>>> getTextsByPage(String notebookId) async {
+    final query =
+        _db.select(_db.pageTexts).join([
+            innerJoin(
+              _db.pages,
+              _db.pages.id.equalsExp(_db.pageTexts.pageId),
+              useColumns: false,
+            ),
+          ])
+          ..where(_db.pages.notebookId.equals(notebookId))
+          ..orderBy([
+            OrderingTerm.asc(_db.pageTexts.addedAt),
+            OrderingTerm.asc(_db.pageTexts.id),
+          ]);
+    final texts = <String, List<PageText>>{};
+    for (final row in await query.get()) {
+      final text = _toText(row.readTable(_db.pageTexts));
+      (texts[text.pageId] ??= []).add(text);
     }
-    for (final row in images) {
-      of(row.pageId).images.add(_toImage(row));
-    }
-    for (final row in texts) {
-      of(row.pageId).texts.add(_toText(row));
-    }
-    return content;
+    return texts;
   }
+
+  /// All that's on the page.
+  Future<PageContent> getContent(String pageId) async => (
+    strokes: await getStrokes(pageId),
+    images: await getImages(pageId),
+    texts: await getTexts(pageId),
+  );
+
+  /// How many strokes there are on all the notebook's pages, and how many
+  /// pictures that take up a quarter of their page or more, such as photos of
+  /// handouts, without reading any.
+  Future<({int strokes, int photos})> countInk(String notebookId) async {
+    final row = await _db
+        .customSelect(
+          'SELECT (SELECT COUNT(*) FROM strokes s '
+          'JOIN pages p ON p.id = s.page_id WHERE p.notebook_id = ?1) '
+          'AS strokes, (SELECT COUNT(*) FROM page_images i '
+          'JOIN pages p ON p.id = i.page_id WHERE p.notebook_id = ?1 '
+          'AND i.width * i.height * 4 >= p.width * p.height) AS photos',
+          variables: [Variable.withString(notebookId)],
+          readsFrom: {_db.pages, _db.strokes, _db.pageImages},
+        )
+        .getSingle();
+    return (strokes: row.read<int>('strokes'), photos: row.read<int>('photos'));
+  }
+
+  /// Whether anything on the notebook's pages was drawn with one of [tools],
+  /// without reading it.
+  Future<bool> hasStrokesOf(String notebookId, Set<StrokeTool> tools) async {
+    final query = _db.selectOnly(_db.strokes)
+      ..addColumns([_db.strokes.id])
+      ..where(
+        _db.strokes.pageId.isInQuery(_pageIdsOf(notebookId)) &
+            _db.strokes.tool.isInValues(tools),
+      )
+      ..limit(1);
+    return await query.getSingleOrNull() != null;
+  }
+
+  /// The notebook's pages, in order, each with what's on it. They're read
+  /// one by one, as all of a big notebook's at once would fill the memory.
+  Stream<(NotebookPage, PageContent)> readNotebook(String notebookId) async* {
+    for (final page in await getPages(notebookId)) {
+      yield (page, await getContent(page.id));
+    }
+  }
+
+  /// The IDs of the tape on the notebook's pages, by page ID, without
+  /// reading the rest of what's on them.
+  Future<Map<String, Set<String>>> getTape(String notebookId) async {
+    final query = _db.selectOnly(_db.strokes)
+      ..addColumns([_db.strokes.pageId, _db.strokes.id])
+      ..where(
+        // Written out rather than passed in, so the index of tape is used.
+        const CustomExpression<bool>(AppDatabase.isTapeSql) &
+            _db.strokes.pageId.isInQuery(_pageIdsOf(notebookId)),
+      );
+    final tape = <String, Set<String>>{};
+    for (final row in await query.get()) {
+      final pageId = row.read(_db.strokes.pageId)!;
+      (tape[pageId] ??= {}).add(row.read(_db.strokes.id)!);
+    }
+    return tape;
+  }
+
+  /// The keys of the fonts the text on the notebook's pages is in, apart
+  /// from the app's own.
+  Future<Set<String>> getFonts(String notebookId) async {
+    final query = _db.selectOnly(_db.pageTexts, distinct: true)
+      ..addColumns([_db.pageTexts.font])
+      ..where(
+        _db.pageTexts.font.isNotNull() &
+            _db.pageTexts.pageId.isInQuery(_pageIdsOf(notebookId)),
+      );
+    return {for (final row in await query.get()) row.read(_db.pageTexts.font)!};
+  }
+
+  BaseSelectStatement _pageIdsOf(String notebookId) => _db.selectOnly(_db.pages)
+    ..addColumns([_db.pages.id])
+    ..where(_db.pages.notebookId.equals(notebookId));
 
   /// Saves [change] in one transaction, and marks the pages and notebooks it
   /// touches as edited. The files of the images it adds must be kept
@@ -365,6 +492,9 @@ class PageRepository {
     width: row.width,
     height: row.height,
     rotation: row.rotation,
+    link: PageLink.parse(row.link),
+    table: PageTable.parse(row.tableLook),
+    look: TextLook.parse(row.look),
     addedAt: row.addedAt,
   );
 
@@ -380,6 +510,9 @@ class PageRepository {
     width: text.width,
     height: text.height,
     rotation: text.rotation,
+    link: text.link?.toString(),
+    tableLook: text.table?.toString(),
+    look: text.look?.toString(),
     addedAt: text.addedAt,
     createdAt: now,
     updatedAt: now,

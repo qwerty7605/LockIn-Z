@@ -4,6 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
+import '../../core/choice_bar.dart';
+import '../../core/layout/window_size.dart';
+import '../../core/screen_title.dart';
+import '../../timer/widgets/study_timer.dart';
 import '../view_models/study_stats_view_model.dart';
 
 /// How much the user focused with the study timer, by week, month and
@@ -17,53 +21,40 @@ class StudyStatsScreen extends StatelessWidget {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Study time'),
+        title: const ScreenTitle('Time studied'),
         actions: [
           TextButton.icon(
             onPressed: () => context.push(Routes.friendsPath),
             icon: const Icon(LucideIcons.users),
             label: const Text('Friends'),
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: viewModel.isLoading
           ? const Center(child: CircularProgressIndicator())
+          : viewModel.hasNoTime
+          ? const _NoTime()
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding:
+                  const EdgeInsets.symmetric(vertical: 16) +
+                  columnMargins(context),
               children: [
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    _Total('Today', formatStudyTime(viewModel.todaySeconds)),
-                    _Total(
-                      'This week',
-                      formatStudyTime(viewModel.thisWeekSeconds),
-                    ),
-                    _Total(
-                      'This month',
-                      formatStudyTime(viewModel.thisMonthSeconds),
-                    ),
-                    _Total(
-                      'Streak',
-                      viewModel.streak == 1
-                          ? '1 day'
-                          : '${viewModel.streak} days',
-                    ),
-                  ],
-                ),
+                _Totals({
+                  'Today': formatStudyTime(viewModel.todaySeconds),
+                  'This week': formatStudyTime(viewModel.thisWeekSeconds),
+                  'This month': formatStudyTime(viewModel.thisMonthSeconds),
+                  'Streak': viewModel.streak == 1
+                      ? '1 day'
+                      : '${viewModel.streak} days',
+                }),
                 const SizedBox(height: 24),
-                Center(
-                  child: SegmentedButton<StatsPeriod>(
-                    segments: [
-                      for (final period in StatsPeriod.values)
-                        ButtonSegment(value: period, label: Text(period.label)),
-                    ],
-                    selected: {viewModel.period},
-                    onSelectionChanged: (picked) =>
-                        viewModel.setPeriod(picked.single),
-                  ),
+                ChoiceBar(
+                  choices: {
+                    for (final period in StatsPeriod.values)
+                      period: period.label,
+                  },
+                  picked: viewModel.period,
+                  onPicked: viewModel.setPeriod,
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -100,33 +91,154 @@ class StudyStatsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 SizedBox(height: 220, child: StudyBars(bars: viewModel.bars)),
+                if (viewModel.bySubject case final times
+                    when times.isNotEmpty) ...[
+                  const SizedBox(height: 24),
+                  Text('By subject', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  for (final time in times)
+                    _SubjectRow(time: time, of: times.first.seconds),
+                ],
               ],
             ),
     );
   }
 }
 
-class _Total extends StatelessWidget {
-  const _Total(this.label, this.value);
+/// Says where the times come from, as there are none yet.
+class _NoTime extends StatelessWidget {
+  const _NoTime();
 
-  final String label;
-  final String value;
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.symmetric(vertical: 32) + columnMargins(context),
+    children: [
+      Icon(
+        LucideIcons.chartColumn,
+        size: 48,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+      const SizedBox(height: 16),
+      Text(
+        'No time studied yet',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'Focus with the study timer. Your time is added up here by day, week, '
+        'month and subject.',
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: 16),
+      Center(
+        child: FilledButton(
+          onPressed: () => showStudyTimer(context),
+          child: const Text('Study timer'),
+        ),
+      ),
+    ],
+  );
+}
+
+/// A subject and its time, over a bar as long as its share of [of], the most.
+class _SubjectRow extends StatelessWidget {
+  const _SubjectRow({required this.time, required this.of});
+
+  final SubjectTime time;
+  final int of;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return SizedBox(
-      width: 150,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(time.name, style: theme.textTheme.bodyLarge),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                formatStudyTime(time.seconds),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: of == 0 ? 0 : time.seconds / of,
+              minHeight: 8,
+              color: Color(time.color),
+              backgroundColor: theme.colorScheme.surfaceContainerHighest,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Totals in boxes of one size from margin to margin: two in a row on a
+/// phone, and all four where there's room.
+class _Totals extends StatelessWidget {
+  const _Totals(this.totals);
+
+  /// Each with its name.
+  final Map<String, String> totals;
+
+  static const _apart = 12.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final across = constraints.maxWidth < 560 ? 2 : totals.length;
+      final boxes = [
+        for (final MapEntry(key: name, value: total) in totals.entries)
+          Expanded(child: _Total(name, total)),
+      ];
+      return Column(
+        spacing: _apart,
+        children: [
+          for (var i = 0; i < boxes.length; i += across)
+            Row(spacing: _apart, children: boxes.sublist(i, i + across)),
+        ],
+      );
+    },
+  );
+}
+
+class _Total extends StatelessWidget {
+  const _Total(this.name, this.total);
+
+  final String name;
+  final String total;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = Theme.of(context).textTheme;
+    // Each on one line, however big the words are.
+    Widget line(String words, TextStyle? style) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(words, maxLines: 1, style: style),
+    );
+    return MergeSemantics(
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: theme.textTheme.labelMedium),
-              const SizedBox(height: 4),
-              Text(value, style: theme.textTheme.titleLarge),
-            ],
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
+              spacing: 4,
+              children: [
+                line(name, texts.labelLarge),
+                line(total, texts.titleLarge),
+              ],
+            ),
           ),
         ),
       ),
@@ -164,6 +276,9 @@ class StudyBars extends StatelessWidget {
                       child: Align(
                         alignment: Alignment.bottomCenter,
                         child: FractionallySizedBox(
+                          // As wide as its day: a box with nothing in it
+                          // would have no width.
+                          widthFactor: 1,
                           heightFactor: most == 0
                               ? 0.01
                               : (bar.seconds / most).clamp(0.01, 1.0),
@@ -171,7 +286,12 @@ class StudyBars extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: bar.isNow
                                   ? colors.primary
-                                  : colors.primary.withValues(alpha: 0.45),
+                                  : colors.primary.withValues(
+                                      alpha:
+                                          colors.brightness == Brightness.dark
+                                          ? 0.6
+                                          : 0.45,
+                                    ),
                               borderRadius: const BorderRadius.vertical(
                                 top: Radius.circular(4),
                               ),

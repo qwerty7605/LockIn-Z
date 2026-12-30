@@ -20,7 +20,7 @@ void main() {
   late AppDatabase db;
   late ImageStore store;
   late FakePictureDecoder decoder;
-  late FakeClipboardImages clipboard;
+  late FakePhoneClipboard clipboard;
   late StickerRepository stickers;
   var minutes = 0;
 
@@ -31,13 +31,13 @@ void main() {
       directory: () async => Directory('${temp.path}/stickers'),
     );
     decoder = FakePictureDecoder();
-    clipboard = FakeClipboardImages();
+    clipboard = FakePhoneClipboard();
     minutes = 0;
     stickers = StickerRepository(
       db,
       store,
       decoder: decoder,
-      clipboardImages: clipboard,
+      phoneClipboard: clipboard,
       clock: () => now.add(Duration(minutes: minutes++)),
     );
   });

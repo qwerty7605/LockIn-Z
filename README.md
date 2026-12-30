@@ -30,6 +30,7 @@ The notes in the screenshots are made up.
 - Blank, lined, grid, dotted, Cornell, checklist and music paper, with any spacing and colors
 - Typed text in your choice of font, and handwriting turned into text on the device
 - Pictures dragged in from other apps, pasted or inserted, then cropped and turned; a sticker collection
+- Handouts, notes and boards photographed many pages in one go, cut out, made straight and white like a scan, all on the device
 - Undo that still works after the app is closed, version history, bookmarks, a page overview, and search through typed text, PDF text and handwriting
 - An optional writing sound, like a pen on paper, made by the app itself
 
@@ -38,16 +39,19 @@ The notes in the screenshots are made up.
 - Export any notebook as a PDF, with the text of imported PDFs still selectable
 
 **Studying**
-- Summaries, flashcards and multiple-choice quizzes made from your notes by OpenAI's GPT-6 Luna, through a small server that keeps the API key out of the app
+- Summaries, flashcards and multiple-choice quizzes made from your notes, PDFs, scanned ones too, and photographed handouts by OpenAI's GPT-6 Luna, through a small server that keeps the API key out of the app
 - Flashcard reviews scheduled with FSRS (spaced repetition)
 - A focus timer, study-time charts and streaks, and Study with friends: see who's studying now and compare study time
-- A planner with classes, exams and reminders, planner notebooks to write in, and a home screen widget
+- Class schedules read from a photo of a study load on the device, turned into a picture and set as the phone's wallpaper: 55 designs, or your own, with every color, font, background and drawing to change
+- A planner with classes, exams and reminders that ring like an alarm with the app closed, planner notebooks to write in, and home screen widgets
 - Voice recording that keeps going with the screen off
 - Web search beside your notes, with text and pictures added to the page from it
 
 **Your data**
 - Everything is saved on the device and works offline, apart from the study tools, web search and Study with friends
 - Folders, labels, covers and pins to organize notebooks, and Recently deleted for 30 days
+- A backup on the phone every day, by itself, that stays when the app is deleted
+- An optional lock that opens with the phone's own fingerprint, face or PIN
 - Optional backup to your own Google Drive, and notebook files to share or move to a new phone
 
 ## How it's built
@@ -79,7 +83,7 @@ test/                        mirrors lib/
 
 ## Quality
 
-- Nearly 1,000 automated tests: repositories and view models run against an in-memory database, and widget tests cover phone and tablet layouts
+- More than 1,600 automated tests: repositories and view models run against an in-memory database, and widget tests cover phone and tablet layouts
 - `flutter analyze`, the app's tests and the server's tests run on GitHub Actions for every push
 - `main` holds tested work and `develop` collects finished work; every change gets its own branch, merged with `--no-ff`, with [Conventional Commits](https://www.conventionalcommits.org/) messages
 

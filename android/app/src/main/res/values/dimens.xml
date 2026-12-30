@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The room beside a ringing alarm's words and buttons. -->
+    <dimen name="alarm_side">24dp</dimen>
+</resources>

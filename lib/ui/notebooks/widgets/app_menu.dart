@@ -1,27 +1,26 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
+import '../../calculator/view_models/calculator_view_model.dart';
 import '../../timer/widgets/study_timer.dart';
-import 'label_widgets.dart';
 
-/// The app's menu, opened with ☰ on the home screen: the parts of the app
-/// first, then what's set up once: labels, backups and AI usage.
+/// The app's menu, opened with ☰ on the home screen: notebooks and what's
+/// planned, what helps with studying, and then what's rarely needed. What's
+/// set up once is in Settings, so all of it fits a phone's screen.
 class AppMenu extends StatelessWidget {
-  const AppMenu({
-    super.key,
-    required this.screen,
-    required this.onBackUpEverything,
-    required this.canBackUpEverything,
-  });
+  const AppMenu({super.key, required this.screen, this.backupFails = false});
 
   /// The home screen's context, which opens what's picked.
   final BuildContext screen;
 
-  /// Makes a file of every notebook to keep or share.
-  final VoidCallback onBackUpEverything;
-  final bool canBackUpEverything;
+  /// Whether the last backup on this device failed, so the user should look:
+  /// Settings leads there.
+  final bool backupFails;
 
   @override
   Widget build(BuildContext context) {
@@ -36,12 +35,12 @@ class AppMenu extends StatelessWidget {
       IconData icon,
       String label,
       void Function(BuildContext context) open, {
-      bool enabled = true,
       bool here = false,
+      Widget? trailing,
     }) => ListTile(
       leading: Icon(icon),
       title: Text(label),
-      enabled: enabled,
+      trailing: trailing,
       selected: here,
       // Where you are is marked by a tint; its words stay dark.
       selectedColor: theme.colorScheme.onSurface,
@@ -50,10 +49,11 @@ class AppMenu extends StatelessWidget {
       onTap: () => close(open),
     );
 
+    const line = Divider(indent: 16, endIndent: 16, height: 9);
     return Drawer(
       child: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -62,13 +62,24 @@ class AppMenu extends StatelessWidget {
             item(LucideIcons.notebook, 'Notebooks', (_) {}, here: true),
             item(
               LucideIcons.calendarDays,
-              'Planner',
+              'Calendar',
               (context) => context.go(Routes.plannerPath),
+            ),
+            item(
+              LucideIcons.calendarRange,
+              'Class schedule',
+              (context) => context.go(Routes.schedulePath),
+            ),
+            line,
+            item(
+              LucideIcons.layers,
+              'Flashcards',
+              (context) => context.go(Routes.flashcardsPath),
             ),
             item(LucideIcons.timer, 'Study timer', showStudyTimer),
             item(
               LucideIcons.chartColumn,
-              'Study time',
+              'Time studied',
               (context) => context.go(Routes.statsPath),
             ),
             item(
@@ -77,27 +88,33 @@ class AppMenu extends StatelessWidget {
               (context) => context.go(Routes.friendsPath),
             ),
             item(
+              LucideIcons.calculator,
+              'Calculator',
+              (context) =>
+                  unawaited(context.read<CalculatorViewModel>().open()),
+            ),
+            line,
+            item(
               LucideIcons.trash2,
               'Recently deleted',
               (context) => context.go(Routes.binPath),
             ),
-            const Divider(indent: 16, endIndent: 16, height: 24),
-            item(LucideIcons.tags, 'Labels', showLabelEditor),
             item(
-              LucideIcons.cloudUpload,
-              'Google Drive backup',
-              (context) => context.go(Routes.driveBackupPath),
+              LucideIcons.settings,
+              'Settings',
+              (context) => context.go(Routes.settingsPath),
+              trailing: backupFails
+                  ? Icon(
+                      LucideIcons.triangleAlert,
+                      color: theme.colorScheme.error,
+                      semanticLabel: "The last backup didn't work",
+                    )
+                  : null,
             ),
             item(
-              LucideIcons.archive,
-              'Back up everything',
-              (_) => onBackUpEverything(),
-              enabled: canBackUpEverything,
-            ),
-            item(
-              LucideIcons.sparkles,
-              'AI usage',
-              (context) => context.go(Routes.aiPath),
+              LucideIcons.circleQuestionMark,
+              'Help and feedback',
+              (context) => context.go(Routes.helpPath),
             ),
           ],
         ),

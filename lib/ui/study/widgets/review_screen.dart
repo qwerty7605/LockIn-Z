@@ -2,8 +2,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../domain/models/ai_report.dart';
 import '../../../domain/models/flashcard.dart';
-import '../view_models/study_view_model.dart';
+import '../../flashcards/widgets/flashcard_reminder.dart';
+import '../../reading/widgets/read_cards_button.dart';
+import '../view_models/card_review.dart';
+import 'ai_report_sheet.dart';
 import 'wait_text.dart';
 
 /// Shows the flashcards one at a time: the front, then, with a tap anywhere
@@ -14,7 +18,7 @@ class ReviewScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final viewModel = context.watch<StudyViewModel>();
+    final viewModel = context.watch<CardReview>();
     final card = viewModel.reviewCard;
     final theme = Theme.of(context);
     return Scaffold(
@@ -29,6 +33,29 @@ class ReviewScreen extends StatelessWidget {
               ? '1 card left'
               : '${viewModel.reviewLeft} cards left',
         ),
+        actions: [
+          ReadCardsButton(
+            text: card == null
+                ? null
+                : viewModel.answerShown
+                ? card.back
+                : card.front,
+          ),
+          if (card != null)
+            IconButton(
+              tooltip: AiWork.flashcard.report,
+              icon: const Icon(LucideIcons.flag),
+              onPressed: () => showAiReportSheet(
+                context,
+                work: AiWork.flashcard,
+                // The answer isn't given away before it's asked for.
+                text: [
+                  card.front,
+                  if (viewModel.answerShown) card.back,
+                ].join('\n\n'),
+              ),
+            ),
+        ],
       ),
       body: SafeArea(
         child: Align(
@@ -51,6 +78,21 @@ class ReviewScreen extends StatelessWidget {
                                 padding: const EdgeInsets.all(24),
                                 child: Column(
                                   children: [
+                                    if (viewModel.notebookOf(card)
+                                        case final notebook?) ...[
+                                      Text(
+                                        notebook,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 16),
+                                    ],
                                     Text(
                                       card.front,
                                       textAlign: TextAlign.center,
@@ -110,7 +152,7 @@ class ReviewScreen extends StatelessWidget {
 class _PracticeButtons extends StatelessWidget {
   const _PracticeButtons({required this.viewModel});
 
-  final StudyViewModel viewModel;
+  final CardReview viewModel;
 
   @override
   Widget build(BuildContext context) {
@@ -149,7 +191,7 @@ class _PracticeButtons extends StatelessWidget {
 class _Ratings extends StatelessWidget {
   const _Ratings({required this.viewModel});
 
-  final StudyViewModel viewModel;
+  final CardReview viewModel;
 
   static const _labels = {
     ReviewRating.again: 'Forgot',
@@ -182,7 +224,13 @@ class _Ratings extends StatelessWidget {
                       if (next[rating] case final wait?)
                         Text(
                           waitText(wait) == 'now' ? '<1 min' : waitText(wait),
-                          style: Theme.of(context).textTheme.labelSmall,
+                          // In the button's own color.
+                          style: TextStyle(
+                            fontSize: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.fontSize,
+                          ),
                         ),
                     ],
                   ),
@@ -197,14 +245,14 @@ class _Ratings extends StatelessWidget {
 class _Done extends StatelessWidget {
   const _Done({required this.viewModel});
 
-  final StudyViewModel viewModel;
+  final CardReview viewModel;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final next = viewModel.nextDue;
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -241,7 +289,7 @@ class _Done extends StatelessWidget {
               children: [
                 if (viewModel.isPracticing)
                   OutlinedButton.icon(
-                    onPressed: viewModel.startPractice,
+                    onPressed: viewModel.practiceAgain,
                     icon: const Icon(LucideIcons.rotateCcw),
                     label: const Text('Go again'),
                   ),
@@ -251,6 +299,10 @@ class _Done extends StatelessWidget {
                 ),
               ],
             ),
+            if (!viewModel.isPracticing) ...[
+              const SizedBox(height: 24),
+              const FlashcardReminderTile(),
+            ],
           ],
         ),
       ),

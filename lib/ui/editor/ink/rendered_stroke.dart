@@ -6,16 +6,16 @@ import 'tape_outline.dart';
 import 'tape_patterns.dart';
 
 /// A stroke with its path built once, so repainting the page is cheap.
+/// It's built when first needed, such as when its page first shows.
 class RenderedStroke {
-  RenderedStroke(this.stroke, {bool isComplete = true})
-    : path = _pathFor(stroke, isComplete),
-      paint = _paintFor(stroke);
+  RenderedStroke(this.stroke, {this._isComplete = true});
 
   final Stroke stroke;
+  final bool _isComplete;
 
   /// The shape to draw with [paint], in page coordinates.
-  final Path path;
-  final Paint paint;
+  late final Path path = _pathFor(stroke, _isComplete);
+  late final Paint paint = _paintFor(stroke);
 
   /// For dark paper, where a highlight that multiplies with what's under it
   /// wouldn't show.
@@ -33,6 +33,12 @@ class RenderedStroke {
     for (final motif in tapeMotifs(stroke))
       (motif.toPath(), Paint()..color = Color(motif.color)),
   ];
+
+  /// Builds [path] and [motifs] now, ahead of drawing the stroke.
+  void buildShapes() {
+    path;
+    motifs;
+  }
 
   /// Draws the stroke with [paint], and its pictures unless [plain].
   void paintOn(Canvas canvas, Paint paint, {bool plain = false}) {

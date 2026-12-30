@@ -11,6 +11,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../../domain/models/page_export.dart';
 import '../../domain/models/page_image.dart';
+import 'picture_bytes.dart';
 
 /// Thrown when a PDF can't be written.
 class PdfWriteException implements Exception {
@@ -28,8 +29,8 @@ class PdfWriter {
 
   /// Writes [pages] as a PDF at [path]. Pages from PDFs are copied from the
   /// files at [pdfPaths], by file ID, so their text stays text. Images are
-  /// read from their files: JPEG photos go in as they are, PNG images as
-  /// their pixels.
+  /// read from their files: JPEG photos go in as they are, without what
+  /// their files tell besides, and PNG images as their pixels.
   Future<void> write(
     List<PageExport> pages, {
     required Map<String, String> pdfPaths,
@@ -92,7 +93,11 @@ void _writePdf(_Job job) {
             _addImage(lib, arena, document, handle, image, toPdf);
           }
           for (final text in page.texts) {
+            for (final shape in text.behind) {
+              _addShape(lib, arena, handle, shape, toPdf);
+            }
             _addText(lib, arena, document, handle, text, font, toPdf);
+            _addNote(lib, arena, handle, text, toPdf);
           }
           for (final shape in page.ink) {
             _addShape(lib, arena, handle, shape, toPdf);
@@ -265,7 +270,8 @@ void _addImage(
 ) {
   final Uint8List bytes;
   try {
-    bytes = image.bytes ?? File(image.path!).readAsBytesSync();
+    // The PDF would keep where the photo was taken, for anyone to find.
+    bytes = withoutDetails(image.bytes ?? File(image.path!).readAsBytesSync());
   } on FileSystemException catch (error) {
     throw PdfWriteException("Couldn't read an image: ${error.message}");
   }
@@ -333,6 +339,61 @@ pdfium.FPDF_FONT _loadFont(
   }
 }
 
+/// Adds the sticky note of [text], if it is one, over its sign.
+void _addNote(
+  pdfium.PDFium lib,
+  Arena arena,
+  pdfium.FPDF_PAGE page,
+  TextExport text,
+  _ToPdf toPdf,
+) {
+  final note = text.note;
+  if (note == null) return;
+  final half = text.noteSide / 2;
+  final (x1, y1) = toPdf(text.middleX - half, text.middleY - half);
+  final (x2, y2) = toPdf(text.middleX + half, text.middleY + half);
+  final rect = arena<pdfium.FS_RECTF>();
+  rect.ref
+    ..left = math.min(x1, x2)
+    ..right = math.max(x1, x2)
+    ..bottom = math.min(y1, y2)
+    ..top = math.max(y1, y2);
+  final made = lib.FPDFPage_CreateAnnot(page, pdfium.FPDF_ANNOT_TEXT);
+  if (made == nullptr) throw const PdfWriteException("Couldn't add a note");
+  try {
+    final done =
+        lib.FPDFAnnot_SetRect(made, rect) != 0 &&
+        lib.FPDFAnnot_SetStringValue(
+              made,
+              'Contents'.toNativeUtf8(allocator: arena).cast(),
+              note.toNativeUtf16(allocator: arena).cast(),
+            ) !=
+            0;
+    if (!done) throw const PdfWriteException("Couldn't write a note");
+    // Its color, and printed with the page.
+    lib.FPDFAnnot_SetColor(
+      made,
+      pdfium.FPDFANNOT_COLORTYPE.FPDFANNOT_COLORTYPE_Color,
+      (text.color >> 16) & 0xFF,
+      (text.color >> 8) & 0xFF,
+      text.color & 0xFF,
+      255,
+    );
+    lib.FPDFAnnot_SetFlags(made, _printed);
+  } finally {
+    lib.FPDFPage_CloseAnnot(made);
+  }
+}
+
+/// A note's flag that says it's on paper too.
+const _printed = 4;
+
+/// How far the tops of letters that lean are to the right, as a share of
+/// their height, and how thick the outline of bold ones is, as a share of
+/// their size: about as on screen.
+const _lean = 0.25;
+const _boldOutline = 0.035;
+
 void _addText(
   pdfium.PDFium lib,
   Arena arena,
@@ -365,8 +426,9 @@ void _addText(
     matrix.ref
       ..a = rightX - e
       ..b = rightY - f
-      ..c = upX - e
-      ..d = upY - f
+      // Letters that lean have their tops further right.
+      ..c = upX - e + (text.italic ? (rightX - e) * _lean : 0)
+      ..d = upY - f + (text.italic ? (rightY - f) * _lean : 0)
       ..e = e
       ..f = f;
     final color = text.color;
@@ -384,6 +446,28 @@ void _addText(
               (color >> 24) & 0xFF,
             ) !=
             0 &&
+        // The outline too makes letters bolder, in any font.
+        (!text.bold ||
+            lib.FPDFTextObj_SetTextRenderMode(
+                      object,
+                      pdfium
+                          .FPDF_TEXT_RENDERMODE
+                          .FPDF_TEXTRENDERMODE_FILL_STROKE,
+                    ) !=
+                    0 &&
+                lib.FPDFPageObj_SetStrokeColor(
+                      object,
+                      (color >> 16) & 0xFF,
+                      (color >> 8) & 0xFF,
+                      color & 0xFF,
+                      (color >> 24) & 0xFF,
+                    ) !=
+                    0 &&
+                lib.FPDFPageObj_SetStrokeWidth(
+                      object,
+                      text.fontSize * _boldOutline,
+                    ) !=
+                    0) &&
         lib.FPDFPageObj_SetMatrix(object, matrix) != 0;
     if (!done) {
       lib.FPDFPageObj_Destroy(object);

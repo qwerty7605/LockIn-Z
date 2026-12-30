@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import '../../../domain/models/page_text.dart';
 import 'page_image_frame.dart';
 import 'selection_painter.dart';
+import 'table_layout.dart';
 import 'text_layout.dart';
 
 /// Paints a page's typed text, bottom first, with selected text where a
@@ -58,13 +59,48 @@ class TextLayerPainter extends CustomPainter {
 
 /// Paints [text] where it is on its page, in page points.
 void paintText(Canvas canvas, PageText text) {
+  if (text.table != null) {
+    final table = TableLayout(text)..paint(canvas);
+    for (final cell in table.cells) {
+      paintText(canvas, cell.text);
+    }
+    return;
+  }
   final middle = text.frame.center;
-  final painter = layOutText(text);
+  if (text.isNote) {
+    canvas
+      ..save()
+      ..translate(middle.dx, middle.dy)
+      ..rotate(text.rotation);
+    paintNote(canvas, text.frame.shift(-middle), Color(text.color));
+    canvas.restore();
+    return;
+  }
+  final laidOut = LaidOutText(text);
   canvas
     ..save()
     ..translate(middle.dx, middle.dy)
     ..rotate(text.rotation);
-  painter.paint(canvas, Offset(-text.width / 2, -text.height / 2));
+  final look = text.look;
+  if (look != null && look.hasBox) {
+    final box = RRect.fromRectAndRadius(
+      boxAround(text).shift(-middle),
+      Radius.circular(text.fontSize * boxRoundness),
+    );
+    if (look.fill case final fill?) {
+      canvas.drawRRect(box, Paint()..color = Color(fill));
+    }
+    if (look.border case final border?) {
+      canvas.drawRRect(
+        box,
+        Paint()
+          ..color = Color(border)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = text.fontSize * boxLine,
+      );
+    }
+  }
+  laidOut.paint(canvas, Offset(-text.width / 2, -text.height / 2));
   canvas.restore();
-  painter.dispose();
+  laidOut.dispose();
 }

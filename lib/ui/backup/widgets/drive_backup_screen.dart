@@ -5,6 +5,10 @@ import 'package:provider/provider.dart';
 
 import '../../../domain/models/drive_backup.dart';
 import '../../../routing/routes.dart';
+import '../../core/ask.dart';
+import '../../core/layout/window_size.dart';
+import '../../core/screen_title.dart';
+import '../../core/time_text.dart';
 import '../view_models/drive_backup_view_model.dart';
 import 'drive_backup_problem.dart';
 import 'drive_question.dart';
@@ -19,9 +23,10 @@ class DriveBackupScreen extends StatelessWidget {
     final viewModel = context.watch<DriveBackupViewModel>();
     final busy = viewModel.isBackingUp || viewModel.isConnecting;
     final account = viewModel.isAvailable ? viewModel.account : null;
+    final device = deviceName(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Google Drive backup'),
+        title: const ScreenTitle('Google Drive backup'),
         bottom: busy
             ? const PreferredSize(
                 preferredSize: Size.fromHeight(4),
@@ -31,46 +36,54 @@ class DriveBackupScreen extends StatelessWidget {
       ),
       body: viewModel.isLoading
           ? const Center(child: CircularProgressIndicator())
-          : Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: ListView(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  children: [
-                    if (account == null)
-                      const DriveQuestion()
-                    else ...[
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(16, 8, 16, 16),
-                        child: Text(
-                          'Keep a copy of your notebooks in your own Google '
-                          'Drive, to bring them back on this phone or a new '
-                          'one. PDFs, images and recordings go in a "LockIn '
-                          'Z" folder you can open in Drive. Your ink and '
-                          'settings go in a hidden folder only LockIn Z can '
-                          'see.',
+          : SafeArea(
+              top: false,
+              bottom: false,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 700),
+                  child: ListView(
+                    padding: EdgeInsets.only(
+                      top: 8,
+                      bottom: 8 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    children: [
+                      if (account == null)
+                        const DriveQuestion()
+                      else ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                          child: Text(
+                            'Keep a copy of your notebooks in your own Google '
+                            'Drive, to bring them back on this $device or a '
+                            'new one. PDFs, images and recordings go in a '
+                            '"LockIn Z" folder you can open in Drive. Your ink '
+                            'and settings go in a hidden folder only LockIn Z '
+                            'can see.',
+                          ),
                         ),
-                      ),
-                      _AccountTile(account: account),
-                      const Divider(),
-                      _ModeChoice(viewModel: viewModel),
-                      const Divider(),
-                      _LastBackup(
-                        viewModel: viewModel,
-                        onConnect: () => _connect(context, viewModel),
-                      ),
-                      const Divider(),
-                      ListTile(
-                        leading: const Icon(LucideIcons.cloudDownload),
-                        title: const Text('Restore from Google Drive'),
-                        subtitle: const Text(
-                          'Bring notebooks from your backup onto this phone.',
+                        _AccountTile(account: account),
+                        const Divider(),
+                        _ModeChoice(viewModel: viewModel),
+                        const Divider(),
+                        _LastBackup(
+                          viewModel: viewModel,
+                          onConnect: () => _connect(context, viewModel),
                         ),
-                        onTap: () => context.go(Routes.driveRestorePath),
-                      ),
+                        const Divider(),
+                        ListTile(
+                          leading: const Icon(LucideIcons.cloudDownload),
+                          title: const Text('Restore from Google Drive'),
+                          subtitle: Text(
+                            'Bring notebooks from your backup onto this '
+                            '$device.',
+                          ),
+                          onTap: () => context.go(Routes.driveRestorePath),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -125,30 +138,18 @@ Future<void> _connect(
   if (!connected) return;
   final missing = await viewModel.notebooksNotHere();
   if (missing == 0 || !context.mounted) return;
-  final restore = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Restore your notebooks?'),
-      content: Text(
-        missing == 1
-            ? "Your Google Drive backup has a notebook that isn't on this "
-                  'phone. Bring it here now?'
-            : 'Your Google Drive backup has $missing notebooks that aren\'t '
-                  'on this phone. Bring them here now?',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Not now'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Restore'),
-        ),
-      ],
-    ),
+  final restore = await ask(
+    context,
+    title: 'Restore your notebooks?',
+    text: missing == 1
+        ? "Your Google Drive backup has a notebook that isn't on this "
+              '${deviceName(context)}. Bring it here now?'
+        : 'Your Google Drive backup has $missing notebooks that aren\'t '
+              'on this ${deviceName(context)}. Bring them here now?',
+    yes: 'Restore',
+    no: 'Not now',
   );
-  if ((restore ?? false) && context.mounted) {
+  if (restore && context.mounted) {
     context.go(Routes.driveRestorePath);
   }
 }
@@ -192,32 +193,20 @@ class _AccountTile extends StatelessWidget {
 
   Future<void> _disconnect(BuildContext context) async {
     final viewModel = context.read<DriveBackupViewModel>();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Disconnect Google account?'),
-        content: const Text(
-          'Backups stop. What\'s already in your Google Drive stays there.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Disconnect'),
-          ),
-        ],
-      ),
+    final confirmed = await ask(
+      context,
+      title: 'Disconnect Google account?',
+      text: 'Backups stop. What\'s already in your Google Drive stays there.',
+      yes: 'Disconnect',
     );
-    if (confirmed ?? false) await viewModel.disconnect();
+    if (confirmed) await viewModel.disconnect();
   }
 
   @override
   Widget build(BuildContext context) {
     final name = account.name;
     return ListTile(
+      contentPadding: rowWithButton,
       leading: const Icon(LucideIcons.circleUserRound),
       title: Text(name ?? account.email),
       subtitle: name == null ? null : Text(account.email),
@@ -252,10 +241,12 @@ class _ModeChoice extends StatelessWidget {
             ),
           ),
           const RadioListTile(
+            contentPadding: rowFromChoice,
             value: DriveBackupMode.off,
             title: Text('Only when I tap "Back up now"'),
           ),
           const RadioListTile(
+            contentPadding: rowFromChoice,
             value: DriveBackupMode.ask,
             title: Text('Ask me first'),
             subtitle: Text(
@@ -264,6 +255,7 @@ class _ModeChoice extends StatelessWidget {
             ),
           ),
           const RadioListTile(
+            contentPadding: rowFromChoice,
             value: DriveBackupMode.automatic,
             title: Text('Automatically on Wi-Fi'),
             subtitle: Text(
@@ -317,13 +309,9 @@ class _LastBackup extends StatelessWidget {
     if (lastBackup == null) {
       text = 'Not backed up yet';
     } else {
-      final localizations = MaterialLocalizations.of(context);
-      final time = localizations.formatTimeOfDay(
-        TimeOfDay.fromDateTime(lastBackup),
-        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-      );
-      text =
-          'Last backup: ${localizations.formatMediumDate(lastBackup)}, $time';
+      final day = MaterialLocalizations.of(context)
+          .formatMediumDate(lastBackup);
+      text = 'Last backup: $day, ${timeText(context, lastBackup)}';
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

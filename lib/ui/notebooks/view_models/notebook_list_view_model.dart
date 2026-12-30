@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -8,18 +9,40 @@ import '../../../data/repositories/drive_backup_repository.dart';
 import '../../../data/repositories/image_repository.dart';
 import '../../../data/repositories/notebook_file_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
+import '../../../data/repositories/opened_file_repository.dart';
+import '../../../data/repositories/page_design_repository.dart';
 import '../../../data/repositories/pdf_repository.dart';
+import '../../../data/repositories/phone_backup_repository.dart';
 import '../../../data/repositories/phone_folder_repository.dart';
+import '../../../data/repositories/planner_repository.dart';
 import '../../../data/repositories/recording_repository.dart';
+import '../../../data/repositories/scan_repository.dart';
 import '../../../data/repositories/cover_repository.dart';
+import '../../../data/repositories/reminder_repository.dart';
+import '../../../data/repositories/schedule_photo_repository.dart';
 import '../../../data/repositories/search_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
-import '../../../domain/models/planner_template.dart';
 import '../../../domain/models/drive_backup.dart';
+import '../../../domain/models/guide_part.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
+import '../../../domain/models/notebook_start.dart';
+import '../../../domain/models/opened_file.dart';
+import '../../../domain/models/page_design.dart';
 import '../../../domain/models/note_match.dart';
+import '../../../domain/models/phone_backup.dart';
+import '../../../domain/models/picture_place.dart';
+import '../../core/scan_reading.dart';
+import '../../editor/notebook_pdf.dart';
+import '../practice_notebook.dart';
+
+/// The folder each of some notebooks and folders is in, by their IDs; null
+/// for the home screen.
+typedef Places = ({
+  Map<String, String?> notebooks,
+  Map<String, String?> folders,
+});
 
 /// State and actions for the notebook list. Follows the database, so the list
 /// updates by itself after every change.
@@ -30,11 +53,20 @@ class NotebookListViewModel extends ChangeNotifier {
     required this._recordingRepository,
     required this._imageRepository,
     required this._notebookFileRepository,
+    required this._openedFileRepository,
     required this._settingsRepository,
+    required this._plannerRepository,
+    required this._reminderRepository,
     required this._driveBackupRepository,
     required this._phoneFolderRepository,
+    this._phoneBackupRepository,
     this._searchRepository,
     this._coverRepository,
+    this._schedulePhotoRepository,
+    this._scanRepository,
+    this._designRepository,
+    this._notebookPdf,
+    this._practiceNotebook,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
@@ -46,28 +78,37 @@ class NotebookListViewModel extends ChangeNotifier {
       // The notebooks loading tell when they're there.
       if (!_isLoading) notifyListeners();
     }, onError: _report);
+    _guideSubscription = _settingsRepository.watchGuide().listen((parts) {
+      final isDue = parts.contains(GuidePart.home);
+      if (isDue == _isGuideDue) return;
+      _isGuideDue = isDue;
+      notifyListeners();
+    }, onError: _report);
     _subscription = _notebookRepository.watchNotebooks().listen(
       (notebooks) {
         // The first load checks at once for what changed while away.
         _scheduleBackupCheck(_isLoading ? Duration.zero : backupDelay);
         _scheduleFolderUpdate(_isLoading ? Duration.zero : folderDelay);
+        _schedulePhoneBackup(_isLoading ? firstPhoneBackup : backupDelay);
         _notebooks = notebooks;
         final ids = {for (final notebook in notebooks) notebook.id};
         _selectedNotebooks.removeWhere((id) => !ids.contains(id));
         _isLoading = false;
         _hasError = false;
+        if (!_loaded.isCompleted) _loaded.complete();
         notifyListeners();
       },
       onError: (Object error, StackTrace stackTrace) {
         _report(error, stackTrace);
         _isLoading = false;
         _hasError = true;
+        if (!_loaded.isCompleted) _loaded.complete();
         notifyListeners();
       },
     );
     unawaited(_emptyOldBin().then((_) => _deleteUnusedCovers()));
-    _openedSubscription = _notebookFileRepository.filesOpened.listen((_) {
-      _fileWaiting = true;
+    _openedSubscription = _openedFileRepository.opened.listen((_) {
+      _filesWaiting = true;
       notifyListeners();
     });
     // The mode may have changed, or a backup started or ended.
@@ -75,6 +116,10 @@ class NotebookListViewModel extends ChangeNotifier {
       notifyListeners();
       unawaited(_checkBackup(mayBackUp: false));
     });
+    _phoneBackupSubscription = _phoneBackupRepository?.changes.listen(
+      (_) => _checkPhoneBackup(),
+    );
+    unawaited(_checkPhoneBackup());
   }
 
   /// How long an automatic backup waits after the last change, so it
@@ -84,25 +129,57 @@ class NotebookListViewModel extends ChangeNotifier {
   /// How long the copies in the phone's folder wait after the last change.
   static const folderDelay = Duration(seconds: 3);
 
+  /// How long the first backup on this device waits, so the app starts
+  /// smoothly. It's for what changed right before the app was closed.
+  static const firstPhoneBackup = Duration(seconds: 20);
+
+  /// The least time between two backups on this device while the app is
+  /// used.
+  static const phoneBackupGap = Duration(minutes: 5);
+
   final NotebookRepository _notebookRepository;
   final PdfRepository _pdfRepository;
   final RecordingRepository _recordingRepository;
   final ImageRepository _imageRepository;
   final SearchRepository? _searchRepository;
+  late final ScanReading? _scans = switch (_searchRepository) {
+    null => null,
+    final search => ScanReading(
+      search,
+      onRead: _addFound,
+    )..addListener(notifyListeners),
+  };
   final CoverRepository? _coverRepository;
+  final SchedulePhotoRepository? _schedulePhotoRepository;
+  final ScanRepository? _scanRepository;
+
+  /// Makes PDFs to share; none in some tests.
+  final NotebookPdf? _notebookPdf;
+
+  /// The notebook new people try things in; none in some tests.
+  final PracticeNotebook? _practiceNotebook;
+  final PageDesignRepository? _designRepository;
 
   /// Where each cover picture is kept, by picture ID, once known.
   final Map<String, String> _coverPaths = {};
 
+  /// The photo the user is placing on a cover, which isn't on it yet.
+  String? _newCover;
+
   /// The label whose notebooks are shown, from every folder; null for none.
   String? _labelId;
   final NotebookFileRepository _notebookFileRepository;
+  final OpenedFileRepository _openedFileRepository;
   final SettingsRepository _settingsRepository;
+  final PlannerRepository _plannerRepository;
+  final ReminderRepository _reminderRepository;
   final DriveBackupRepository _driveBackupRepository;
   final PhoneFolderRepository _phoneFolderRepository;
+  final PhoneBackupRepository? _phoneBackupRepository;
   final Uuid _uuid;
   final DateTime Function() _clock;
   late final StreamSubscription<List<Notebook>> _subscription;
+  late final StreamSubscription<Set<GuidePart>> _guideSubscription;
   late final StreamSubscription<Library> _librarySubscription;
   Library _library = const Library();
   String? _folderId;
@@ -113,8 +190,12 @@ class NotebookListViewModel extends ChangeNotifier {
   bool _handwritingUnread = false;
   late final StreamSubscription<void> _openedSubscription;
   late final StreamSubscription<void> _backupSubscription;
+  late final StreamSubscription<void>? _phoneBackupSubscription;
   Timer? _backupTimer;
   Timer? _folderTimer;
+  Timer? _phoneBackupTimer;
+  DateTime? _lastPhoneBackup;
+  bool _phoneBackupFails = false;
   bool _offersBackup = false;
   bool _backupOfferDismissed = false;
 
@@ -125,7 +206,7 @@ class NotebookListViewModel extends ChangeNotifier {
   bool _isExporting = false;
 
   // The app may have been opened with a file.
-  bool _fileWaiting = true;
+  bool _filesWaiting = true;
   bool _isDisposed = false;
 
   /// Every notebook, in every folder, most recently edited first.
@@ -225,8 +306,28 @@ class NotebookListViewModel extends ChangeNotifier {
   /// on the phone.
   bool get handwritingUnread => _handwritingUnread;
 
+  /// How far reading the scanned pages has come, while it's reading. What's
+  /// found on them joins [noteMatches] meanwhile.
+  ({int done, int total})? get readingScans => _scans?.progress;
+
+  /// Whether the search is open, and nothing's open over it.
+  bool _searchShows = false;
+
+  /// Reads scanned pages only while the user looks at the search: each takes
+  /// a second or two, and work for the phone.
+  void setSearchShows(bool value) {
+    if (value == _searchShows) return;
+    _searchShows = value;
+    if (!value) {
+      _scans?.stop();
+    } else if (_reading == null) {
+      unawaited(_scans?.start());
+    }
+  }
+
   /// Gets the notes ready to search: reads the words of pages that changed
-  /// since the last search.
+  /// since the last search. After those come the scanned pages, if
+  /// [setSearchShows] says so.
   Future<void> startSearching() async {
     final search = _searchRepository;
     if (search == null || _reading != null) return;
@@ -247,6 +348,7 @@ class NotebookListViewModel extends ChangeNotifier {
       if (!_isDisposed) notifyListeners();
     }
     await _searchNotes();
+    if (_searchShows && !_isDisposed) unawaited(_scans?.start());
   }
 
   Future<void> _searchNotes() async {
@@ -257,6 +359,33 @@ class NotebookListViewModel extends ChangeNotifier {
       final matches = await search.search(query);
       if (_isDisposed || query != _search) return;
       _noteMatches = matches;
+      notifyListeners();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
+  /// Adds what was found since, below the rest: the list may not move under
+  /// the user's finger.
+  Future<void> _addFound() async {
+    final search = _searchRepository;
+    final query = _search;
+    if (search == null || !isSearching) return;
+    try {
+      final matches = await search.search(query);
+      if (_isDisposed || query != _search) return;
+      final known = {
+        for (final match in _noteMatches) (match.notebookId, match.pageIndex),
+      };
+      final found = [
+        for (final match in matches)
+          if (!known.contains((match.notebookId, match.pageIndex))) match,
+      ];
+      if (found.isEmpty) return;
+      _noteMatches = [
+        ..._noteMatches,
+        ...found,
+      ].take(SearchRepository.maxMatches).toList();
       notifyListeners();
     } catch (error, stackTrace) {
       _report(error, stackTrace);
@@ -314,6 +443,16 @@ class NotebookListViewModel extends ChangeNotifier {
   bool isNotebookSelected(String id) => _selectedNotebooks.contains(id);
 
   bool isFolderSelected(String id) => _selectedFolders.contains(id);
+
+  /// Picks notebook [id], if it isn't yet, to drag it with the others.
+  void pickNotebook(String id) {
+    if (_selectedNotebooks.add(id)) notifyListeners();
+  }
+
+  /// Picks folder [id], if it isn't yet, to drag it with the others.
+  void pickFolder(String id) {
+    if (_selectedFolders.add(id)) notifyListeners();
+  }
 
   /// Picks notebook [id], or lets it go if it's picked.
   void toggleNotebook(String id) {
@@ -374,22 +513,39 @@ class NotebookListViewModel extends ChangeNotifier {
 
   /// Moves what's picked into [folderId], or to the home screen for null,
   /// then lets go of it. A folder can't go inside itself, so a folder
-  /// picked is left where it is when [folderId] is in it.
-  Future<void> moveSelected(String? folderId) {
-    final notebooks = [..._selectedNotebooks];
-    final folders = [..._selectedFolders];
+  /// picked is left where it is when [folderId] is in it. Returns where
+  /// each was, to bring them back with [putBack].
+  Future<Places> moveSelected(String? folderId) async {
+    final were = (
+      notebooks: {
+        for (final id in _selectedNotebooks) id: _library.folderOf(id),
+      },
+      folders: {
+        for (final id in _selectedFolders) id: _library.folders[id]?.parentId,
+      },
+    );
     clearSelection();
-    return _changeLibrary((library) {
-      var moved = library;
-      for (final id in folders) {
-        moved = moved.withFolderMoved(id, folderId);
-      }
-      for (final id in notebooks) {
-        moved = moved.withNotebookIn(id, folderId);
-      }
-      return moved;
-    });
+    await _place((
+      notebooks: {for (final id in were.notebooks.keys) id: folderId},
+      folders: {for (final id in were.folders.keys) id: folderId},
+    ));
+    return were;
   }
+
+  /// Puts notebooks and folders back where they [were] before
+  /// [moveSelected].
+  Future<void> putBack(Places were) => _place(were);
+
+  Future<void> _place(Places places) => _changeLibrary((library) {
+    var moved = library;
+    for (final MapEntry(key: id, value: parent) in places.folders.entries) {
+      moved = moved.withFolderMoved(id, parent);
+    }
+    for (final MapEntry(key: id, value: folder) in places.notebooks.entries) {
+      moved = moved.withNotebookIn(id, folder);
+    }
+    return moved;
+  });
 
   /// Puts the notebooks picked in Recently deleted, and deletes the folders
   /// picked, whose notebooks and folders move to the folder they were in.
@@ -520,27 +676,66 @@ class NotebookListViewModel extends ChangeNotifier {
   }
 
   /// Gives notebook [notebookId]'s cover [color], or the default for null.
-  Future<void> setCoverColor(String notebookId, int? color) => _changeLibrary(
-    (library) => library.withCover(notebookId, CoverLook(color: color)),
-  );
+  /// It's instead of a photo there, or beside one that shows whole.
+  Future<void> setCoverColor(String notebookId, int? color) =>
+      _changeLibrary((library) {
+        final CoverLook(:pictureId, :place) = library.coverOf(notebookId);
+        return library.withCover(
+          notebookId,
+          pictureId != null && place.whole
+              ? CoverLook(color: color, pictureId: pictureId, place: place)
+              : CoverLook(color: color),
+        );
+      });
 
-  /// Puts the picture at [path] on notebook [notebookId]'s cover. Throws
-  /// [CoverPictureException] if it isn't a picture.
-  Future<void> setCoverPicture(String notebookId, String path) async {
-    final covers = _coverRepository;
-    if (covers == null) return;
-    final id = await covers.keepPicture(path);
+  /// Whether covers can have a photo.
+  bool get canHaveCoverPhotos => _coverRepository != null;
+
+  /// Has the user pick a photo for a cover, and returns where it is; null if
+  /// they didn't.
+  Future<String?> chooseCoverPhoto() => _coverRepository!.choosePicture();
+
+  /// Keeps a small copy of the photo at [path] for a cover, and returns its
+  /// ID. Either [setCoverPhoto] or [forgetCoverPhoto] comes after it. Throws
+  /// [NotAPictureException] if it isn't a picture.
+  Future<String> keepCoverPhoto(String path) async =>
+      _newCover = await _coverRepository!.keepChosen(path);
+
+  /// Where cover photo [id] is kept.
+  Future<String> findCover(String id) async =>
+      _coverPaths[id] ??= await _coverRepository!.pathOf(id);
+
+  /// Cover photo [id], to draw.
+  Future<ui.Image> openCover(String id) => _coverRepository!.open(id);
+
+  /// Puts photo [id], from [keepCoverPhoto], on notebook [notebookId]'s
+  /// cover, with the part of it showing that [place] says.
+  Future<void> setCoverPhoto(
+    String notebookId,
+    String id,
+    PicturePlace place,
+  ) async {
     await _changeLibrary(
       (library) => library.withCover(
         notebookId,
-        CoverLook(color: library.coverOf(notebookId).color, pictureId: id),
+        CoverLook(
+          color: library.coverOf(notebookId).color,
+          pictureId: id,
+          place: place,
+        ),
       ),
     );
-    unawaited(_deleteUnusedCovers());
+    await forgetCoverPhoto();
   }
 
-  /// Takes the picture off notebook [notebookId]'s cover.
-  Future<void> removeCoverPicture(String notebookId) async {
+  /// Deletes photos from [keepCoverPhoto] that are on no cover.
+  Future<void> forgetCoverPhoto() {
+    _newCover = null;
+    return _deleteUnusedCovers();
+  }
+
+  /// Takes the photo off notebook [notebookId]'s cover.
+  Future<void> removeCoverPhoto(String notebookId) async {
     await _changeLibrary(
       (library) => library.withCover(
         notebookId,
@@ -555,6 +750,7 @@ class NotebookListViewModel extends ChangeNotifier {
       final library = await _settingsRepository.library();
       await _coverRepository?.deleteUnused({
         for (final look in library.covers.values) ?look.pictureId,
+        ?_newCover,
       });
     } catch (error, stackTrace) {
       _report(error, stackTrace);
@@ -597,6 +793,10 @@ class NotebookListViewModel extends ChangeNotifier {
   }
 
   bool get isLoading => _isLoading;
+
+  /// Done once the notebooks are there, or couldn't be loaded.
+  Future<void> get loaded => _loaded.future;
+  final _loaded = Completer<void>();
   bool get hasError => _hasError;
 
   /// Whether a PDF or notebook file is being imported.
@@ -605,10 +805,51 @@ class NotebookListViewModel extends ChangeNotifier {
   /// Whether a notebook file is being made.
   bool get isExporting => _isExporting;
 
-  /// Makes a notebook in the folder being shown.
-  Future<Notebook> createNotebook(String title) async {
-    final notebook = await _notebookRepository.createNotebook(title);
+  /// How the last notebook made started: its paper, size and way up, for
+  /// the next one to start the same.
+  Future<NotebookStart> notebookStart() => _settingsRepository.notebookStart();
+
+  /// Makes a notebook in the folder being shown, its pages as [start] says,
+  /// and keeps [start] for the next one.
+  /// The pages the user saved as designs, to start notebooks from.
+  Future<List<PageDesign>> designs() async =>
+      await _designRepository?.designs() ?? const [];
+
+  /// What's on design [id], to show it.
+  Future<PageDesignContent> designContent(String id) async =>
+      await _designRepository?.content(id) ?? const PageDesignContent();
+
+  Future<Notebook> createNotebook(
+    String title, {
+    NotebookStart start = const NotebookStart(),
+  }) async {
+    final designs = _designRepository;
+    final design = start.design == null || designs == null
+        ? null
+        : (await designs.designs())
+              .where((design) => design.id == start.design)
+              .firstOrNull;
+    final notebook = await _notebookRepository.createNotebook(
+      title,
+      start: start,
+      design: design,
+    );
+    if (design != null) {
+      try {
+        await designs!.fillFirstPage(
+          notebook.id,
+          design,
+          images: _imageRepository,
+        );
+      } on Object catch (error, stackTrace) {
+        // The notebook is made all the same, with the design's paper.
+        _report(error, stackTrace);
+      }
+    }
     await _placeHere([notebook]);
+    if (start != await _settingsRepository.notebookStart()) {
+      await _settingsRepository.setNotebookStart(start);
+    }
     return notebook;
   }
 
@@ -629,9 +870,12 @@ class NotebookListViewModel extends ChangeNotifier {
   Future<void> renameNotebook(String id, String title) =>
       _notebookRepository.renameNotebook(id, title);
 
+  /// Starts photographing pages for a new notebook in the folder being shown.
+  Future<void> startScan() async => _scanRepository?.start(folderId: _folderId);
+
   /// Makes a notebook from the PDF at [path], named after [fileName], with
-  /// one page per PDF page, in the folder being shown. Returns null if the file isn't a PDF the app
-  /// can read: damaged, or locked with a password.
+  /// one page per PDF page, in the folder being shown. Returns null if the
+  /// file isn't a PDF the app can read: damaged, or locked with a password.
   Future<Notebook?> importPdf(String path, {required String fileName}) async {
     _isImporting = true;
     notifyListeners();
@@ -650,44 +894,30 @@ class NotebookListViewModel extends ChangeNotifier {
   /// Writes notebook [id] to a notebook file to share, and returns the
   /// file's path. Recordings cut off by a crash are finished first, so
   /// they go with it. Returns null while another file is being made.
-  Future<String?> exportNotebook(String id) async {
-    if (_isExporting) return null;
-    _isExporting = true;
-    notifyListeners();
+  Future<String?> exportNotebook(String id) => _exporting(() async {
     try {
-      try {
-        await _recordingRepository.finishCutOff(id);
-      } catch (error, stackTrace) {
-        // The finished recordings still go with it.
-        _report(error, stackTrace);
-      }
-      return await _notebookFileRepository.exportNotebook(id);
-    } finally {
-      _isExporting = false;
-      if (!_isDisposed) notifyListeners();
+      await _recordingRepository.finishCutOff(id);
+    } catch (error, stackTrace) {
+      // The finished recordings still go with it.
+      _report(error, stackTrace);
     }
-  }
+    return _notebookFileRepository.exportNotebook(id);
+  });
 
-  /// Writes every notebook and the user's settings to a backup file to
-  /// share, and returns its path. Recordings cut off by a crash are
-  /// finished first, so they go with it. Returns null while another file
-  /// is being made.
-  Future<String?> backUpEverything() async {
+  /// Writes [notebook] to a PDF to share, and returns its path. Returns null
+  /// while another file is being made.
+  Future<String?> exportPdf(Notebook notebook) => _exporting(() {
+    final pdf = _notebookPdf;
+    if (pdf == null) throw StateError('No PDFs here');
+    return pdf.write(notebook.id, title: notebook.title);
+  });
+
+  Future<String?> _exporting(Future<String> Function() make) async {
     if (_isExporting) return null;
     _isExporting = true;
     notifyListeners();
     try {
-      try {
-        await _recordingRepository.finishCutOff();
-      } catch (error, stackTrace) {
-        // The finished recordings still go with it.
-        _report(error, stackTrace);
-      }
-      return await _notebookFileRepository.exportEverything(
-        settings: await _settingsRepository.userSettings(
-          covers: _coverRepository,
-        ),
-      );
+      return await make();
     } finally {
       _isExporting = false;
       if (!_isDisposed) notifyListeners();
@@ -702,6 +932,61 @@ class NotebookListViewModel extends ChangeNotifier {
     } catch (error, stackTrace) {
       _report(error, stackTrace);
       return false;
+    }
+  }
+
+  /// The app was opened for the first time. Once the first questions are
+  /// over, [addPracticeNotebook] puts something in the list, and the user is
+  /// shown around.
+  Future<void> appIsNew() async {
+    await _tryPractice((it) => it.appIsNew());
+    await _tryGuide(_settingsRepository.startGuide);
+  }
+
+  /// Whether to show the user around the home screen: when the app is new,
+  /// and when Help was asked to.
+  bool get isGuideDue => _isGuideDue;
+  bool _isGuideDue = false;
+
+  /// The same, once: it isn't due anymore after this.
+  Future<bool> takeGuide() async =>
+      await _tryGuide(
+        () => _settingsRepository.takeGuidePart(GuidePart.home),
+      ) ??
+      false;
+
+  /// The user doesn't want to see the rest of the guide.
+  Future<void> skipGuide() async => _tryGuide(_settingsRepository.endGuide);
+
+  /// The app works as well without it.
+  Future<T?> _tryGuide<T>(Future<T> Function() act) async {
+    try {
+      return await act();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return null;
+    }
+  }
+
+  /// The notebook to try things in, if there ever was one.
+  Future<String?> practiceNotebookId() async =>
+      (await _tryGuide(_settingsRepository.practice))?.notebookId;
+
+  /// Puts the notebook to try things in in the list, if the app is new and
+  /// the list is empty.
+  Future<void> addPracticeNotebook() async =>
+      _tryPractice((it) => it.addIfNew());
+
+  /// The app works as well without it.
+  Future<void> _tryPractice(
+    Future<void> Function(PracticeNotebook practice) act,
+  ) async {
+    final practice = _practiceNotebook;
+    if (practice == null) return;
+    try {
+      await act(practice);
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
     }
   }
 
@@ -735,6 +1020,7 @@ class NotebookListViewModel extends ChangeNotifier {
     await _driveBackupRepository.backUp(
       settings: await _settingsRepository.userSettings(
         covers: _coverRepository,
+        schedulePhotos: _schedulePhotoRepository,
       ),
     );
   }
@@ -746,12 +1032,81 @@ class NotebookListViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The user left the app: copies what changed to the phone's folder at
-  /// once, and backs it up if backups are automatic.
+  /// The user left the app: copies what changed to the phone's folder and
+  /// backs it up there at once, as they may delete the app next, and to
+  /// Google Drive if that's automatic.
   Future<void> appPaused() async {
     _backupTimer?.cancel();
     await updatePhoneFolder();
+    await _backUpToPhone();
     await _checkBackup();
+  }
+
+  /// Whether the last backup on this device failed, for the menu to show.
+  bool get phoneBackupFails => _phoneBackupFails;
+
+  Future<void> _checkPhoneBackup() async {
+    final backups = _phoneBackupRepository;
+    if (backups == null || !backups.isAvailable) return;
+    try {
+      final fails = (await backups.status()).fails;
+      if (_isDisposed || fails == _phoneBackupFails) return;
+      _phoneBackupFails = fails;
+      notifyListeners();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
+  }
+
+  /// The backup on this device from before the app was installed, to ask
+  /// whether to bring it back: only once, and only while there's nothing in
+  /// the app. Null if there's none.
+  Future<EarlierBackup?> takeEarlierBackup() async {
+    final backups = _phoneBackupRepository;
+    if (backups == null || !backups.isAvailable) return null;
+    try {
+      return await backups.takeEarlier();
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return null;
+    }
+  }
+
+  void _schedulePhoneBackup(Duration delay) {
+    _phoneBackupTimer?.cancel();
+    _phoneBackupTimer = Timer(delay, () {
+      final last = _lastPhoneBackup;
+      final since = last == null ? null : _clock().difference(last);
+      if (since != null && since >= Duration.zero && since < phoneBackupGap) {
+        _schedulePhoneBackup(phoneBackupGap - since);
+      } else {
+        unawaited(_backUpToPhone());
+      }
+    });
+  }
+
+  /// Backs up on this device what changed since the last time.
+  Future<void> _backUpToPhone() async {
+    _phoneBackupTimer?.cancel();
+    final backups = _phoneBackupRepository;
+    if (_isDisposed || backups == null || !backups.isAvailable) return;
+    _lastPhoneBackup = _clock();
+    try {
+      await backups.backUp(
+        settings: await _settingsRepository.userSettings(
+          covers: _coverRepository,
+          schedulePhotos: _schedulePhotoRepository,
+        ),
+      );
+    } on PhoneBackupException catch (error, stackTrace) {
+      // The menu and the backup screen say so. It's tried again after the
+      // next change.
+      if (error.problem == PhoneBackupProblem.failed) {
+        _report(error, stackTrace);
+      }
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+    }
   }
 
   void _scheduleFolderUpdate(Duration delay) {
@@ -784,6 +1139,7 @@ class NotebookListViewModel extends ChangeNotifier {
       final mode = await _driveBackupRepository.mode();
       final settings = await _settingsRepository.userSettings(
         covers: _coverRepository,
+        schedulePhotos: _schedulePhotoRepository,
       );
       final changed =
           mode != DriveBackupMode.off &&
@@ -809,16 +1165,78 @@ class NotebookListViewModel extends ChangeNotifier {
     }
   }
 
-  /// Whether another app opened a file with this one, to import. Take it
-  /// with [takeOpenedFile].
-  bool get hasOpenedFile => _fileWaiting;
+  /// Whether another app opened or shared files with this one. Take them
+  /// with [takeOpenedFiles].
+  bool get hasOpenedFiles => _filesWaiting;
 
-  /// Copies the file another app opened with this one into the app, and
-  /// returns it; null if there's none.
-  Future<OpenedFile?> takeOpenedFile() {
-    _fileWaiting = false;
-    return _notebookFileRepository.takeOpenedFile();
+  /// The copies of the files another app sent; null if there are none. Waits
+  /// for them if they're still being copied, until [giveUpOpenedFiles]. Say
+  /// [doneWithOpenedFiles] once they're where they should be.
+  Future<SentFiles?> takeOpenedFiles() async {
+    SentFiles? sent;
+    try {
+      return sent = await _openedFileRepository.take();
+    } finally {
+      // Several may have come in a row, so there may be more after these.
+      _filesWaiting = sent != null;
+    }
   }
+
+  Future<void> giveUpOpenedFiles() => _openedFileRepository.giveUp();
+
+  Future<void> doneWithOpenedFiles() => _openedFileRepository.done();
+
+  /// Whether the open notebook is recording, which closing it ends.
+  bool get isRecording => _recordingRepository.isRecording;
+
+  /// The notebook made from the same PDF as the one at [path], and where the
+  /// app keeps that PDF; null if there's none.
+  Future<({Notebook notebook, String path})?> notebookWithPdf(
+    String path,
+  ) async {
+    final found = await _pdfRepository.notebookWith(path);
+    if (found == null) return null;
+    return (
+      notebook: found.notebook,
+      path: await _pdfRepository.pathOf(found.fileId),
+    );
+  }
+
+  /// The open notebook that has a page to put pictures on, the one the user
+  /// was in last if two are open; null if none is.
+  Notebook? get notebookInUse {
+    final id = _openedFileRepository.inUse;
+    return notebooks.where((notebook) => notebook.id == id).firstOrNull;
+  }
+
+  /// Puts [pictures] on the page in view of the open notebook [id].
+  Future<void> putOnPage(String id, List<OpenedFile> pictures) =>
+      _openedFileRepository.putOnPage(id, pictures);
+
+  /// Starts making pages of [pictures], for a new notebook in the folder
+  /// being shown, or for the end of notebook [notebookId]. Returns how many
+  /// there was room for.
+  Future<int> startScanWith(
+    List<OpenedFile> pictures, {
+    String? notebookId,
+  }) async =>
+      await _scanRepository?.startWith(
+        [for (final picture in pictures) picture.path],
+        notebookId: notebookId,
+        afterPageId: notebookId == null
+            ? null
+            : await _notebookRepository.lastPageOf(notebookId),
+        folderId: notebookId == null ? _folderId : null,
+      ) ??
+      0;
+
+  /// Makes pages of [pictures] too, with those being gone through now.
+  /// Returns how many there was room for.
+  Future<int> addToScan(List<OpenedFile> pictures) async =>
+      await _scanRepository?.addShared([
+        for (final picture in pictures) picture.path,
+      ]) ??
+      0;
 
   /// Reads which notebooks the notebook file at [path] holds, and which of
   /// them are here already. Throws [NotebookFileException] if it can't be
@@ -847,7 +1265,9 @@ class NotebookListViewModel extends ChangeNotifier {
         await _settingsRepository.restoreUserSettings(
           settings,
           covers: _coverRepository,
+          schedulePhotos: _schedulePhotoRepository,
         );
+        _reminderRepository.moveOn(_plannerRepository, restored: true);
       } else {
         await _placeHere(notebooks);
       }
@@ -923,11 +1343,15 @@ class NotebookListViewModel extends ChangeNotifier {
     _isDisposed = true;
     _subscription.cancel();
     _librarySubscription.cancel();
+    _guideSubscription.cancel();
     _openedSubscription.cancel();
     _backupSubscription.cancel();
+    _phoneBackupSubscription?.cancel();
     _backupTimer?.cancel();
     _folderTimer?.cancel();
+    _phoneBackupTimer?.cancel();
     _noteSearch?.cancel();
+    _scans?.dispose();
     super.dispose();
   }
 }

@@ -4,34 +4,49 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/ai_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
+import '../../../data/repositories/plan_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/repositories/study_repository.dart';
+import '../../../domain/models/ai_usage.dart';
 import '../../../domain/models/flashcard.dart';
+import '../../../domain/models/notebook_text.dart';
 import '../../../domain/models/quiz.dart';
+import '../../../domain/models/study_plan.dart';
 import '../../../domain/models/summary.dart';
+import 'card_review.dart';
 
 /// The study screen of a notebook: what the AI made from its notes.
-class StudyViewModel extends ChangeNotifier {
+class StudyViewModel extends ChangeNotifier with CardReview {
   StudyViewModel({
-    required this._studyRepository,
+    required this.studyRepository,
     required this._aiRepository,
+    required this._planRepository,
     required this._settingsRepository,
     required NotebookRepository notebookRepository,
     required this.notebookId,
   }) {
+    _planRepository.addListener(_notify);
+    unawaited(_planRepository.refresh());
     _title = notebookRepository.watchNotebook(notebookId).listen((notebook) {
       if (notebook == null) return;
       _notebookTitle = notebook.title;
       notifyListeners();
     });
+    _cards = studyRepository.cardChanges.listen((_) => _reloadCards());
     _load();
+    // The first time, the phone takes a second or two to answer this, in
+    // which a button that asks it seems to do nothing.
+    if (canUseAi) hasUnreadHandwriting().ignore();
   }
 
-  final StudyRepository _studyRepository;
+  @override
+  final StudyRepository studyRepository;
   final AiRepository _aiRepository;
+  final PlanRepository _planRepository;
   final SettingsRepository _settingsRepository;
   final String notebookId;
   late final StreamSubscription<Object?> _title;
+  late final StreamSubscription<void> _cards;
   bool _isDisposed = false;
 
   bool _isLoading = true;
@@ -40,21 +55,13 @@ class StudyViewModel extends ChangeNotifier {
   bool _isMakingSummary = false;
   List<Flashcard> _flashcards = const [];
   bool _isMakingFlashcards = false;
-  List<Flashcard> _reviewQueue = const [];
-  int _reviewed = 0;
-  bool _answerShown = false;
   bool _spacedReview = true;
-  bool _isPracticing = false;
-  int _practiceAt = 0;
   Quiz? _quiz;
   bool _isMakingQuiz = false;
+  ScanProgress? _scanProgress;
   int? _question;
   int? _chosen;
   int _rightAnswers = 0;
-
-  /// Cards forgotten in a review come back at its end: they're due again
-  /// within a minute. Others wait for the time their button showed.
-  static const _sameReview = Duration(minutes: 2);
 
   bool get isLoading => _isLoading;
 
@@ -62,6 +69,46 @@ class StudyViewModel extends ChangeNotifier {
 
   /// Whether this build can ask the AI.
   bool get canUseAi => _aiRepository.isAvailable;
+
+  /// Whether the user can have it make something now: once plans count,
+  /// that takes one that isn't used up, or the free try.
+  bool get canMake => canUseAi && _planRepository.canMake;
+
+  /// The plans there are, and the user's.
+  PlansOverview get plans => _planRepository.plans;
+
+  /// What day it is for them.
+  DateTime get planNow => _planRepository.now;
+
+  /// About how many tokens the notes are, for [aboutPdfs]; null while nobody
+  /// has to know, as the study tools are free for everyone.
+  Future<int?> aboutNotes() async =>
+      plans.isOn ? await studyRepository.aboutNotes(notebookId) : null;
+
+  /// Whether the user said to go on without the handwriting, which can't be
+  /// read before its language is downloaded.
+  bool leavesHandwritingOut = false;
+
+  /// Whether to ask about that first: whether there is any.
+  Future<bool> hasUnreadHandwriting() async =>
+      !leavesHandwritingOut &&
+      await studyRepository.hasUnreadHandwriting(notebookId);
+
+  /// About how much of a plan it takes to make something of notes of [notes]
+  /// tokens, in the PDFs plans are counted in; see [aboutTokensFor]. Null when
+  /// what the AI costs isn't known.
+  double? aboutPdfs(int notes, {int cards = 0, int questions = 0}) {
+    final dollars = aboutTokensFor(
+      notes: notes,
+      cards: cards,
+      questions: questions,
+    ).costWith(model);
+    return dollars == null ? null : dollars / dollarsOfPdf;
+  }
+
+  /// Whether to tell what the AI costs, and what's behind it when it doesn't
+  /// work: only in the developer's own copy.
+  bool get showsCosts => _aiRepository.showsCosts;
 
   /// The OpenAI model in use, to tell what requests cost.
   String get model => AiRepository.model;
@@ -87,6 +134,7 @@ class StudyViewModel extends ChangeNotifier {
   int get dueCount => _flashcards.where((card) => card.isDue(_now())).length;
 
   /// When the next flashcard that isn't due now will be; null if none.
+  @override
   DateTime? get nextDue {
     final now = _now();
     DateTime? next;
@@ -101,6 +149,10 @@ class StudyViewModel extends ChangeNotifier {
   Quiz? get quiz => _quiz;
 
   bool get isMakingQuiz => _isMakingQuiz;
+
+  /// Which scanned page of the notes is being read, before the AI gets
+  /// them; null if none is.
+  ScanProgress? get scanProgress => _scanProgress;
 
   /// Whether the quiz is being taken, or its score shows.
   bool get isTakingQuiz => _question != null;
@@ -133,39 +185,10 @@ class StudyViewModel extends ChangeNotifier {
     await _settingsRepository.setSpacedReview(value);
   }
 
-  /// Whether the cards are being flipped through, unrated, rather than
-  /// reviewed.
-  bool get isPracticing => _isPracticing;
-
-  /// The card being reviewed; null when the review is done.
-  Flashcard? get reviewCard => _isPracticing
-      ? (_practiceAt < _reviewQueue.length ? _reviewQueue[_practiceAt] : null)
-      : (_reviewQueue.isEmpty ? null : _reviewQueue.first);
-
-  /// How many cards are left in the review, counting the one showing.
-  int get reviewLeft =>
-      _isPracticing ? _reviewQueue.length - _practiceAt : _reviewQueue.length;
-
-  /// Where the practice is, from 1, and how many cards it has.
-  ({int at, int of}) get practicePlace =>
-      (at: _practiceAt + 1, of: _reviewQueue.length);
-
-  /// How many cards have been answered in the review.
-  int get reviewed => _reviewed;
-
-  /// Whether the review card's answer shows.
-  bool get answerShown => _answerShown;
-
-  /// How long the review card would wait after each rating.
-  Map<ReviewRating, Duration> get nextReviews {
-    final card = reviewCard;
-    return card == null ? const {} : _studyRepository.nextReviews(card);
-  }
-
   Future<void> _load() async {
-    final summary = await _studyRepository.summary(notebookId);
-    final flashcards = await _studyRepository.flashcards(notebookId);
-    final quiz = await _studyRepository.quiz(notebookId);
+    final summary = await studyRepository.summary(notebookId);
+    final flashcards = await studyRepository.flashcards(notebookId);
+    final quiz = await studyRepository.quiz(notebookId);
     final spacedReview = await _settingsRepository.spacedReview();
     if (_isDisposed) return;
     _spacedReview = spacedReview;
@@ -176,13 +199,29 @@ class StudyViewModel extends ChangeNotifier {
     _notify();
   }
 
+  /// The cards may be reviewed on another screen too, which opens over this
+  /// one when a reminder is tapped.
+  Future<void> _reloadCards() async {
+    final cards = await studyRepository.flashcards(notebookId);
+    if (_isDisposed) return;
+    _flashcards = cards;
+    updateReview(cards);
+    _notify();
+  }
+
   /// Has the AI summarize the notes, in place of the summary before.
-  /// Throws [NothingToStudyException] or [AiException] if it can't.
+  /// Throws [NothingToStudyException] or [AiException] if it can't, or
+  /// [ReadingStoppedException] if the user left while scanned pages were
+  /// being read.
   Future<Made<NotebookSummary>> makeSummary({String? focus}) => _making(
     () => _isMakingSummary,
     (making) => _isMakingSummary = making,
     () async {
-      final made = await _studyRepository.makeSummary(notebookId, focus: focus);
+      final made = await studyRepository.makeSummary(
+        notebookId,
+        focus: focus,
+        onScan: _onScan,
+      );
       _summary = made.value;
       return made;
     },
@@ -197,10 +236,11 @@ class StudyViewModel extends ChangeNotifier {
     () => _isMakingFlashcards,
     (making) => _isMakingFlashcards = making,
     () async {
-      final made = await _studyRepository.makeFlashcards(
+      final made = await studyRepository.makeFlashcards(
         notebookId,
         focus: focus,
         count: count,
+        onScan: _onScan,
       );
       _flashcards = [..._flashcards, ...made.value];
       return made;
@@ -211,7 +251,7 @@ class StudyViewModel extends ChangeNotifier {
     required String front,
     required String back,
   }) async {
-    final card = await _studyRepository.addFlashcard(
+    final card = await studyRepository.addFlashcard(
       notebookId,
       front: front,
       back: back,
@@ -225,94 +265,42 @@ class StudyViewModel extends ChangeNotifier {
     required String front,
     required String back,
   }) async {
-    await _studyRepository.editFlashcard(card.id, front: front, back: back);
-    _flashcards = await _studyRepository.flashcards(notebookId);
-    _notify();
+    await studyRepository.editFlashcard(card.id, front: front, back: back);
+    await _reloadCards();
   }
 
   Future<void> deleteFlashcard(Flashcard card) async {
-    await _studyRepository.deleteFlashcard(card.id);
-    _flashcards = [
-      for (final other in _flashcards)
-        if (other.id != card.id) other,
-    ];
-    _reviewQueue = [
-      for (final other in _reviewQueue)
-        if (other.id != card.id) other,
-    ];
-    _notify();
+    await studyRepository.deleteFlashcard(card.id);
+    await _reloadCards();
+  }
+
+  /// Puts [card], which was deleted, back as it was.
+  Future<void> putBackFlashcard(Flashcard card) async {
+    await studyRepository.putBackFlashcard(card);
+    await _reloadCards();
   }
 
   /// Starts reviewing the cards due now, the longest due first.
   void startReview() {
     final now = _now();
-    _reviewQueue = [
-      for (final card in _flashcards)
-        if (card.isDue(now)) card,
-    ]..sort((a, b) => a.due.compareTo(b.due));
-    _isPracticing = false;
-    _reviewed = 0;
-    _answerShown = false;
-    _notify();
+    reviewCards(
+      [
+        for (final card in _flashcards)
+          if (card.isDue(now)) card,
+      ]..sort((a, b) => a.due.compareTo(b.due)),
+    );
   }
 
-  /// Starts flipping through every card, in order, without rating them or
-  /// changing when they're due.
-  void startPractice() {
-    _reviewQueue = List.of(_flashcards);
-    _isPracticing = true;
-    _practiceAt = 0;
-    _reviewed = 0;
-    _answerShown = false;
-    _notify();
-  }
+  /// Starts flipping through every card, in order.
+  void startPractice() => practiceCards(_flashcards);
 
-  void showAnswer() {
-    _answerShown = true;
-    _notify();
-  }
+  @override
+  void onReviewed(Flashcard card) => _flashcards = [
+    for (final other in _flashcards) other.id == card.id ? card : other,
+  ];
 
-  /// Turns the card over: shows the answer, or hides it again.
-  void flipCard() {
-    if (reviewCard == null) return;
-    _answerShown = !_answerShown;
-    _notify();
-  }
-
-  /// In practice, goes on to the next card; after the last, it's done.
-  void nextCard() {
-    if (!_isPracticing || reviewCard == null) return;
-    _practiceAt++;
-    _reviewed = _practiceAt;
-    _answerShown = false;
-    _notify();
-  }
-
-  /// In practice, goes back to the card before.
-  void previousCard() {
-    if (!_isPracticing || _practiceAt == 0) return;
-    _practiceAt--;
-    _answerShown = false;
-    _notify();
-  }
-
-  /// Records how well the review card's answer was remembered, and moves
-  /// on. A card that's due again soon comes back at the end.
-  Future<void> rate(ReviewRating rating) async {
-    final card = reviewCard;
-    if (card == null) return;
-    final reviewed = await _studyRepository.review(card, rating);
-    _flashcards = [
-      for (final other in _flashcards) other.id == card.id ? reviewed : other,
-    ];
-    _reviewQueue = [
-      ..._reviewQueue.skip(1),
-      if (reviewed.due.isBefore(_now().add(_sameReview))) reviewed,
-    ];
-    _reviewed++;
-    _answerShown = false;
-    _notify();
-  }
+  @override
+  void changed() => _notify();
 
   /// Has the AI write a new quiz of up to [count] questions on the notes.
   /// Throws like [makeSummary].
@@ -323,10 +311,11 @@ class StudyViewModel extends ChangeNotifier {
     () => _isMakingQuiz,
     (making) => _isMakingQuiz = making,
     () async {
-      final made = await _studyRepository.makeQuiz(
+      final made = await studyRepository.makeQuiz(
         notebookId,
         focus: focus,
         count: count,
+        onScan: _onScan,
       );
       _quiz = made.value;
       _question = null;
@@ -366,7 +355,7 @@ class StudyViewModel extends ChangeNotifier {
         createdAt: quiz.createdAt,
         lastScore: _rightAnswers,
       );
-      await _studyRepository.setQuizScore(notebookId, _rightAnswers);
+      await studyRepository.setQuizScore(notebookId, _rightAnswers);
     }
     _notify();
   }
@@ -376,6 +365,14 @@ class StudyViewModel extends ChangeNotifier {
     _question = null;
     _chosen = null;
     _notify();
+  }
+
+  /// Shows which scanned page is being read. That can take minutes, so
+  /// leaving the screen stops it, before anything goes to the AI.
+  bool _onScan(ScanProgress? progress) {
+    _scanProgress = progress;
+    _notify();
+    return !_isDisposed;
   }
 
   static DateTime _now() => DateTime.now().toUtc();
@@ -404,7 +401,9 @@ class StudyViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _planRepository.removeListener(_notify);
     _title.cancel();
+    _cards.cancel();
     super.dispose();
   }
 }

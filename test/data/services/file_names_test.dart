@@ -37,4 +37,27 @@ void main() {
       '2026-01-02 03-04-05.m4a',
     );
   });
+
+  test("safeFileId names a file in its folder, and nothing else", () {
+    for (final id in ['0b1e6d1c-6f0a-4b57-9d1c-2f1d3b0a9e77', 'left-over']) {
+      expect(safeFileId(id), id);
+    }
+    for (final id in [
+      '',
+      '.',
+      '..',
+      '../lockin_z',
+      'a/b',
+      r'a\b',
+      '/data/a',
+      'a.b',
+      'a\n',
+      'a\u0000',
+      'a b',
+      '%2e%2e',
+      'a' * 101,
+    ]) {
+      expect(() => safeFileId(id), throwsArgumentError, reason: id);
+    }
+  });
 }

@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/binned_notebook.dart';
+import '../../core/ask.dart';
+import '../../core/layout/window_size.dart';
+import '../../core/screen_title.dart';
 import '../view_models/bin_view_model.dart';
 
 /// Recently deleted: notebooks wait here for 30 days, to be brought back or
@@ -25,7 +28,7 @@ class BinScreen extends StatelessWidget {
       );
     } else {
       body = ListView(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: 8) + rowMargins(context),
         children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -38,14 +41,13 @@ class BinScreen extends StatelessWidget {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Recently deleted'),
+        title: const ScreenTitle('Recently deleted'),
         actions: [
           if (viewModel.notebooks.isNotEmpty)
             TextButton(
               onPressed: () => _emptyBin(context),
               child: const Text('Empty'),
             ),
-          const SizedBox(width: 8),
         ],
       ),
       body: body,
@@ -55,7 +57,7 @@ class BinScreen extends StatelessWidget {
   Future<void> _emptyBin(BuildContext context) async {
     final viewModel = context.read<BinViewModel>();
     final count = viewModel.notebooks.length;
-    final confirmed = await _confirm(
+    final confirmed = await ask(
       context,
       title: 'Empty Recently deleted?',
       text: count == 1
@@ -63,6 +65,7 @@ class BinScreen extends StatelessWidget {
                 'undone.'
           : 'All $count notebooks here will be deleted for good. This '
                 'can\'t be undone.',
+      yes: 'Delete',
     );
     if (!confirmed || !context.mounted) return;
     await _tryOrTell(context, viewModel.emptyBin, "Couldn't empty it.");
@@ -80,6 +83,7 @@ class _BinnedTile extends StatelessWidget {
     final days = viewModel.daysLeft(notebook);
     final title = notebook.notebook.title;
     return ListTile(
+      contentPadding: rowWithButton,
       leading: const Icon(LucideIcons.notebook),
       title: Text(title),
       subtitle: Text(
@@ -109,12 +113,13 @@ class _BinnedTile extends StatelessWidget {
             tooltip: 'Delete $title for good',
             icon: const Icon(LucideIcons.trash2),
             onPressed: () async {
-              final confirmed = await _confirm(
+              final confirmed = await ask(
                 context,
                 title: 'Delete for good?',
                 text:
                     '"$title" and all of its pages will be deleted. This '
                     'can\'t be undone.',
+                yes: 'Delete',
               );
               if (!confirmed || !context.mounted) return;
               await _tryOrTell(
@@ -128,31 +133,6 @@ class _BinnedTile extends StatelessWidget {
       ),
     );
   }
-}
-
-Future<bool> _confirm(
-  BuildContext context, {
-  required String title,
-  required String text,
-}) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: Text(text),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Delete'),
-        ),
-      ],
-    ),
-  );
-  return confirmed ?? false;
 }
 
 /// Runs [action]; if it fails, shows [failureMessage]. Returns whether it

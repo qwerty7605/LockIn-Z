@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,13 +11,27 @@ import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
+import '../../core/guide.dart';
+import '../../core/keyboard.dart';
+import '../../core/scan_reading_progress.dart';
+import '../../core/screen_title.dart';
 import '../../core/themes/app_theme.dart';
+import '../../core/try_or_tell.dart';
+import '../../core/while_on_screen.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/sheet.dart';
+import '../../backup/widgets/backup_questions.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
+import '../../handwriting/widgets/handwriting_sheet.dart';
 import '../../timer/widgets/study_timer.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'app_menu.dart';
+import 'cover_sheet.dart';
+import 'drag_to_folder.dart';
 import 'folder_widgets.dart';
+import 'home_guide.dart';
+import 'import_files.dart';
+import 'new_notebook_sheet.dart';
 import 'notebook_card.dart';
 import 'planner_setup.dart';
 import 'label_widgets.dart';
@@ -37,18 +50,37 @@ class NotebookListScreen extends StatefulWidget {
 class _NotebookListScreenState extends State<NotebookListScreen> {
   late final NotebookListViewModel _viewModel = context.read();
   late final AppLifecycleListener _lifecycle;
-  bool _openingFile = false;
+  bool _openingFiles = false;
   final _search = TextEditingController();
   bool _searching = false;
+
+  /// Keeps the search box when the bar around it gets a progress bar. A new
+  /// one would take the keyboard, even from under a notebook that opened.
+  final _searchBox = GlobalKey();
+
+  final _scaffold = GlobalKey<ScaffoldState>();
+  bool _isMenuOpen = false;
+
+  /// Where the things are that the guide lights, and whether it has to wait:
+  /// for the first questions, or because it shows already.
+  final _spots = GuideSpots();
+  bool _guideWaits = true;
 
   @override
   void initState() {
     super.initState();
-    _viewModel.addListener(_openWaitingFile);
+    _viewModel
+      ..addListener(_openWaitingFiles)
+      ..addListener(_showAround);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      // The app may have been opened with a file.
-      await _openWaitingFile();
-      await _askFirstQuestions();
+      try {
+        // The app may have been opened with a file.
+        await _openWaitingFiles();
+        await _askFirstQuestions();
+      } finally {
+        _guideWaits = false;
+      }
+      await _showAround();
     });
     _lifecycle = AppLifecycleListener(onPause: _viewModel.appPaused);
   }
@@ -57,50 +89,125 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   void dispose() {
     _lifecycle.dispose();
     _search.dispose();
-    _viewModel.removeListener(_openWaitingFile);
+    _viewModel
+      ..removeListener(_openWaitingFiles)
+      ..removeListener(_showAround);
     super.dispose();
   }
 
-  /// Imports the file another app opened with this one, if there's one.
-  Future<void> _openWaitingFile() async {
-    if (_openingFile || !mounted || !_viewModel.hasOpenedFile) return;
-    _openingFile = true;
+  /// Opens the files another app sent, if there are any.
+  Future<void> _openWaitingFiles() async {
+    if (_openingFiles || !mounted || !_viewModel.hasOpenedFiles) return;
+    _openingFiles = true;
+    // What was said before, such as about the last file, is over.
+    ScaffoldMessenger.of(context).clearSnackBars();
     try {
-      final file = await _tryOrTell(
-        context,
-        _viewModel.takeOpenedFile,
-        "Couldn't open the file.",
-      );
-      if (file == null || !mounted) return;
-      // A notebook may be open over the list.
-      context.go(Routes.notebooks);
-      await _openNotebookFile(context, file.path, file.name);
+      // More may come meanwhile.
+      while (mounted && _viewModel.hasOpenedFiles) {
+        await openSentFiles(context);
+      }
     } finally {
-      _openingFile = false;
+      _openingFiles = false;
     }
-    // Another may have come meanwhile.
-    await _openWaitingFile();
   }
 
-  /// The first time the app opens, asks for what it uses on the device,
-  /// then about Google Drive backup. Waits for the next time if a notebook
-  /// from a file opened over the list.
+  /// The first time the app opens, asks for what it uses on the device, then
+  /// whether to bring back a backup from before it was installed, and about
+  /// Google Drive backup. If there's nothing in the list then, a notebook to
+  /// try things in goes there. Waits for the next time if a notebook from a
+  /// file opened over the list.
   Future<void> _askFirstQuestions() async {
     if (!mounted) return;
     final router = GoRouter.of(context);
     bool isOnTop() => router.state.uri.path == Routes.notebooks;
     if (isOnTop() && await _viewModel.needsPermissions()) {
+      await _viewModel.appIsNew();
       await router.push<void>(Routes.permissionsPath);
       // It may keep files in the phone's folder now.
       unawaited(_viewModel.updatePhoneFolder());
     }
+    if (isOnTop()) {
+      final earlier = await _viewModel.takeEarlierBackup();
+      if (earlier != null && mounted && isOnTop()) {
+        final bringBack = await askAboutEarlierBackup(context, earlier);
+        if (!isOnTop()) return;
+        if (bringBack) {
+          // Going back leads here, not to a screen that wasn't opened.
+          await _visit(
+            router,
+            earlier.canRead
+                ? Routes.phoneRestorePath
+                : Routes.phoneRestorePickPath,
+          );
+          return _viewModel.addPracticeNotebook();
+        }
+      }
+    }
     if (isOnTop() && await _viewModel.takeDriveQuestion()) {
-      router.go(Routes.driveBackupPath);
+      await _visit(router, Routes.driveBackupPath);
+    }
+    if (isOnTop()) await _viewModel.addPracticeNotebook();
+  }
+
+  /// Shows the user around when the app is new, or when Help was asked to,
+  /// once there's nothing in front of the list.
+  Future<void> _showAround() async {
+    if (_guideWaits || !_viewModel.isGuideDue || !mounted) return;
+    if (_isMenuOpen || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    _guideWaits = true;
+    try {
+      final practice = await _viewModel.practiceNotebookId();
+      if (!mounted) return;
+      Notebook? lit() => _viewModel.shownNotebooks.firstOrNull;
+      final sawAll = await showGuide(
+        context,
+        spots: _spots,
+        steps: homeGuide(
+          // It may not be in the list yet.
+          isPractice: practice != null && (lit()?.id ?? practice) == practice,
+          openNotebook: () {
+            if (lit() case final notebook? when mounted) {
+              _open(context, Routes.notebook(notebook.id));
+            }
+          },
+        ),
+        take: _viewModel.takeGuide,
+      );
+      if (sawAll == false) await _viewModel.skipGuide();
+    } finally {
+      _guideWaits = false;
     }
   }
 
+  /// Opens [path] over the list, and waits until the list is in front again.
+  /// Waiting for [GoRouter.push] isn't enough: it never ends for pages left
+  /// with [GoRouter.go], such as the question about Google Drive.
+  static Future<void> _visit(GoRouter router, String path) async {
+    final back = Completer<void>();
+    var isAway = false;
+    void look() {
+      if (router.state.uri.path != Routes.notebooks) {
+        isAway = true;
+      } else if (isAway && !back.isCompleted) {
+        back.complete();
+      }
+    }
+
+    router.routerDelegate.addListener(look);
+    unawaited(router.push(path));
+    await back.future;
+    router.routerDelegate.removeListener(look);
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => WhileOnScreen(
+    onChanged: (isOnScreen) {
+      if (isOnScreen) unawaited(_showAround());
+    },
+    child: GuideScope(spots: _spots, child: _screen(context)),
+  );
+
+  Widget _screen(BuildContext context) {
     final viewModel = context.watch<NotebookListViewModel>();
     final isPhone = WindowSize.of(context) == WindowSize.compact;
     final folder = viewModel.folder;
@@ -118,21 +225,26 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
       body =
           results.isEmpty &&
               viewModel.noteMatches.isEmpty &&
-              viewModel.readingNotes == null
+              viewModel.readingNotes == null &&
+              viewModel.readingScans == null
           ? _Message(
               icon: LucideIcons.searchX,
               title: 'Nothing found',
               subtitle: viewModel.handwritingUnread
-                  ? "Some handwriting isn't searched yet: download its "
-                        'language in a notebook, under More options → '
-                        'Writing to text.'
+                  ? "Handwriting isn't searched yet."
+                  : null,
+              action: viewModel.handwritingUnread
+                  ? TextButton(
+                      onPressed: () => _searchHandwriting(context, viewModel),
+                      child: const Text('Search it'),
+                    )
                   : null,
             )
           : _LibraryGrid(
               folders: const [],
               notebooks: results,
               isPhone: isPhone,
-              after: _noteMatchSlivers(context, viewModel, isPhone: isPhone),
+              after: _noteMatchSlivers(context, viewModel),
             );
     } else if (viewModel.label case final label?) {
       final labelled = viewModel.labelledNotebooks;
@@ -166,6 +278,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         folders: viewModel.folders,
         notebooks: viewModel.shownNotebooks,
         isPhone: isPhone,
+        showsPath: folder != null && !_searching,
       );
     }
 
@@ -173,12 +286,16 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         viewModel.isImporting || viewModel.isExporting || viewModel.isBackingUp;
     final selecting = viewModel.isSelecting;
     return PopScope(
-      // Back lets go of what's picked, leaves a search, then goes up a
-      // folder, before leaving the app.
-      canPop: folder == null && !_searching && !selecting,
+      // Back closes the menu, lets go of what's picked, leaves a search, then
+      // goes up a folder, before leaving the app. Android 16 asks before Back
+      // is used whether the app wants it, and Flutter doesn't say so for a
+      // drawer by itself.
+      canPop: folder == null && !_searching && !selecting && !_isMenuOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (selecting) {
+        if (_isMenuOpen) {
+          _scaffold.currentState?.closeDrawer();
+        } else if (selecting) {
           viewModel.clearSelection();
         } else if (_searching) {
           _stopSearching();
@@ -187,6 +304,8 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         }
       },
       child: Scaffold(
+        key: _scaffold,
+        onDrawerChanged: (isOpen) => setState(() => _isMenuOpen = isOpen),
         appBar: selecting
             ? _selectionBar(context, viewModel, isPhone: isPhone)
             : AppBar(
@@ -197,26 +316,40 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                         icon: const Icon(LucideIcons.arrowLeft),
                       )
                     : Builder(
-                        builder: (context) => IconButton(
-                          tooltip: 'Menu',
-                          icon: const Icon(LucideIcons.menu),
-                          onPressed: viewModel.isImporting
-                              ? null
-                              : Scaffold.of(context).openDrawer,
+                        builder: (context) => Center(
+                          child: GuideSpot(
+                            HomeSpot.menu,
+                            child: IconButton(
+                              tooltip: 'Menu',
+                              icon: const Icon(LucideIcons.menu),
+                              onPressed: viewModel.isImporting
+                                  ? null
+                                  : Scaffold.of(context).openDrawer,
+                            ),
+                          ),
                         ),
                       ),
                 title: _searching
-                    ? TextField(
-                        controller: _search,
-                        autofocus: true,
-                        textInputAction: TextInputAction.search,
-                        decoration: const InputDecoration(
-                          hintText: 'Search notebooks and notes',
-                          border: InputBorder.none,
+                    ? WhileOnScreen(
+                        key: _searchBox,
+                        onChanged: viewModel.setSearchShows,
+                        child: TextField(
+                          controller: _search,
+                          autofocus: true,
+                          textInputAction: TextInputAction.search,
+                          decoration: const InputDecoration(
+                            hintText: 'Search notebooks and notes',
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                          onChanged: viewModel.setSearch,
                         ),
-                        onChanged: viewModel.setSearch,
                       )
-                    : Text(folder?.name ?? 'LockIn Z'),
+                    : folder == null
+                    ? const ScreenTitle('LockIn Z')
+                    : Text(folder.name),
                 actions: [
                   if (!_searching) const StudyTimerButton(),
                   // Tablets have room to show the parts of the app by name; phones
@@ -224,12 +357,12 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                   if (!_searching && !isPhone) ...[
                     _PlaceButton(
                       icon: LucideIcons.calendarDays,
-                      label: 'Planner',
+                      label: 'Calendar',
                       onPressed: () => context.go(Routes.plannerPath),
                     ),
                     _PlaceButton(
                       icon: LucideIcons.chartColumn,
-                      label: 'Study time',
+                      label: 'Time studied',
                       onPressed: () => context.go(Routes.statsPath),
                     ),
                     _PlaceButton(
@@ -239,7 +372,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                     ),
                   ] else if (!_searching)
                     IconButton(
-                      tooltip: 'Planner',
+                      tooltip: 'Calendar',
                       icon: const Icon(LucideIcons.calendarDays),
                       onPressed: () => context.go(Routes.plannerPath),
                     ),
@@ -270,7 +403,6 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                         ),
                     ],
                   ),
-                  const SizedBox(width: 8),
                 ],
                 bottom: busy
                     ? const PreferredSize(
@@ -281,40 +413,45 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               ),
         drawer: AppMenu(
           screen: context,
-          canBackUpEverything:
-              viewModel.notebooks.isNotEmpty &&
-              !viewModel.isExporting &&
-              !viewModel.isImporting,
-          onBackUpEverything: () =>
-              _backUpEverything(context, _boundsOf(context)),
+          backupFails: viewModel.phoneBackupFails,
         ),
-        body: Column(
-          children: [
-            if (viewModel.offersBackup) _BackupOffer(viewModel: viewModel),
-            if (!_searching && viewModel.library.labels.isNotEmpty)
-              _LabelBar(viewModel: viewModel),
-            if (folder != null && !_searching && viewModel.label == null)
-              _FolderPath(viewModel: viewModel),
-            Expanded(child: body),
-          ],
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Column(
+            children: [
+              if (viewModel.offersBackup) _BackupOffer(viewModel: viewModel),
+              if (!_searching && viewModel.library.labels.isNotEmpty)
+                _LabelBar(viewModel: viewModel),
+              if (folder != null && !_searching && viewModel.label == null)
+                _FolderPath(viewModel: viewModel),
+              Expanded(child: body),
+              if (viewModel.isSearching)
+                _ScansBeingRead(viewModel.readingScans),
+            ],
+          ),
         ),
-        // Phones get the compact button; tablets have room for a label.
-        floatingActionButton: selecting
+        // Phones get the compact button; tablets have room for a label. It
+        // would cover what's found.
+        floatingActionButton: selecting || _searching
             ? null
-            : isPhone
-            ? FloatingActionButton(
-                tooltip: 'Create',
-                onPressed: viewModel.isImporting
-                    ? null
-                    : () => _showCreateMenu(context),
-                child: const Icon(LucideIcons.plus),
-              )
-            : FloatingActionButton.extended(
-                onPressed: viewModel.isImporting
-                    ? null
-                    : () => _showCreateMenu(context),
-                icon: const Icon(LucideIcons.plus),
-                label: const Text('Create'),
+            : GuideSpot(
+                HomeSpot.create,
+                child: isPhone
+                    ? FloatingActionButton(
+                        tooltip: 'Create',
+                        onPressed: viewModel.isImporting
+                            ? null
+                            : () => _showCreateMenu(context),
+                        child: const Icon(LucideIcons.plus),
+                      )
+                    : FloatingActionButton.extended(
+                        onPressed: viewModel.isImporting
+                            ? null
+                            : () => _showCreateMenu(context),
+                        icon: const Icon(LucideIcons.plus),
+                        label: const Text('Create'),
+                      ),
               ),
       ),
     );
@@ -353,6 +490,16 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
             showCoverSheet(context, oneNotebook);
           },
         ),
+      if (notebooks.length == 2 && count == 2)
+        (
+          icon: LucideIcons.columns2,
+          label: 'Open both',
+          onPressed: () {
+            final [first, second] = [...notebooks];
+            viewModel.clearSelection();
+            context.go(Routes.notebook(first, beside: second));
+          },
+        ),
       (
         icon: LucideIcons.folderInput,
         label: 'Move to',
@@ -370,7 +517,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         onPressed: viewModel.clearSelection,
         icon: const Icon(LucideIcons.x),
       ),
-      title: Text('$count selected'),
+      title: ScreenTitle('$count selected'),
       actions: [
         for (final (:icon, :label, :onPressed) in actions)
           // Tablets have room to name what each does.
@@ -385,7 +532,6 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                 label: Text(label),
               ),
             ),
-        const SizedBox(width: 8),
       ],
     );
   }
@@ -418,7 +564,8 @@ class _PlaceButton extends StatelessWidget {
   );
 }
 
-/// The labels, to show the notebooks with one from every folder.
+/// The labels, to show the notebooks with one from every folder, and a way
+/// to edit them.
 class _LabelBar extends StatelessWidget {
   const _LabelBar({required this.viewModel});
 
@@ -431,7 +578,10 @@ class _LabelBar extends StatelessWidget {
       height: 52,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: EdgeInsets.symmetric(
+          horizontal: sideMargin(context),
+          vertical: 6,
+        ),
         children: [
           for (final label in viewModel.library.sortedLabels)
             Padding(
@@ -444,6 +594,12 @@ class _LabelBar extends StatelessWidget {
                     viewModel.showLabel(value ? label.id : null),
               ),
             ),
+          ActionChip(
+            avatar: const Icon(LucideIcons.pencil),
+            label: const Text('Edit'),
+            tooltip: 'Rename, recolor or delete labels',
+            onPressed: () => showLabelEditor(context),
+          ),
         ],
       ),
     );
@@ -467,7 +623,7 @@ class _BackupOffer extends StatelessWidget {
     } on DriveBackupException catch (error) {
       tell(driveBackupProblemText(error.problem));
     } catch (error, stackTrace) {
-      _report(error, stackTrace);
+      reportError(error, stackTrace);
       tell("Couldn't back up to Google Drive.");
     }
   }
@@ -494,7 +650,7 @@ class _BackupOffer extends StatelessWidget {
 }
 
 /// Where the folder being shown is, from the home screen down. Tapping a
-/// step goes there.
+/// step goes there, and cards dragged onto one move there.
 class _FolderPath extends StatelessWidget {
   const _FolderPath({required this.viewModel});
 
@@ -513,7 +669,8 @@ class _FolderPath extends StatelessWidget {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         reverse: true,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        // The buttons have room around their words already.
+        padding: EdgeInsets.symmetric(horizontal: sideMargin(context) - 12),
         child: Row(
           children: [
             for (final (index, (id, name)) in steps.indexed) ...[
@@ -523,12 +680,30 @@ class _FolderPath extends StatelessWidget {
                   size: 16,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
-              TextButton(
-                onPressed: index == steps.length - 1
-                    ? null
-                    : () => viewModel.openFolder(id),
-                child: Text(name),
-              ),
+              if (index == steps.length - 1)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    disabledForegroundColor: theme.colorScheme.onSurface,
+                  ),
+                  onPressed: null,
+                  child: Text(name),
+                )
+              else
+                DropPlace(
+                  onDrop: () => _moveSelectedTo(context, id),
+                  builder: (context, isOver) => TextButton(
+                    style: TextButton.styleFrom(
+                      backgroundColor: isOver
+                          ? theme.colorScheme.primaryContainer
+                          : null,
+                      foregroundColor: isOver
+                          ? theme.colorScheme.onPrimaryContainer
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                    onPressed: () => viewModel.openFolder(id),
+                    child: Text(name),
+                  ),
+                ),
             ],
           ],
         ),
@@ -538,11 +713,13 @@ class _FolderPath extends StatelessWidget {
 }
 
 /// Folders first, then notebooks, in a grid sized for phone or tablet.
-class _LibraryGrid extends StatelessWidget {
+/// Holding one picks it, and dragging it on takes what's picked to a folder.
+class _LibraryGrid extends StatefulWidget {
   const _LibraryGrid({
     required this.folders,
     required this.notebooks,
     required this.isPhone,
+    this.showsPath = false,
     this.after = const [],
   });
 
@@ -550,18 +727,61 @@ class _LibraryGrid extends StatelessWidget {
   final List<Notebook> notebooks;
   final bool isPhone;
 
+  /// Whether the way back to the home screen shows above it.
+  final bool showsPath;
+
   /// What comes below the grid, as slivers.
   final List<Widget> after;
 
   @override
+  State<_LibraryGrid> createState() => _LibraryGridState();
+}
+
+class _LibraryGridState extends State<_LibraryGrid> {
+  bool _dragging = false;
+
+  void _setDragging(bool value) {
+    if (mounted) setState(() => _dragging = value);
+  }
+
+  /// [card], to hold and drag if there's a folder to drop it on. What's
+  /// dragged is faint where it was.
+  Widget _draggable({
+    required Key key,
+    required bool canDrag,
+    required bool selected,
+    required VoidCallback onHeld,
+    required Widget pile,
+    required Widget card,
+  }) {
+    if (!canDrag) return KeyedSubtree(key: key, child: card);
+    return HoldToDrag(
+      key: key,
+      onHeld: onHeld,
+      onDragging: _setDragging,
+      pile: pile,
+      child: AnimatedOpacity(
+        opacity: _dragging && selected ? 0.4 : 1,
+        duration: const Duration(milliseconds: 150),
+        child: card,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final _LibraryGrid(:folders, :notebooks, :isPhone, :showsPath, :after) =
+        widget;
     final viewModel = context.read<NotebookListViewModel>();
     final library = viewModel.library;
     final selecting = viewModel.isSelecting;
-    final spacing = isPhone ? 12.0 : 24.0;
+    final canDrag = folders.isNotEmpty || showsPath;
+    final spacing = sideMargin(context);
     const cardRatio = 0.72;
     final itemCount = folders.length + notebooks.length;
     return CustomScrollView(
+      // What a search found is under the keyboard otherwise.
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         if (itemCount > 0)
           SliverPadding(
@@ -575,7 +795,7 @@ class _LibraryGrid extends StatelessWidget {
                       childAspectRatio: cardRatio,
                     )
                   : SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 220,
+                      maxCrossAxisExtent: 212,
                       mainAxisSpacing: spacing,
                       crossAxisSpacing: spacing,
                       childAspectRatio: cardRatio,
@@ -584,80 +804,142 @@ class _LibraryGrid extends StatelessWidget {
               itemBuilder: (context, index) {
                 if (index < folders.length) {
                   final folder = folders[index];
-                  return FolderCard(
+                  final selected = viewModel.isFolderSelected(folder.id);
+                  return _draggable(
                     key: ValueKey('folder ${folder.id}'),
-                    folder: folder,
-                    notebookCount: viewModel.notebookCountIn(folder.id),
-                    folderCount: library.foldersIn(folder.id).length,
-                    onOpen: selecting
-                        ? () => viewModel.toggleFolder(folder.id)
-                        : () => viewModel.openFolder(folder.id),
-                    onRename: () => _renameFolder(context, folder),
-                    onColor: () => _recolorFolder(context, folder),
-                    onMove: () => _moveFolder(context, folder),
-                    onDelete: () => _deleteFolder(context, folder),
-                    onSelect: () => viewModel.toggleFolder(folder.id),
-                    selecting: selecting,
-                    selected: viewModel.isFolderSelected(folder.id),
+                    canDrag: canDrag,
+                    selected: selected,
+                    onHeld: () => viewModel.pickFolder(folder.id),
+                    pile: DragPile(viewModel: viewModel, folder: folder),
+                    card: DropPlace(
+                      // A folder doesn't go in itself.
+                      takes: !selected,
+                      onDrop: () => _moveSelectedTo(context, folder.id),
+                      builder: (context, isOver) => FolderCard(
+                        folder: folder,
+                        notebookCount: viewModel.notebookCountIn(folder.id),
+                        folderCount: library.foldersIn(folder.id).length,
+                        onOpen: selecting
+                            ? () => viewModel.toggleFolder(folder.id)
+                            : () => viewModel.openFolder(folder.id),
+                        onRename: () => _renameFolder(context, folder),
+                        onColor: () => _recolorFolder(context, folder),
+                        onMove: () => _moveFolder(context, folder),
+                        onDelete: () => _deleteFolder(context, folder),
+                        onSelect: () => viewModel.toggleFolder(folder.id),
+                        canDrag: canDrag,
+                        isUnderDrag: isOver,
+                        selecting: selecting,
+                        selected: selected,
+                      ),
+                    ),
                   );
                 }
                 final notebook = notebooks[index - folders.length];
-                return NotebookCard(
+                final selected = viewModel.isNotebookSelected(notebook.id);
+                Widget lit(Widget card) => index == folders.length
+                    ? GuideSpot(HomeSpot.notebook, child: card)
+                    : card;
+                return _draggable(
                   key: ValueKey(notebook.id),
-                  notebook: notebook,
-                  pinned: library.isPinned(notebook.id),
-                  onOpen: selecting
-                      ? () => viewModel.toggleNotebook(notebook.id)
-                      : () => context.go(Routes.notebook(notebook.id)),
-                  onSelect: () => viewModel.toggleNotebook(notebook.id),
-                  selecting: selecting,
-                  selected: viewModel.isNotebookSelected(notebook.id),
-                  onShare: (origin) =>
-                      _shareNotebook(context, notebook, origin),
-                  onRename: () => _renameNotebook(context, notebook),
-                  onMove: () => _moveNotebook(context, notebook),
-                  onPin: () => _tryOrTell(
-                    context,
-                    () => viewModel.setPinned(
-                      notebook.id,
-                      !library.isPinned(notebook.id),
+                  canDrag: canDrag,
+                  selected: selected,
+                  onHeld: () => viewModel.pickNotebook(notebook.id),
+                  pile: DragPile(viewModel: viewModel, notebook: notebook),
+                  card: lit(
+                    NotebookCard(
+                      notebook: notebook,
+                      pinned: library.isPinned(notebook.id),
+                      onOpen: selecting
+                          ? () => viewModel.toggleNotebook(notebook.id)
+                          : () => _open(context, Routes.notebook(notebook.id)),
+                      onSelect: () => viewModel.toggleNotebook(notebook.id),
+                      canDrag: canDrag,
+                      selecting: selecting,
+                      selected: selected,
+                      onShare: (origin) =>
+                          _shareNotebook(context, notebook, origin),
+                      onRename: () => _renameNotebook(context, notebook),
+                      onMove: () => _moveNotebook(context, notebook),
+                      onPin: () => tryOrTell(
+                        context,
+                        () => viewModel.setPinned(
+                          notebook.id,
+                          !library.isPinned(notebook.id),
+                        ),
+                        "Couldn't pin the notebook.",
+                      ),
+                      onDelete: () => _deleteNotebook(context, notebook),
+                      onLabels: () => showNotebookLabels(context, notebook),
+                      onCover: () => showCoverSheet(context, notebook),
+                      labels: library.labelsOf(notebook.id),
+                      cover: library.coverOf(notebook.id),
+                      coverPicturePath: switch (library
+                          .coverOf(notebook.id)
+                          .pictureId) {
+                        final id? => viewModel.coverPath(id),
+                        null => null,
+                      },
                     ),
-                    "Couldn't pin the notebook.",
                   ),
-                  onDelete: () => _deleteNotebook(context, notebook),
-                  onLabels: () => showNotebookLabels(context, notebook),
-                  onCover: () => showCoverSheet(context, notebook),
-                  labels: library.labelsOf(notebook.id),
-                  cover: library.coverOf(notebook.id),
-                  coverPicturePath: switch (library
-                      .coverOf(notebook.id)
-                      .pictureId) {
-                    final id? => viewModel.coverPath(id),
-                    null => null,
-                  },
                 );
               },
             ),
           ),
         ...after,
         // Keeps the end clear of the floating button.
-        const SliverToBoxAdapter(child: SizedBox(height: 96)),
+        SliverToBoxAdapter(
+          child: SizedBox(height: 96 + MediaQuery.paddingOf(context).bottom),
+        ),
       ],
     );
   }
+}
+
+/// Says, below what's found, how far reading the scanned pages has come. It
+/// comes and goes without moving the list.
+class _ScansBeingRead extends StatelessWidget {
+  const _ScansBeingRead(this.progress);
+
+  final ({int done, int total})? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = this.progress;
+    if (progress == null || progress.total == 0) return const SizedBox.shrink();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Divider(height: 1),
+        Padding(
+          padding:
+              const EdgeInsets.fromLTRB(16, 8, 16, 12) +
+              EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+          child: ScanReadingProgress(progress),
+        ),
+      ],
+    );
+  }
+}
+
+/// Opens the notebook at [path]. A search is still there after it, but not
+/// its keyboard, which would cover what was found.
+void _open(BuildContext context, String path) {
+  closeKeyboard();
+  context.go(path);
 }
 
 /// Pages whose words have what's searched for, under the notebooks found
 /// by name.
 List<Widget> _noteMatchSlivers(
   BuildContext context,
-  NotebookListViewModel viewModel, {
-  required bool isPhone,
-}) {
+  NotebookListViewModel viewModel,
+) {
   final theme = Theme.of(context);
   final matches = viewModel.noteMatches;
   final reading = viewModel.readingNotes;
-  final side = isPhone ? 12.0 : 24.0;
+  final scans = viewModel.readingScans;
+  final side = sideMargin(context);
   return [
     SliverPadding(
       padding: EdgeInsets.fromLTRB(side, 8, side, 4),
@@ -692,7 +974,11 @@ List<Widget> _noteMatchSlivers(
         padding: EdgeInsets.symmetric(horizontal: side, vertical: 8),
         sliver: SliverToBoxAdapter(
           child: Text(
-            'No pages with that.',
+            scans == null
+                ? 'No pages with that.'
+                : scans.total == 0
+                ? 'Looking…'
+                : 'Nothing yet.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -724,8 +1010,14 @@ List<Widget> _noteMatchSlivers(
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-          onTap: () =>
-              context.go(Routes.notebookAt(match.notebookId, match.pageIndex)),
+          onTap: () => _open(
+            context,
+            Routes.notebookAt(
+              match.notebookId,
+              match.pageIndex,
+              find: viewModel.search.trim(),
+            ),
+          ),
         );
       },
     ),
@@ -733,28 +1025,59 @@ List<Widget> _noteMatchSlivers(
       SliverPadding(
         padding: EdgeInsets.fromLTRB(side, 8, side, 0),
         sliver: SliverToBoxAdapter(
-          child: Text(
-            "Some handwriting isn't searched yet: download its language in "
-            'a notebook, under More options → Writing to text.',
-            style: theme.textTheme.bodySmall,
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  "Handwriting isn't searched yet.",
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              TextButton(
+                onPressed: () => _searchHandwriting(context, viewModel),
+                child: const Text('Search it'),
+              ),
+            ],
           ),
         ),
       ),
   ];
 }
 
+/// Asks for what it takes to search handwriting too, then does.
+Future<void> _searchHandwriting(
+  BuildContext context,
+  NotebookListViewModel viewModel,
+) async {
+  final canRead = await showHandwritingSheet(
+    context,
+    why: 'To search what you wrote by hand,',
+  );
+  if (canRead == true) await viewModel.startSearching();
+}
+
 class _Message extends StatelessWidget {
-  const _Message({required this.icon, required this.title, this.subtitle});
+  const _Message({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.action,
+  });
 
   final IconData icon;
   final String title;
   final String? subtitle;
 
+  /// A button under them.
+  final Widget? action;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final covers = CoverColors.of(context);
     return Center(
-      child: Padding(
+      // The keyboard leaves little room on a phone on its side.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -762,15 +1085,15 @@ class _Message extends StatelessWidget {
             Container(
               width: 112,
               height: 112,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [AppTheme.blush, AppTheme.lilac],
+                  colors: [covers.pairs[1].$1, covers.pairs[1].$2],
                 ),
               ),
-              child: Icon(icon, size: 48, color: const Color(0xFF3B2449)),
+              child: Icon(icon, size: 48, color: covers.ink),
             ),
             const SizedBox(height: 24),
             Text(
@@ -790,6 +1113,10 @@ class _Message extends StatelessWidget {
                 ),
               ),
             ],
+            if (action case final action?) ...[
+              const SizedBox(height: 8),
+              action,
+            ],
           ],
         ),
       ),
@@ -799,15 +1126,19 @@ class _Message extends StatelessWidget {
 
 Future<void> _createNotebook(BuildContext context) async {
   final viewModel = context.read<NotebookListViewModel>();
-  final name = await showNotebookNameDialog(
+  final start = await viewModel.notebookStart();
+  final designs = await viewModel.designs();
+  if (!context.mounted) return;
+  final created = await showNewNotebookSheet(
     context,
-    title: 'New notebook',
-    confirmLabel: 'Create',
+    start: start,
+    designs: designs,
+    loadDesign: viewModel.designContent,
   );
-  if (name == null || !context.mounted) return;
-  final notebook = await _tryOrTell(
+  if (created == null || !context.mounted) return;
+  final notebook = await tryOrTell(
     context,
-    () => viewModel.createNotebook(name),
+    () => viewModel.createNotebook(created.name, start: created.start),
     "Couldn't create the notebook.",
   );
   if (notebook != null && context.mounted) {
@@ -824,7 +1155,7 @@ Future<void> _createPlanner(BuildContext context) async {
     spreads: WindowSize.of(context) != WindowSize.compact,
   );
   if (setup == null || !context.mounted) return;
-  final notebook = await _tryOrTell(
+  final notebook = await tryOrTell(
     context,
     () => viewModel.createPlanner(setup.title, setup.pages),
     "Couldn't create the planner.",
@@ -834,14 +1165,13 @@ Future<void> _createPlanner(BuildContext context) async {
   }
 }
 
-enum _CreateAction { notebook, planner, folder, pdf, notebookFile }
+enum _CreateAction { notebook, planner, folder, pdf, scan, notebookFile }
 
-/// What the + button makes: a notebook, a folder, or a notebook from a PDF
-/// or a notebook file, in the folder being shown.
+/// What the + button makes: a notebook, a folder, or a notebook from a PDF,
+/// photos or a notebook file, in the folder being shown.
 Future<void> _showCreateMenu(BuildContext context) async {
-  final action = await showModalBottomSheet<_CreateAction>(
-    context: context,
-    showDragHandle: true,
+  final action = await showSheet<_CreateAction>(
+    context,
     builder: (context) => SafeArea(
       // Phones on their side may not fit every choice.
       child: SingleChildScrollView(
@@ -874,6 +1204,12 @@ Future<void> _showCreateMenu(BuildContext context) async {
                 'Write on a PDF',
               ),
               (
+                _CreateAction.scan,
+                LucideIcons.scanText,
+                'Scan pages',
+                'Turn photos of handouts and notes into pages',
+              ),
+              (
                 _CreateAction.notebookFile,
                 LucideIcons.folderOpen,
                 'Open notebook file',
@@ -901,10 +1237,20 @@ Future<void> _showCreateMenu(BuildContext context) async {
     case _CreateAction.folder:
       await _createFolder(context);
     case _CreateAction.pdf:
-      await _importPdf(context);
+      await importPdf(context);
+    case _CreateAction.scan:
+      await _scanPages(context);
     case _CreateAction.notebookFile:
-      await _pickNotebookFile(context);
+      await pickNotebookFile(context);
   }
+}
+
+/// Lets the user photograph pages, which then open as a new notebook.
+Future<void> _scanPages(BuildContext context) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final router = GoRouter.of(context);
+  await tryOrTell(context, viewModel.startScan, "Couldn't start.");
+  unawaited(router.push(Routes.scanPath));
 }
 
 Future<void> _createFolder(BuildContext context) async {
@@ -916,7 +1262,7 @@ Future<void> _createFolder(BuildContext context) async {
     hint: Folder.defaultName,
   );
   if (name == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.createFolder(name),
     "Couldn't create the folder.",
@@ -933,7 +1279,7 @@ Future<void> _renameFolder(BuildContext context, Folder folder) async {
     hint: Folder.defaultName,
   );
   if (name == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.renameFolder(folder.id, name),
     "Couldn't rename the folder.",
@@ -944,7 +1290,7 @@ Future<void> _recolorFolder(BuildContext context, Folder folder) async {
   final viewModel = context.read<NotebookListViewModel>();
   final color = await pickFolderColor(context, current: folder.shownColor);
   if (color == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.setFolderColor(folder.id, color),
     "Couldn't change the folder's color.",
@@ -960,7 +1306,7 @@ Future<void> _moveFolder(BuildContext context, Folder folder) async {
     moving: {folder.id},
   );
   if (target == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.moveFolder(folder.id, target.folderId),
     "Couldn't move the folder.",
@@ -976,7 +1322,7 @@ Future<void> _deleteFolder(BuildContext context, Folder folder) async {
     movesTo: parent == null ? 'Home' : '"${parent.name}"',
   );
   if (!confirmed || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.deleteFolder(folder.id),
     "Couldn't delete the folder.",
@@ -991,7 +1337,7 @@ Future<void> _moveNotebook(BuildContext context, Notebook notebook) async {
     from: MoveTarget.of(viewModel.library.folderOf(notebook.id)),
   );
   if (target == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.moveNotebook(notebook.id, target.folderId),
     "Couldn't move the notebook.",
@@ -1011,12 +1357,42 @@ Future<void> _moveSelected(BuildContext context) async {
     moving: viewModel.selectedFolders,
   );
   if (target == null || !context.mounted) return;
+  await _moveSelectedTo(context, target.folderId);
+}
+
+/// Moves the notebooks and folders picked into [folderId], or to the home
+/// screen for null, with Undo.
+Future<void> _moveSelectedTo(BuildContext context, String? folderId) async {
+  final viewModel = context.read<NotebookListViewModel>();
+  final messenger = ScaffoldMessenger.of(context);
   final count = viewModel.selectedCount;
-  await _tryOrTell(
+  final place = viewModel.library.folders[folderId]?.name ?? 'Home';
+  final were = await tryOrTell(
     context,
-    () => viewModel.moveSelected(target.folderId),
+    () => viewModel.moveSelected(folderId),
     count == 1 ? "Couldn't move it." : "Couldn't move them.",
   );
+  if (were == null) return;
+  String some(int count, String one) =>
+      count == 1 ? '1 $one' : '$count ${one}s';
+  final what = [
+    if (were.folders.length case final folders when folders > 0)
+      some(folders, 'folder'),
+    if (were.notebooks.length case final notebooks when notebooks > 0)
+      some(notebooks, 'notebook'),
+  ].join(' and ');
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text('Moved $what to $place.'),
+        persist: false,
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => viewModel.putBack(were),
+        ),
+      ),
+    );
 }
 
 /// Deletes the notebooks and folders picked: notebooks go to Recently
@@ -1036,7 +1412,7 @@ Future<void> _deleteSelected(BuildContext context) async {
     );
     if (!confirmed || !context.mounted) return;
   }
-  final binned = await _tryOrTell(
+  final binned = await tryOrTell(
     context,
     viewModel.deleteSelected,
     "Couldn't delete them.",
@@ -1058,160 +1434,6 @@ Future<void> _deleteSelected(BuildContext context) async {
   );
 }
 
-const _pdfFiles = XTypeGroup(
-  label: 'PDF',
-  extensions: ['pdf'],
-  mimeTypes: ['application/pdf'],
-  uniformTypeIdentifiers: ['com.adobe.pdf'],
-);
-
-Future<void> _importPdf(BuildContext context) async {
-  final viewModel = context.read<NotebookListViewModel>();
-  final file = await _tryOrTell(
-    context,
-    () => openFile(acceptedTypeGroups: const [_pdfFiles]),
-    "Couldn't open the file picker.",
-  );
-  if (file == null || !context.mounted) return;
-  final messenger = ScaffoldMessenger.of(context);
-  var failed = false;
-  final notebook = await _tryOrTell(
-    context,
-    () => viewModel.importPdf(file.path, fileName: file.name),
-    "Couldn't import the PDF.",
-    onError: () => failed = true,
-  );
-  if (failed) return;
-  if (notebook == null) {
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          "${file.name} couldn't be opened. It may be damaged or locked "
-          'with a password.',
-        ),
-      ),
-    );
-  } else if (context.mounted) {
-    context.go(Routes.notebook(notebook.id));
-  }
-}
-
-const _notebookFiles = XTypeGroup(
-  label: 'LockIn Z notebooks',
-  extensions: [NotebookFile.extension],
-  mimeTypes: NotebookFile.mimeTypes,
-  // iOS has no type for notebook files until the app declares one.
-  uniformTypeIdentifiers: ['public.data'],
-);
-
-Future<void> _pickNotebookFile(BuildContext context) async {
-  final file = await _tryOrTell(
-    context,
-    () => openFile(acceptedTypeGroups: const [_notebookFiles]),
-    "Couldn't open the file picker.",
-  );
-  if (file == null || !context.mounted) return;
-  await _openNotebookFile(context, file.path, file.name);
-}
-
-/// Imports the notebook file at [path], called [name], asking first what to
-/// do with notebooks that are here already. Opens the notebook if it's one.
-Future<void> _openNotebookFile(
-  BuildContext context,
-  String path,
-  String name,
-) async {
-  final viewModel = context.read<NotebookListViewModel>();
-  final messenger = ScaffoldMessenger.of(context);
-  void tell(String message) =>
-      messenger.showSnackBar(SnackBar(content: Text(message)));
-  void explain(NotebookFileException error) => tell(switch (error.problem) {
-    NotebookFileProblem.tooNew =>
-      '$name was made with a newer version of LockIn Z. Update the app '
-          'to open it.',
-    NotebookFileProblem.unreadable =>
-      "$name couldn't be opened. It may be damaged, or not a LockIn Z "
-          'notebook file.',
-  });
-
-  final NotebookFileSummary summary;
-  try {
-    summary = await viewModel.readNotebookFile(path);
-  } on NotebookFileException catch (error) {
-    explain(error);
-    return;
-  } catch (error, stackTrace) {
-    _report(error, stackTrace);
-    tell("Couldn't open $name.");
-    return;
-  }
-  if (summary.notebooks.isEmpty) {
-    tell('$name has no notebooks in it.');
-    return;
-  }
-  var existing = ExistingNotebooks.keepBoth;
-  if (summary.existing.isNotEmpty) {
-    if (!context.mounted) return;
-    final choice = await askAboutExistingNotebooks(context, summary.existing);
-    if (choice == null) return;
-    existing = choice;
-  }
-  final List<Notebook> notebooks;
-  try {
-    notebooks = await viewModel.importNotebookFile(path, existing: existing);
-  } on NotebookFileException catch (error) {
-    explain(error);
-    return;
-  } catch (error, stackTrace) {
-    _report(error, stackTrace);
-    tell("Couldn't import $name.");
-    return;
-  }
-  final count = notebooks.length == 1
-      ? '1 notebook'
-      : '${notebooks.length} notebooks';
-  if (summary.hasSettings) {
-    tell(
-      summary.hasStickers
-          ? 'Restored $count, your stickers, and your pen and color settings.'
-          : 'Restored $count and your pen and color settings.',
-    );
-  } else if (notebooks case [final notebook] when context.mounted) {
-    context.go(Routes.notebook(notebook.id));
-  } else {
-    tell('Imported $count.');
-  }
-}
-
-/// Writes every notebook and the settings to a backup file, then shares it
-/// from [origin], where the share sheet points on tablets.
-Future<void> _backUpEverything(BuildContext context, Rect origin) async {
-  final viewModel = context.read<NotebookListViewModel>();
-  final path = await _tryOrTell(
-    context,
-    viewModel.backUpEverything,
-    "Couldn't make the backup.",
-  );
-  if (path == null || !context.mounted) return;
-  await _tryOrTell(
-    context,
-    () => SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(path, mimeType: NotebookFile.mimeType)],
-        subject: 'LockIn Z backup',
-        sharePositionOrigin: origin,
-      ),
-    ),
-    "Couldn't share the backup.",
-  );
-}
-
-/// Where the widget of [context] is on the screen.
-Rect _boundsOf(BuildContext context) {
-  final box = context.findRenderObject()! as RenderBox;
-  return box.localToGlobal(Offset.zero) & box.size;
-}
-
 Future<void> _renameNotebook(BuildContext context, Notebook notebook) async {
   final viewModel = context.read<NotebookListViewModel>();
   final name = await showNotebookNameDialog(
@@ -1221,30 +1443,40 @@ Future<void> _renameNotebook(BuildContext context, Notebook notebook) async {
     initialName: notebook.title,
   );
   if (name == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => viewModel.renameNotebook(notebook.id, name),
     "Couldn't rename the notebook.",
   );
 }
 
+/// Asks what to share [notebook] as, then offers it to other apps.
 Future<void> _shareNotebook(
   BuildContext context,
   Notebook notebook,
   Rect origin,
 ) async {
   final viewModel = context.read<NotebookListViewModel>();
-  final path = await _tryOrTell(
+  final asPdf = await showSheet<bool>(context, builder: _shareChoices);
+  if (asPdf == null || !context.mounted) return;
+  final path = await tryOrTell(
     context,
-    () => viewModel.exportNotebook(notebook.id),
-    "Couldn't make the notebook file.",
+    () => asPdf
+        ? viewModel.exportPdf(notebook)
+        : viewModel.exportNotebook(notebook.id),
+    asPdf ? "Couldn't make the PDF." : "Couldn't make the notebook file.",
   );
   if (path == null || !context.mounted) return;
-  await _tryOrTell(
+  await tryOrTell(
     context,
     () => SharePlus.instance.share(
       ShareParams(
-        files: [XFile(path, mimeType: NotebookFile.mimeType)],
+        files: [
+          XFile(
+            path,
+            mimeType: asPdf ? 'application/pdf' : NotebookFile.mimeType,
+          ),
+        ],
         subject: notebook.title,
         sharePositionOrigin: origin,
       ),
@@ -1253,10 +1485,39 @@ Future<void> _shareNotebook(
   );
 }
 
+/// What a notebook can be shared as: true for a PDF, false for a file only
+/// this app opens.
+Widget _shareChoices(BuildContext context) => SafeArea(
+  child: SingleChildScrollView(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SheetTitle('Share this notebook'),
+        ListTile(
+          leading: const Icon(LucideIcons.fileText),
+          title: const Text('As a PDF'),
+          subtitle: const Text('Anyone can open it or print it.'),
+          onTap: () => Navigator.pop(context, true),
+        ),
+        ListTile(
+          leading: const Icon(LucideIcons.notebookPen),
+          title: const Text('As a notebook'),
+          subtitle: const Text(
+            'To go on writing in it. They need LockIn Z to open it.',
+          ),
+          onTap: () => Navigator.pop(context, false),
+        ),
+      ],
+    ),
+  ),
+);
+
 Future<void> _deleteNotebook(BuildContext context, Notebook notebook) async {
   final viewModel = context.read<NotebookListViewModel>();
   final messenger = ScaffoldMessenger.of(context);
-  final moved = await _tryOrTell(context, () async {
+  final moved = await tryOrTell(context, () async {
     await viewModel.moveToBin(notebook.id);
     return true;
   }, "Couldn't delete the notebook.");
@@ -1273,26 +1534,3 @@ Future<void> _deleteNotebook(BuildContext context, Notebook notebook) async {
     ),
   );
 }
-
-/// Runs [action]. If it fails, reports the error, shows [failureMessage],
-/// calls [onError] and returns null.
-Future<T?> _tryOrTell<T>(
-  BuildContext context,
-  Future<T> Function() action,
-  String failureMessage, {
-  VoidCallback? onError,
-}) async {
-  final messenger = ScaffoldMessenger.of(context);
-  try {
-    return await action();
-  } catch (error, stackTrace) {
-    _report(error, stackTrace);
-    messenger.showSnackBar(SnackBar(content: Text(failureMessage)));
-    onError?.call();
-    return null;
-  }
-}
-
-void _report(Object error, StackTrace stackTrace) => FlutterError.reportError(
-  FlutterErrorDetails(exception: error, stack: stackTrace),
-);

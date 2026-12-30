@@ -2,20 +2,48 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:lockin_z/data/services/open_ai.dart';
 
 import '../../helpers/ai.dart';
+import '../../helpers/sign_in_page.dart';
 
 void main() {
-  Future<AiAnswer> ask(FakeOpenAi openAi, {String? effort = 'low'}) =>
-      openAi.ask(
+  Future<AiAnswer> ask(OpenAi openAi, {String? effort = 'low'}) => openAi.ask(
+    model: 'gpt-6-luna',
+    effort: effort,
+    instructions: 'Be brief.',
+    text: 'Cells are small.',
+    schemaName: 'summary',
+    schema: {'type': 'object'},
+  );
+
+  test(
+    'puts the task after the text, so requests on it start the same',
+    () async {
+      final openAi = FakeOpenAi(
+        (_) => chatAnswer({}, input: 3000, reused: 2900, output: 20),
+      );
+
+      final answer = await openAi.ask(
         model: 'gpt-6-luna',
-        effort: effort,
         instructions: 'Be brief.',
         text: 'Cells are small.',
-        schemaName: 'summary',
+        task: 'Make a quiz.',
+        schemaName: 'study',
         schema: {'type': 'object'},
       );
+
+      expect(jsonDecode(openAi.requests.single.body)['messages'], [
+        {'role': 'system', 'content': 'Be brief.'},
+        {'role': 'user', 'content': 'Cells are small.'},
+        {'role': 'system', 'content': 'Make a quiz.'},
+      ]);
+      // What OpenAI read again from the request before.
+      expect(answer.tokens.reused, 2900);
+      expect(answer.tokens.stored, 0);
+    },
+  );
 
   test('asks the server for an answer shaped like the schema', () async {
     final openAi = FakeOpenAi((_) => chatAnswer({'summary': 'Small cells'}));
@@ -49,6 +77,78 @@ void main() {
     });
   });
 
+  group('with a plan', () {
+    const trial = {'plan': 'trial', 'pdfs': 5, 'left': 3.2};
+
+    test('shows its pass, and reads what is left', () async {
+      final openAi = FakeOpenAi((_) {
+        final answer = chatAnswer({'summary': 'Small'});
+        return http.Response.bytes(
+          answer.bodyBytes,
+          200,
+          headers: {...answer.headers, 'x-plan': jsonEncode(trial)},
+        );
+      });
+      final answer = await openAi.ask(
+        model: 'gpt-6-luna',
+        instructions: 'Be brief.',
+        text: 'Cells are small.',
+        schemaName: 'summary',
+        schema: {'type': 'object'},
+        pass: 'ab' * 32,
+      );
+      expect(
+        openAi.requests.single.headers['Authorization'],
+        'Bearer ${'ab' * 32}',
+      );
+      expect(answer.plan!.left, 3.2);
+    });
+
+    test('an odd word on what is left changes nothing', () async {
+      for (final odd in ['', '{', '[1]', '{"plan":"gold"}']) {
+        final openAi = FakeOpenAi((_) {
+          final answer = chatAnswer({'summary': 'Small'});
+          return http.Response.bytes(
+            answer.bodyBytes,
+            200,
+            headers: {'x-plan': odd},
+          );
+        });
+        final answer = await ask(openAi);
+        expect(answer.json, {'summary': 'Small'});
+        expect(answer.plan, isNull);
+      }
+    });
+
+    test('says why it can make nothing, and what is left', () async {
+      for (final (code, status, problem) in [
+        ('needs_plan', 402, AiProblem.needsPlan),
+        ('plan_ended', 402, AiProblem.planEnded),
+        ('trial_used', 402, AiProblem.trialUsed),
+        ('used_up', 402, AiProblem.usedUp),
+        ('one_at_a_time', 429, AiProblem.oneAtATime),
+      ]) {
+        final openAi = FakeOpenAi(
+          (_) => http.Response(
+            jsonEncode({
+              'error': {'message': 'No', 'code': code},
+              'yours': trial,
+            }),
+            status,
+          ),
+        );
+        await expectLater(
+          ask(openAi),
+          throwsA(
+            isA<AiException>()
+                .having((e) => e.problem, 'problem', problem)
+                .having((e) => e.plan?.left, 'left', 3.2),
+          ),
+        );
+      }
+    });
+  });
+
   test("doesn't ask a model that can't think to think", () async {
     final openAi = FakeOpenAi((_) => chatAnswer({}));
 
@@ -68,7 +168,7 @@ void main() {
     expect(OpenAi.configuredServer, isNull);
   });
 
-  Future<AiException> failure(FakeOpenAi openAi) async {
+  Future<AiException> failure(OpenAi openAi) async {
     try {
       await ask(openAi);
     } on AiException catch (error) {
@@ -86,6 +186,9 @@ void main() {
     expect(await problem(500, 'no_server_key'), AiProblem.serverKey);
     expect(await problem(429, 'insufficient_quota'), AiProblem.noCredit);
     expect(await problem(429, 'rate_limit_exceeded'), AiProblem.busy);
+    expect(await problem(429, 'daily_limit'), AiProblem.dayLimit);
+    expect(await problem(429, 'monthly_limit'), AiProblem.monthLimit);
+    expect(await problem(413, 'too_long'), AiProblem.notesTooLong);
     expect(await problem(503), AiProblem.busy);
     expect(await problem(404, 'model_not_found'), AiProblem.unknownModel);
     expect(await problem(400, 'model_not_found'), AiProblem.unknownModel);
@@ -95,6 +198,12 @@ void main() {
           .problem,
       AiProblem.offline,
     );
+  });
+
+  test('a Wi-Fi that wants a sign-in first counts as no internet', () async {
+    final error = await failure(OpenAi(server: await signInPage()));
+
+    expect(error.problem, AiProblem.offline);
   });
 
   test('keeps OpenAI\'s words about an error', () async {

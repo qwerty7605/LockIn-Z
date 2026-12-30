@@ -23,15 +23,24 @@ class NotebookFileEntry {
     required this.id,
     required this.title,
     required this.updatedAt,
+    this.isDeleted = false,
     this.existing,
+    this.isDeletedHere = false,
   });
 
   final String id;
   final String title;
   final DateTime updatedAt;
 
+  /// Whether it was in Recently deleted when the file was made.
+  final bool isDeleted;
+
   /// The same notebook here, if it's here already.
   final Notebook? existing;
+
+  /// Whether that one is in Recently deleted. It makes room for this one
+  /// without asking, unless it's newer: then it stays there.
+  final bool isDeletedHere;
 }
 
 /// What a notebook file holds, read before importing it.
@@ -40,6 +49,7 @@ class NotebookFileSummary {
     this.notebooks, {
     this.hasSettings = false,
     this.hasStickers = false,
+    this.filesElsewhere = 0,
   });
 
   final List<NotebookFileEntry> notebooks;
@@ -51,10 +61,16 @@ class NotebookFileSummary {
   /// the collection here.
   final bool hasStickers;
 
-  /// The notebooks in the file that are here already.
+  /// How many of its PDFs, images and recordings are neither in the file nor
+  /// here. Backups the app makes by itself leave them out: their copies are
+  /// in the `LockIn Z` folder the backup is in.
+  final int filesElsewhere;
+
+  /// The notebooks in the file that are here already, but for those in
+  /// Recently deleted.
   List<NotebookFileEntry> get existing => [
     for (final notebook in notebooks)
-      if (notebook.existing != null) notebook,
+      if (notebook.existing != null && !notebook.isDeletedHere) notebook,
   ];
 }
 
@@ -85,14 +101,4 @@ class NotebookFileException implements Exception {
 
   @override
   String toString() => 'NotebookFileException(${problem.name}): $cause';
-}
-
-/// A file another app opened with this one, copied into the app.
-class OpenedFile {
-  const OpenedFile({required this.path, required this.name});
-
-  final String path;
-
-  /// The file's name in the other app, such as `Biology.lockinz`.
-  final String name;
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,6 +44,84 @@ void main() {
     final recording = zip.findFile('recordings/a.m4a')!;
     expect(recording.content, audio.readAsBytesSync());
     expect(recording.compression, CompressionType.none);
+  });
+
+  group('entries that stayed the same', () {
+    Uint8List contentOf(String name) =>
+        utf8.encode('$name says the same. ' * 9000);
+
+    /// Writes an archive with entries "a", "b" and "c", and returns its path.
+    Future<String> earlier() async {
+      final path = p.join(temp.path, 'earlier.lockinz');
+      await archive.write(
+        path,
+        entries: {
+          for (final name in ['a', 'b', 'c']) name: contentOf(name),
+        },
+      );
+      return path;
+    }
+
+    test('are copied from the archive before', () async {
+      final path = p.join(temp.path, 'later.lockinz');
+
+      await archive.write(
+        path,
+        entries: {'manifest.json': utf8.encode('{}')},
+        unchanged: (path: await earlier(), names: {'a', 'c'}),
+      );
+
+      final zip = ZipDecoder().decodeBytes(
+        File(path).readAsBytesSync(),
+        verify: true,
+      );
+      expect(zip.files.map((file) => file.name), ['manifest.json', 'a', 'c']);
+      expect(zip.findFile('a')!.content, contentOf('a'));
+      expect(zip.findFile('c')!.content, contentOf('c'));
+      expect(zip.findFile('c')!.compression, CompressionType.deflate);
+    });
+
+    test('are copied again and again', () async {
+      var from = await earlier();
+      for (var i = 0; i < 5; i++) {
+        final path = p.join(temp.path, '$i.lockinz');
+        await archive.write(
+          path,
+          entries: {},
+          unchanged: (path: from, names: {'a', 'b', 'c'}),
+        );
+        from = path;
+      }
+
+      final read = await archive.read(from, {'a', 'b', 'c'}, maxSize: 1 << 20);
+
+      expect(read, {
+        for (final name in ['a', 'b', 'c']) name: contentOf(name),
+      });
+    });
+
+    test("aren't copied when one is missing or damaged", () async {
+      final from = await earlier();
+      final path = p.join(temp.path, 'later.lockinz');
+      Future<void> copy(Set<String> names) => archive.write(
+        path,
+        entries: {},
+        unchanged: (path: from, names: names),
+      );
+
+      await expectLater(copy({'a', 'd'}), throwsFormatException);
+      expect(File(path).existsSync(), isFalse);
+
+      final whole = File(from).readAsBytesSync();
+      // Here and there in what "a" has.
+      for (final at in [50, 100, 150, 200, 250]) {
+        File(from).writeAsBytesSync([...whole]..[at] ^= 0xFF);
+        await expectLater(copy({'a'}), throwsFormatException, reason: '$at');
+        expect(File(path).existsSync(), isFalse);
+      }
+      await copy({'b', 'c'});
+      expect(File(path).existsSync(), isTrue);
+    });
   });
 
   test('leaves nothing behind when writing fails', () async {

@@ -1,6 +1,8 @@
+import 'package:drift/drift.dart' show Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
 import 'package:lockin_z/domain/models/notebook.dart';
@@ -10,6 +12,8 @@ import 'package:lockin_z/domain/models/page_image.dart';
 import 'package:lockin_z/domain/models/page_text.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 
+import '../../helpers/images.dart';
+
 void main() {
   late AppDatabase db;
   late NotebookRepository notebooks;
@@ -18,9 +22,9 @@ void main() {
   late Notebook notebook;
   late String pageId;
 
-  Stroke stroke(String id, {required DateTime startedAt}) => Stroke(
+  Stroke stroke(String id, {required DateTime startedAt, String? on}) => Stroke(
     id: id,
-    pageId: pageId,
+    pageId: on ?? pageId,
     tool: StrokeTool.pen,
     color: 0xFF000000,
     width: 2,
@@ -41,6 +45,30 @@ void main() {
   });
 
   tearDown(() => db.close());
+
+  test('planner pages keep what they print when it changes', () async {
+    final planner = await notebooks.createNotebook(
+      'Planner',
+      planner: PlannerTemplate.book(start: DateTime(2027, 1)),
+    );
+    final before = await pages.getPages(planner.id);
+    const day = DayPageLayout(parts: {DayPart.todo, DayPart.mood});
+    now = now.add(const Duration(hours: 1));
+
+    await pages.setTemplates({
+      for (final page in before.take(2))
+        page.id: page.paper.template!.withDayPages(day, clock24: true),
+    });
+
+    final after = await pages.getPages(planner.id);
+    expect(
+      [for (final page in after) page.paper.template!.clock24],
+      [true, true, for (final _ in after.skip(2)) false],
+    );
+    expect(after[1].paper.template!.day, day);
+    expect(after[1].paper.template!.date, before[1].paper.template!.date);
+    expect((await notebooks.watchNotebook(planner.id).first)!.updatedAt, now);
+  });
 
   test('a new notebook has one page', () async {
     final page = (await pages.getPages(notebook.id)).single;
@@ -98,65 +126,157 @@ void main() {
     );
   });
 
-  test("a notebook's content comes back by page, as page by page", () async {
-    final planner = await notebooks.createNotebook(
-      'Planner',
-      planner: PlannerTemplate.book(start: DateTime(2027, 1)),
+  test("a very full page's strokes all come back, in order", () async {
+    const count = PageRepository.strokesAtOnce * 2 + 7;
+    await pages.applyChange(
+      PageChange(
+        addedStrokes: [
+          // Many started at the same moment, as in a shape or a paste.
+          for (var i = count - 1; i >= 0; i--)
+            stroke(
+              '$i'.padLeft(4, '0'),
+              startedAt: now.add(Duration(seconds: i ~/ 50)),
+            ),
+        ],
+      ),
     );
-    final plannerPages = await pages.getPages(planner.id);
-    final first = plannerPages[3].id;
-    final second = plannerPages[40].id;
-    Stroke on(String page, String id, int second) => Stroke(
-      id: id,
+
+    expect(
+      [for (final stroke in await pages.getStrokes(pageId)) stroke.id],
+      [for (var i = 0; i < count; i++) '$i'.padLeft(4, '0')],
+    );
+
+    // Just as many as are read at a time.
+    await pages.applyChange(
+      PageChange(
+        removedStrokes: [
+          for (var i = PageRepository.strokesAtOnce; i < count; i++)
+            stroke('$i'.padLeft(4, '0'), startedAt: now),
+        ],
+      ),
+    );
+    expect(
+      await pages.getStrokes(pageId),
+      hasLength(PageRepository.strokesAtOnce),
+    );
+  });
+
+  test('a whole notebook is read in order, also when it is long', () async {
+    for (var position = 1; position < 40; position++) {
+      await pages.insertPage(
+        NotebookPage(
+          id: 'page $position',
+          notebookId: notebook.id,
+          position: position,
+        ),
+      );
+    }
+    Stroke on(String page) => Stroke(
+      id: 'ink on $page',
       pageId: page,
       tool: StrokeTool.pen,
       color: 0xFF000000,
       width: 2,
       points: const [StrokePoint(x: 1, y: 2), StrokePoint(x: 3, y: 4)],
-      startedAt: now.add(Duration(seconds: second)),
+      startedAt: now,
     );
-    List<String> ids(Iterable<Object> items) => [
-      for (final item in items)
-        switch (item) {
-          Stroke(:final id) || PageText(:final id) => id,
-          _ => '?',
-        },
-    ];
+    await pages.applyChange(
+      PageChange(addedStrokes: [on('page 1'), on('page 39')]),
+    );
+
+    final read = await pages.readNotebook(notebook.id).toList();
+
+    expect(
+      [for (final (page, _) in read) page.id],
+      [
+        pageId,
+        for (var position = 1; position < 40; position++) 'page $position',
+      ],
+    );
+    expect(
+      [
+        for (final (page, content) in read)
+          if (content.strokes.isNotEmpty) (page.id, content.strokes.single.id),
+      ],
+      [('page 1', 'ink on page 1'), ('page 39', 'ink on page 39')],
+    );
+  });
+
+  test('finds tape without reading every stroke', () async {
+    final other = await notebooks.createNotebook('Chemistry');
+    final elsewhere = (await pages.getPages(other.id)).single.id;
+    Stroke tape(
+      String id,
+      String pageId, {
+      StrokeTool tool = StrokeTool.tape,
+    }) => Stroke(
+      id: id,
+      pageId: pageId,
+      tool: tool,
+      color: 0xFFFFE0A0,
+      width: 20,
+      points: const [StrokePoint(x: 1, y: 2), StrokePoint(x: 90, y: 2)],
+      startedAt: now,
+    );
     await pages.applyChange(
       PageChange(
         addedStrokes: [
-          on(first, 'b', 2),
-          on(first, 'a', 1),
-          on(second, 'c', 0),
-          // Another notebook's ink stays out.
-          on(pageId, 'd', 0),
-        ],
-        addedTexts: [
-          PageText(
-            id: 't',
-            pageId: second,
-            content: 'Exam',
-            fontSize: 12,
-            color: 0xFF000000,
-            x: 10,
-            y: 10,
-            width: 100,
-            height: 16,
-            addedAt: now,
-          ),
+          tape('a', pageId),
+          tape('b', pageId),
+          tape('pen', pageId, tool: StrokeTool.pen),
+          tape('c', elsewhere),
         ],
       ),
     );
 
-    final content = await pages.getNotebookContent(planner.id);
+    expect(await pages.getTape(notebook.id), {
+      pageId: {'a', 'b'},
+    });
 
-    expect(content.keys, unorderedEquals([first, second]));
-    for (final page in [first, second]) {
-      expect(ids(content[page]!.strokes), ids(await pages.getStrokes(page)));
-      expect(ids(content[page]!.texts), ids(await pages.getTexts(page)));
-      expect(content[page]!.images, isEmpty);
-    }
-    expect(content[first]!.strokes.map((s) => s.id), ['a', 'b']);
+    // Through its index, as a big notebook has far too many strokes to look
+    // at each.
+    final plan = await db
+        .customSelect(
+          'EXPLAIN QUERY PLAN SELECT page_id, id FROM strokes '
+          'WHERE ${AppDatabase.isTapeSql} AND page_id IN '
+          '(SELECT id FROM pages WHERE notebook_id = ?)',
+          variables: [Variable.withString(notebook.id)],
+        )
+        .get();
+    expect(
+      plan.map((row) => row.read<String>('detail')).join('\n'),
+      contains('strokes_tape'),
+    );
+  });
+
+  test("finds the fonts of a notebook's text", () async {
+    PageText text(String id, {String? font}) => PageText(
+      id: id,
+      pageId: pageId,
+      content: 'Exam',
+      font: font,
+      fontSize: 12,
+      color: 0xFF000000,
+      x: 10,
+      y: 10,
+      width: 100,
+      height: 16,
+      addedAt: now,
+    );
+    await pages.applyChange(
+      PageChange(
+        addedTexts: [
+          text('a', font: 'patrick-hand'),
+          text('b', font: 'patrick-hand'),
+          text('c', font: 'caveat'),
+          text('d'),
+        ],
+      ),
+    );
+
+    expect(await pages.getFonts(notebook.id), {'patrick-hand', 'caveat'});
+    final other = await notebooks.createNotebook('Chemistry');
+    expect(await pages.getFonts(other.id), isEmpty);
   });
 
   test('applying the inverse undoes a change', () async {
@@ -415,6 +535,48 @@ void main() {
       );
     });
 
+    test('adds a page with what is on it, or neither', () async {
+      await db
+          .into(db.imageFiles)
+          .insert(
+            ImageFileRow(
+              id: 'file',
+              notebookId: notebook.id,
+              name: 'Page.jpg',
+              format: ImageFormat.jpeg,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      PageImage image(String id, String fileId) => PageImage(
+        id: id,
+        pageId: 'b',
+        fileId: fileId,
+        x: 0,
+        y: 0,
+        width: 60,
+        height: 80,
+        addedAt: now,
+      );
+
+      // Its picture is gone, so the page isn't added without it.
+      await expectLater(
+        pages.insertPage(
+          page('b', 0),
+          content: PageChange(addedImages: [image('one', 'missing')]),
+        ),
+        throwsA(anything),
+      );
+      expect(await order(), [(pageId, 0)]);
+
+      await pages.insertPage(
+        page('b', 0),
+        content: PageChange(addedImages: [image('one', 'file')]),
+      );
+      expect(await order(), [('b', 0), (pageId, 1)]);
+      expect((await pages.getImages('b')).single.id, 'one');
+    });
+
     test('deleting a page removes its ink and moves later pages up', () async {
       await pages.insertPage(page('b', 1));
       await pages.insertPage(page('c', 2));
@@ -449,6 +611,58 @@ void main() {
 
       expect(await order(), [(pageId, 0)]);
     });
+  });
+
+  test('counts strokes and big pictures without reading them', () async {
+    expect(await pages.countInk(notebook.id), (strokes: 0, photos: 0));
+    await pages.insertPage(
+      NotebookPage(id: 'second', notebookId: notebook.id, position: 1),
+    );
+    final other = await notebooks.createNotebook('Chemistry');
+    final elsewhere = (await pages.getPages(other.id)).single.id;
+    final images = ImageRepository(
+      db,
+      MemoryImageStore(),
+      decoder: FakePictureDecoder(),
+    );
+    Future<PageImage> picture(String page, double width, double height) async {
+      final file = await images.importBytes(
+        page == elsewhere ? other.id : notebook.id,
+        fakeImage(200, 100),
+        name: 'Photo.png',
+      );
+      return PageImage(
+        id: '$page $width',
+        pageId: page,
+        fileId: file.id,
+        x: 0,
+        y: 0,
+        width: width,
+        height: height,
+        addedAt: now,
+      );
+    }
+
+    const half = NotebookPage.a4Height / 2;
+    await pages.applyChange(
+      PageChange(
+        addedStrokes: [
+          stroke('a', startedAt: now),
+          stroke('b', startedAt: now),
+          stroke('c', startedAt: now, on: 'second'),
+          stroke('d', startedAt: now, on: elsewhere),
+        ],
+        addedImages: [
+          await picture(pageId, NotebookPage.a4Width, half),
+          await picture('second', NotebookPage.a4Width, half),
+          // A small one, such as a sticker.
+          await picture('second', 60, 60),
+          await picture(elsewhere, NotebookPage.a4Width, half),
+        ],
+      ),
+    );
+
+    expect(await pages.countInk(notebook.id), (strokes: 3, photos: 2));
   });
 
   test('pages keep their size', () async {

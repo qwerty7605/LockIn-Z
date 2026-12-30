@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For widgets that are light or dark as the phone is, see WidgetLook.kt.
+     The dark ones are in values-night. -->
+<resources>
+    <drawable name="widget_background_with_phone">@drawable/widget_background</drawable>
+    <drawable name="widget_button_with_phone">@drawable/widget_button</drawable>
+</resources>

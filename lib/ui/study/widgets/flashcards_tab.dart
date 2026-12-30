@@ -1,9 +1,17 @@
+import 'dart:async';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/flashcard.dart';
+import '../../core/even.dart';
+import '../../core/problem_text.dart';
+import '../../core/unsaved_form.dart';
+import '../../flashcards/widgets/flashcard_reminder.dart';
+import '../view_models/card_review.dart';
 import '../view_models/study_view_model.dart';
+import 'plan_note.dart';
 import 'review_screen.dart';
 import 'study_messages.dart';
 import 'wait_text.dart';
@@ -19,7 +27,10 @@ class FlashcardsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     void make() => askThenMake(context, viewModel, StudyMaking.flashcards);
     if (viewModel.isMakingFlashcards) {
-      return const Making('Reading your notes and writing flashcards…');
+      return Making(
+        'Reading your notes and writing flashcards…',
+        scanProgress: viewModel.scanProgress,
+      );
     }
     final cards = viewModel.flashcards;
     if (cards.isEmpty) {
@@ -32,8 +43,9 @@ class FlashcardsTab extends StatelessWidget {
                 "The AI turns this notebook's notes into flashcards. Each "
                 "card comes back just before you'd forget it.",
             action: 'Make flashcards',
-            onPressed: viewModel.canUseAi ? make : null,
+            onPressed: viewModel.canMake ? make : null,
           ),
+          PlanNote(viewModel: viewModel),
           Center(
             child: TextButton.icon(
               onPressed: () => _editCard(context, viewModel),
@@ -49,7 +61,9 @@ class FlashcardsTab extends StatelessWidget {
     final due = viewModel.dueCount;
     final nextDue = viewModel.nextDue;
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(
+        bottom: 32 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         if (!viewModel.canUseAi) const AiOffCard(),
         Card(
@@ -81,9 +95,7 @@ class FlashcardsTab extends StatelessWidget {
                       : '${cards.length} cards in this notebook.',
                 ),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                EvenRow(
                   children: [
                     if (spaced)
                       FilledButton.icon(
@@ -113,21 +125,21 @@ class FlashcardsTab extends StatelessWidget {
                   value: spaced,
                   onChanged: viewModel.setSpacedReview,
                 ),
+                if (spaced) const FlashcardReminderTile(),
               ],
             ),
           ),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Wrap(
-            spacing: 8,
+          child: EvenRow(
             children: [
               OutlinedButton.icon(
-                onPressed: viewModel.canUseAi ? make : null,
+                onPressed: viewModel.canMake ? make : null,
                 icon: const Icon(LucideIcons.sparkles),
-                label: const Text('Make more with AI'),
+                label: const Text('Make with AI'),
               ),
-              TextButton.icon(
+              OutlinedButton.icon(
                 onPressed: () => _editCard(context, viewModel),
                 icon: const Icon(LucideIcons.plus),
                 label: const Text('Add card'),
@@ -135,6 +147,7 @@ class FlashcardsTab extends StatelessWidget {
             ],
           ),
         ),
+        PlanNote(viewModel: viewModel),
         const SizedBox(height: 8),
         for (final card in cards)
           ListTile(
@@ -165,7 +178,7 @@ class FlashcardsTab extends StatelessWidget {
     }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChangeNotifierProvider.value(
+        builder: (_) => ChangeNotifierProvider<CardReview>.value(
           value: viewModel,
           child: const ReviewScreen(),
         ),
@@ -180,6 +193,7 @@ Future<void> _editCard(
   StudyViewModel viewModel, [
   Flashcard? card,
 ]) async {
+  final messenger = ScaffoldMessenger.of(context);
   final edit = await showDialog<_CardEdit>(
     context: context,
     builder: (context) => _CardDialog(card: card),
@@ -187,14 +201,24 @@ Future<void> _editCard(
   switch (edit) {
     case _CardEdit(delete: true):
       await viewModel.deleteFlashcard(card!);
-    case _CardEdit(:final front, :final back)
-        when front.isNotEmpty && back.isNotEmpty:
-      if (card == null) {
-        await viewModel.addFlashcard(front: front, back: back);
-      } else {
-        await viewModel.editFlashcard(card, front: front, back: back);
-      }
-    case _:
+      messenger
+        // At once, so Undo is never for one deleted earlier.
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: const Text('Deleted the flashcard.'),
+            persist: false,
+            action: SnackBarAction(
+              label: 'Undo',
+              onPressed: () => unawaited(viewModel.putBackFlashcard(card)),
+            ),
+          ),
+        );
+    case _CardEdit(:final front, :final back) when card == null:
+      await viewModel.addFlashcard(front: front, back: back);
+    case _CardEdit(:final front, :final back):
+      await viewModel.editFlashcard(card!, front: front, back: back);
+    case null:
       break;
   }
 }
@@ -221,6 +245,9 @@ class _CardDialogState extends State<_CardDialog> {
   late final _front = TextEditingController(text: widget.card?.front);
   late final _back = TextEditingController(text: widget.card?.back);
 
+  /// Whether to say which side is empty: not before the user is done.
+  bool _tried = false;
+
   @override
   void dispose() {
     _front.dispose();
@@ -228,31 +255,60 @@ class _CardDialogState extends State<_CardDialog> {
     super.dispose();
   }
 
+  void _save() {
+    final front = _front.text.trim();
+    final back = _back.text.trim();
+    if (front.isEmpty || back.isEmpty) {
+      setState(() => _tried = true);
+    } else {
+      Navigator.pop(context, _CardEdit(front: front, back: back));
+    }
+  }
+
+  /// [words] when [side] is empty.
+  Widget? _missing(TextEditingController side, String words) =>
+      problemIn(_tried && side.text.trim().isEmpty ? words : null);
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => UnsavedForm<_CardEdit>(
+    isChanged: () =>
+        _front.text != (widget.card?.front ?? '') ||
+        _back.text != (widget.card?.back ?? ''),
+    child: _form(context),
+  );
+
+  Widget _form(BuildContext context) {
     return AlertDialog(
       title: Text(widget.card == null ? 'New flashcard' : 'Flashcard'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Room for the label, which a dialog cuts off otherwise.
+            const SizedBox(height: 8),
             TextField(
               controller: _front,
               autofocus: widget.card == null,
               minLines: 1,
               maxLines: 4,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Front: question or term',
+                error: _missing(_front, 'Type a question or a term.'),
               ),
+              onChanged: (_) => _tried ? setState(() {}) : null,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             TextField(
               controller: _back,
               minLines: 1,
               maxLines: 6,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Back: answer'),
+              decoration: InputDecoration(
+                labelText: 'Back: answer',
+                error: _missing(_back, 'Type the answer.'),
+              ),
+              onChanged: (_) => _tried ? setState(() {}) : null,
             ),
           ],
         ),
@@ -265,16 +321,10 @@ class _CardDialogState extends State<_CardDialog> {
             child: const Text('Delete'),
           ),
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.maybePop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(
-          onPressed: () => Navigator.pop(
-            context,
-            _CardEdit(front: _front.text.trim(), back: _back.text.trim()),
-          ),
-          child: const Text('Save'),
-        ),
+        FilledButton(onPressed: _save, child: const Text('Save')),
       ],
     );
   }

@@ -1,21 +1,60 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/notebook_text.dart';
+import '../../domain/models/outside_text.dart';
+import '../../domain/models/placed_words.dart';
+import '../../domain/models/stroke.dart';
 import 'handwriting_repository.dart';
 import 'page_repository.dart';
 import 'pdf_repository.dart';
+import 'pdf_scan_words_repository.dart';
+import 'picture_words_repository.dart';
 import 'settings_repository.dart';
 
 /// The language handwriting is read in, and whether it's on the phone.
 typedef HandwritingLanguage = ({String language, bool canRead});
 
-/// Reads all the words in a notebook: typed text, handwriting and the text
-/// of PDF pages.
+/// What was read on a page: all its words, its lines of handwriting, and
+/// whether there's more of that which couldn't be read.
+typedef PageWordsRead = ({
+  String text,
+  List<PlacedWords> handwriting,
+  bool handwritingUnread,
+});
+
+/// Something that says words on a page, and where its top left corner is.
+typedef PagePiece<T> = ({double top, double left, T piece});
+
+/// [pieces] in the order their words are read in: from the top down, and from
+/// the left where they start at the same height, to the point. Those in the
+/// same spot stay in the order they're in.
+List<T> fromTheTop<T>(List<PagePiece<T>> pieces) => [
+  for (final (_, (top: _, left: _, :piece))
+      in [...pieces.indexed]..sort((a, b) {
+        final ((index, first), (other, second)) = (a, b);
+        for (final way in [
+          first.top.round().compareTo(second.top.round()),
+          first.left.round().compareTo(second.left.round()),
+        ]) {
+          if (way != 0) return way;
+        }
+        return index.compareTo(other);
+      }))
+    piece,
+];
+
+/// Reads all the words in a notebook: typed text, handwriting, the text of
+/// PDF pages and the words in pictures.
 class NotebookTextRepository {
   NotebookTextRepository({
     required this._pageRepository,
     required this._pdfRepository,
     required this._handwritingRepository,
     required this._settingsRepository,
+    this._pictureWordsRepository,
+    this._pdfScanWordsRepository,
   });
 
   final PageRepository _pageRepository;
@@ -23,41 +62,174 @@ class NotebookTextRepository {
   final HandwritingRepository _handwritingRepository;
   final SettingsRepository _settingsRepository;
 
+  /// Reads the words in pictures; none in some tests.
+  final PictureWordsRepository? _pictureWordsRepository;
+
+  /// Reads PDF pages that are only pictures; none in some tests.
+  final PdfScanWordsRepository? _pdfScanWordsRepository;
+
   /// About 75,000 tokens: a long textbook chapter, well within what the AI
   /// reads at once, for about a cent with gpt-6-luna.
   static const maxLength = 300000;
 
-  /// The words on [notebookId]'s pages, page by page. Each page's PDF text
-  /// comes first, then its typed text and handwriting from the top down.
-  /// Handwriting is read in the language picked for it, if that's on the
-  /// phone.
-  Future<NotebookText> read(String notebookId) async {
-    final pages = await _pageRepository.getPages(notebookId);
+  /// The words on [notebookId]'s pages, page by page, up to [maxLength].
+  /// Each page's PDF text comes first, then its typed text, handwriting and
+  /// the words in its pictures from the top down. Handwriting is read in the
+  /// language picked for it, if that's on the phone.
+  ///
+  /// Scanned pages of PDFs are read too, which takes a while the first time;
+  /// see [OnScan].
+  Future<NotebookText> read(String notebookId, {OnScan? onScan}) async {
     final reader = await handwritingLanguage();
+    final pageCount = (await _pageRepository.getPages(notebookId)).length;
     var handwritingUnread = false;
+    var hasPictures = false;
     final pdfTexts = <String, List<String>>{};
+    final scans = _pdfScanWordsRepository?.start();
     final parts = <String>[];
-    final content = await _pageRepository.getNotebookContent(notebookId);
-    for (final page in pages) {
-      final words = await pageWords(
-        page,
-        reader: reader,
-        pdfTexts: pdfTexts,
-        content: content[page.id] ?? (strokes: [], images: [], texts: []),
-      );
-      handwritingUnread |= words.handwritingUnread;
-      if (words.text.isNotEmpty) {
-        parts.add('Page ${page.position + 1}\n${words.text}');
+    final pagesRead = <NotesPage>[];
+    var length = 0;
+    try {
+      final pages = _pageRepository.readNotebook(notebookId);
+      await for (final (page, content) in pages) {
+        final number = page.position + 1;
+        final words = await pageWords(
+          page,
+          reader: reader,
+          pdfTexts: pdfTexts,
+          content: content,
+          scans: scans,
+          onScan: () => onScan?.call((page: number, pages: pageCount)) ?? true,
+        );
+        handwritingUnread |= words.handwritingUnread;
+        hasPictures |= content.images.isNotEmpty || page.pdf != null;
+        if (words.text.isEmpty) continue;
+        final part = 'Page $number\n${words.text}';
+        parts.add(part);
+        pagesRead.add((number: number, length: words.text.length));
+        length += part.length;
+        // What comes after is left out, and may take minutes to read.
+        if (length > maxLength) break;
       }
+    } finally {
+      await scans?.close();
+      onScan?.call(null);
     }
     final text = parts.join('\n\n');
-    return text.length > maxLength
-        ? NotebookText(
-            text.substring(0, maxLength),
-            cutShort: true,
-            handwritingUnread: handwritingUnread,
-          )
-        : NotebookText(text, handwritingUnread: handwritingUnread);
+    if (text.length <= maxLength) {
+      return NotebookText(
+        text,
+        pages: pagesRead,
+        handwritingUnread: handwritingUnread,
+        hasPictures: hasPictures,
+      );
+    }
+    // Only the pages whose words start before the cut, the last shortened.
+    final kept = <NotesPage>[];
+    var start = 0;
+    for (final (index, page) in pagesRead.indexed) {
+      final words = start + parts[index].length - page.length;
+      if (words >= maxLength) break;
+      kept.add((
+        number: page.number,
+        length: math.min(page.length, maxLength - words),
+      ));
+      start += parts[index].length + 2;
+    }
+    return NotebookText(
+      firstPart(text, maxLength),
+      pages: kept,
+      cutShort: true,
+      handwritingUnread: handwritingUnread,
+      hasPictures: hasPictures,
+    );
+  }
+
+  /// How many letters a page of print has, about.
+  static const _usualPage = 1700;
+
+  /// About how many tokens [read] will give the AI of [notebookId], to tell
+  /// before it does. That's quick: handwriting, photos and scanned pages are
+  /// only guessed at, as reading them can take minutes.
+  Future<int> aboutTokens(String notebookId) async {
+    var letters = 0;
+    var bytes = 0;
+    void add(int more) {
+      letters += more;
+      bytes += more;
+    }
+
+    void addText(String text) {
+      letters += text.length;
+      bytes += utf8.encode(text).length;
+    }
+
+    final typed = await _pageRepository.getTextsByPage(notebookId);
+    for (final text in typed.values.expand((texts) => texts)) {
+      addText(text.content);
+    }
+    // Written by hand, most letters take a stroke.
+    final (:strokes, :photos) = await _pageRepository.countInk(notebookId);
+    add(strokes + photos * _usualPage);
+    final pdfTexts = <String, List<String>>{};
+    for (final page in await _pageRepository.getPages(notebookId)) {
+      final pdf = page.pdf;
+      if (pdf == null) continue;
+      final texts = pdfTexts[pdf.fileId] ??= await _pdfPageTexts(pdf.fileId);
+      if (pdf.index >= texts.length) continue;
+      final text = texts[pdf.index];
+      // One that says next to nothing is most likely a scan.
+      if (text.length < 20) {
+        add(_usualPage);
+      } else {
+        addText(text);
+      }
+    }
+    if (letters > maxLength) bytes = bytes * maxLength ~/ letters;
+    // In most languages a token is some four bytes: four letters of English,
+    // two of Russian or Arabic, and between one and two of Chinese or Hindi.
+    return bytes ~/ 4;
+  }
+
+  /// The words on the page [pageId] of [notebookId], to read aloud. [pdfTexts]
+  /// is as in [pageWords]. Empty if the page is gone.
+  Future<String> wordsOn(
+    String notebookId,
+    String pageId, {
+    required Map<String, List<String>> pdfTexts,
+  }) async {
+    final page = (await _pageRepository.getPages(notebookId))
+        .where((page) => page.id == pageId)
+        .firstOrNull;
+    if (page == null) return '';
+    final scans = _pdfScanWordsRepository?.start();
+    try {
+      final words = await pageWords(
+        page,
+        reader: await handwritingLanguage(),
+        pdfTexts: pdfTexts,
+        scans: scans,
+      );
+      return words.text;
+    } finally {
+      await scans?.close();
+    }
+  }
+
+  /// Whether [notebookId] has handwriting that can't be read yet, as its
+  /// language isn't on the phone. False if the phone can't tell: it wouldn't
+  /// download it either.
+  Future<bool> hasUnreadHandwriting(String notebookId) async {
+    final hasSome = await _pageRepository.hasStrokesOf(
+      notebookId,
+      HandwritingRepository.writingTools,
+    );
+    if (!hasSome) return false;
+    try {
+      return !(await handwritingLanguage()).canRead;
+    } on Exception {
+      return false;
+    }
   }
 
   /// The language handwriting is read in, and whether it's on the phone.
@@ -69,55 +241,79 @@ class NotebookTextRepository {
     );
   }
 
-  /// The words on [page]: its PDF text first, then its typed text and
-  /// handwriting from the top down. [pdfTexts] keeps each PDF's text for
-  /// the next pages. [content] is what's on the page, if it's been read
-  /// already. Says if there's handwriting it couldn't read.
-  Future<({String text, bool handwritingUnread})> pageWords(
+  /// The words on [page]: its PDF text first, then its typed text,
+  /// handwriting and the words in its pictures from the top down, so notes
+  /// on a photographed page come after what's printed there. [pdfTexts]
+  /// keeps each PDF's text for the next pages. [content] is what's on the
+  /// page, if it's been read already. With [scans], a scanned page of a PDF
+  /// is read too, unless [onScan] says no; without, only the PDF's own text
+  /// is taken. Says if there's handwriting it couldn't read, and where on
+  /// the page the words of what it could are.
+  Future<PageWordsRead> pageWords(
     NotebookPage page, {
     required HandwritingLanguage reader,
     required Map<String, List<String>> pdfTexts,
     PageContent? content,
+    PdfScanReader? scans,
+    bool Function()? onScan,
   }) async {
-    var handwritingUnread = false;
-    final pieces = <({double top, double left, String text})>[
+    final pieces = <PagePiece<String>>[
       for (final text
           in content?.texts ?? await _pageRepository.getTexts(page.id))
         if (text.content.trim().isNotEmpty)
-          (top: text.y, left: text.x, text: text.content.trim()),
+          (top: text.y, left: text.x, piece: text.content.trim()),
     ];
-    final writing =
-        (content?.strokes ?? await _pageRepository.getStrokes(page.id))
-            .where(HandwritingRepository.isWriting)
-            .toList();
-    if (writing.isNotEmpty && !reader.canRead) {
-      handwritingUnread = true;
-    } else if (writing.isNotEmpty) {
-      try {
-        for (final (:line, :text) in await _handwritingRepository.readLines(
-          writing,
-          language: reader.language,
-        )) {
-          pieces.add((top: line.top, left: line.left, text: text));
-        }
-      } on Exception {
-        handwritingUnread = true;
+    final handwriting = await readHandwriting(
+      content?.strokes ?? await _pageRepository.getStrokes(page.id),
+      reader: reader,
+    );
+    for (final line in handwriting ?? const <PlacedWords>[]) {
+      pieces.add((top: line.top, left: line.left, piece: line.text));
+    }
+    if (_pictureWordsRepository case final pictures?) {
+      for (final image
+          in content?.images ?? await _pageRepository.getImages(page.id)) {
+        final words = await pictures.wordsIn(image);
+        if (words.isEmpty) continue;
+        pieces.add((top: image.y, left: image.x, piece: words));
       }
     }
-    pieces.sort(
-      (a, b) =>
-          a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left),
-    );
     var pdfText = '';
     if (page.pdf case final pdf?) {
       final texts = pdfTexts[pdf.fileId] ??= await _pdfPageTexts(pdf.fileId);
       if (pdf.index < texts.length) pdfText = texts[pdf.index];
+      if (scans != null) {
+        pdfText = await scans.wordsOn(pdf, pdfText, onReading: onScan);
+      }
     }
     final text = [
       if (pdfText.isNotEmpty) pdfText,
-      for (final piece in pieces) piece.text,
+      ...fromTheTop(pieces),
     ].join('\n');
-    return (text: text, handwritingUnread: handwritingUnread);
+    return (
+      text: text,
+      handwriting: handwriting ?? const [],
+      handwritingUnread: handwriting == null,
+    );
+  }
+
+  /// The lines of handwriting among [strokes], and where each of their words
+  /// is, in page points. Null if there is some, but it can't be read.
+  Future<List<PlacedWords>?> readHandwriting(
+    List<Stroke> strokes, {
+    required HandwritingLanguage reader,
+  }) async {
+    final writing = strokes.where(HandwritingRepository.isWriting).toList();
+    if (writing.isEmpty) return const [];
+    if (!reader.canRead) return null;
+    try {
+      return await _handwritingRepository.readPlaced(
+        writing,
+        language: reader.language,
+      );
+    } on Exception {
+      return null;
+    }
   }
 
   /// A PDF that can't be read has no words to give.

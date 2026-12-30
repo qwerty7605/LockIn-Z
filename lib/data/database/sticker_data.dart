@@ -2,7 +2,11 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_image.dart';
+import '../../domain/models/page_link.dart';
+import '../../domain/models/page_table.dart';
+import '../../domain/models/text_look.dart';
 import '../../domain/models/stroke.dart';
 import 'app_database.dart';
 import 'notebook_data.dart';
@@ -92,11 +96,11 @@ class StickerData {
             position: position,
             tool: _byName(StrokeTool.values, stroke.string('tool')),
             color: stroke.color('color'),
-            width: stroke.size('width'),
+            width: stroke.size('width', thickestInk),
             points: const StrokePointsConverter().fromSql(
-              base64Decode(stroke.string('points')),
+              stroke.bytes('points'),
             ),
-            pattern: stroke.stringOrNull('pattern'),
+            pattern: stroke.nameOrNull('pattern'),
             roundEnds: stroke.fraction('roundEnds'),
           ),
         );
@@ -109,10 +113,10 @@ class StickerData {
             id: image.id('id'),
             stickerId: id,
             position: position,
-            name: image.string('name'),
+            name: image.name('name'),
             format: _byName(ImageFormat.values, image.string('format')),
-            x: image.number('x'),
-            y: image.number('y'),
+            x: image.place('x'),
+            y: image.place('y'),
             width: image.size('width'),
             height: image.size('height'),
             cropLeft: crop.left,
@@ -131,15 +135,18 @@ class StickerData {
             id: text.id('id'),
             stickerId: id,
             position: position,
-            content: text.string('content'),
-            font: text.stringOrNull('font'),
-            fontSize: text.size('fontSize'),
+            content: text.text('content'),
+            font: text.nameOrNull('font'),
+            fontSize: text.size('fontSize', thickestInk),
             color: text.color('color'),
-            x: text.number('x'),
-            y: text.number('y'),
+            x: text.place('x'),
+            y: text.place('y'),
             width: text.size('width'),
             height: text.size('height'),
             rotation: text.angle('rotation'),
+            link: PageLink.parse(text.stringOrNull('link'))?.toString(),
+            tableLook: PageTable.parse(text.stringOrNull('table'))?.toString(),
+            look: TextLook.parse(text.stringOrNull('look'))?.toString(),
           ),
         );
       }
@@ -234,6 +241,9 @@ class StickerData {
                       'width': text.width,
                       'height': text.height,
                       if (text.rotation != 0) 'rotation': text.rotation,
+                      'link': ?text.link,
+                      'table': ?text.tableLook,
+                      'look': ?text.look,
                     },
                 ],
             },

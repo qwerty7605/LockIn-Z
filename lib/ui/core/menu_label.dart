@@ -1,8 +1,9 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// What a menu item shows: its icon before its name, and a check after it
-/// while [checked]. Leave [checked] out for items that aren't switches.
+/// What a menu item shows: its icon before its name, and a check at the end
+/// of the line while [checked]. Leave [checked] out for items that aren't
+/// switches.
 class MenuLabel extends StatelessWidget {
   const MenuLabel(this.icon, this.text, {super.key, this.checked});
 
@@ -18,7 +19,7 @@ class MenuLabel extends StatelessWidget {
         children: [
           Icon(icon, size: 22),
           const SizedBox(width: 16),
-          Flexible(child: Text(text)),
+          Expanded(child: Text(text)),
           if (checked ?? false) ...[
             const SizedBox(width: 12),
             const Icon(LucideIcons.check, size: 20),

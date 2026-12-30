@@ -64,3 +64,20 @@ Future<void> settleWithFiles(
     await tester.pump(const Duration(milliseconds: 100));
   } while (tester.binding.hasScheduledFrame && stopwatch.elapsed < timeout);
 }
+
+/// What [action] gives, letting the app go on meanwhile. The database takes
+/// one thing at a time, so what's asked for while the app saves would wait
+/// forever otherwise.
+Future<T> whileAppRuns<T>(
+  WidgetTester tester,
+  Future<T> Function() action,
+) async {
+  var isDone = false;
+  final result = action().whenComplete(() => isDone = true);
+  await readFilesUntil(tester, () async {
+    // The app's pauses end only as the test clock goes on.
+    await tester.pump(const Duration(milliseconds: 100));
+    return isDone;
+  });
+  return result;
+}

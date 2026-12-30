@@ -1,3 +1,6 @@
+import 'outside_values.dart' show isId;
+import 'picture_place.dart';
+
 /// A folder that notebooks and other folders are kept in.
 class Folder {
   const Folder({
@@ -130,7 +133,11 @@ class NotebookLabel {
 
 /// How a notebook's cover looks: a color, or a picture from the phone.
 class CoverLook {
-  const CoverLook({this.color, this.pictureId});
+  const CoverLook({
+    this.color,
+    this.pictureId,
+    this.place = PicturePlace.middle,
+  });
 
   /// 32-bit ARGB, or null for the default.
   final int? color;
@@ -138,9 +145,18 @@ class CoverLook {
   /// The kept picture's ID, which wins over [color].
   final String? pictureId;
 
+  /// The part of the picture that shows. [color] is beside one that shows
+  /// whole.
+  final PicturePlace place;
+
   bool get isDefault => color == null && pictureId == null;
 
-  Map<String, Object?> toJson() => {'color': ?color, 'pictureId': ?pictureId};
+  Map<String, Object?> toJson() => {
+    'color': ?color,
+    'pictureId': ?pictureId,
+    if (pictureId != null && place != PicturePlace.middle)
+      'place': place.toJson(),
+  };
 
   static CoverLook? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
@@ -148,7 +164,8 @@ class CoverLook {
     final pictureId = json['pictureId'];
     final look = CoverLook(
       color: color is int ? color : null,
-      pictureId: pictureId is String && pictureId.isNotEmpty ? pictureId : null,
+      pictureId: pictureId is String && isId(pictureId) ? pictureId : null,
+      place: PicturePlace.fromJson(json['place']),
     );
     return look.isDefault ? null : look;
   }

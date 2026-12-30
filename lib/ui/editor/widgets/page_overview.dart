@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/models/page_paper.dart';
+import '../../core/ask.dart';
 import '../../core/layout/window_size.dart';
 import '../ink/image_layer_painter.dart';
 import '../ink/ink_layer_painter.dart';
@@ -13,17 +14,19 @@ import '../view_models/page_pictures.dart';
 import 'paper_painter.dart';
 import 'paper_ruling.dart';
 import 'pdf_page_layer.dart';
+import 'shown_page.dart';
 
 /// Shows every page of the notebook small. Returns the index of the page
-/// tapped, to show it, or null.
-Future<int?> showPageOverview(BuildContext context) {
+/// tapped, to show it, or null. With a [title], such as a question, the
+/// pages can only be tapped, not moved or deleted.
+Future<int?> showPageOverview(BuildContext context, {String? title}) {
   final viewModel = context.read<EditorViewModel>();
   return Navigator.of(context).push<int>(
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (context) => ChangeNotifierProvider.value(
         value: viewModel,
-        child: const PageOverview(),
+        child: PageOverview(title: title),
       ),
     ),
   );
@@ -32,7 +35,10 @@ Future<int?> showPageOverview(BuildContext context) {
 /// Every page of the notebook, small: tap one to go there, hold and drag
 /// one to move it, or pick some to delete.
 class PageOverview extends StatefulWidget {
-  const PageOverview({super.key});
+  const PageOverview({super.key, this.title});
+
+  /// What tapping a page is for, if it isn't to go there.
+  final String? title;
 
   @override
   State<PageOverview> createState() => _PageOverviewState();
@@ -48,7 +54,10 @@ class _PageOverviewState extends State<PageOverview> {
     final pages = viewModel.pages;
     final picked = _picked;
     final isPhone = WindowSize.of(context) == WindowSize.compact;
-    final canEdit = !viewModel.isLoading && viewModel.notebook != null;
+    final canEdit =
+        widget.title == null &&
+        !viewModel.isLoading &&
+        viewModel.notebook != null;
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -59,7 +68,9 @@ class _PageOverviewState extends State<PageOverview> {
               : () => setState(() => _picked = null),
         ),
         title: Text(
-          picked == null
+          widget.title != null
+              ? widget.title!
+              : picked == null
               ? '${pages.length} ${pages.length == 1 ? 'page' : 'pages'}'
               : '${picked.length} picked',
         ),
@@ -94,7 +105,12 @@ class _PageOverviewState extends State<PageOverview> {
         children: [
           if (canEdit && picked == null && pages.length > 1)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              padding: EdgeInsets.fromLTRB(
+                sideMargin(context),
+                4,
+                sideMargin(context),
+                0,
+              ),
               child: Text(
                 'Tap a page to go there. Hold one and drag it to move it.',
                 style: Theme.of(context).textTheme.bodySmall,
@@ -102,7 +118,9 @@ class _PageOverviewState extends State<PageOverview> {
             ),
           Expanded(
             child: GridView.builder(
-              padding: EdgeInsets.all(isPhone ? 12 : 24),
+              padding:
+                  EdgeInsets.all(sideMargin(context)) +
+                  MediaQuery.paddingOf(context).copyWith(top: 0),
               gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: isPhone ? 160 : 220,
                 mainAxisSpacing: 16,
@@ -114,7 +132,7 @@ class _PageOverviewState extends State<PageOverview> {
                 key: ValueKey(pages[index].pageId),
                 index: index,
                 page: pages[index],
-                pictures: viewModel.pictures,
+                viewModel: viewModel,
                 isViewed: index == viewModel.currentPage,
                 canMove: canEdit && picked == null && pages.length > 1,
                 picked: picked?.contains(pages[index].pageId),
@@ -144,27 +162,15 @@ class _PageOverviewState extends State<PageOverview> {
     Set<String> picked,
   ) async {
     final count = picked.length;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(count == 1 ? 'Delete 1 page?' : 'Delete $count pages?'),
-        content: const Text(
+    final confirmed = await ask(
+      context,
+      title: count == 1 ? 'Delete 1 page?' : 'Delete $count pages?',
+      text:
           'Everything on them will be deleted. Version history can still '
           'bring back an earlier copy of the notebook.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      yes: 'Delete',
     );
-    if (!(confirmed ?? false) || !mounted) return;
+    if (!confirmed || !mounted) return;
     viewModel.deletePages(
       viewModel.pages.where((page) => picked.contains(page.pageId)),
     );
@@ -177,7 +183,7 @@ class _PageTile extends StatelessWidget {
     super.key,
     required this.index,
     required this.page,
-    required this.pictures,
+    required this.viewModel,
     required this.isViewed,
     required this.canMove,
     required this.picked,
@@ -187,7 +193,7 @@ class _PageTile extends StatelessWidget {
 
   final int index;
   final PageInk page;
-  final PagePictures pictures;
+  final EditorViewModel viewModel;
   final bool isViewed;
   final bool canMove;
 
@@ -201,7 +207,11 @@ class _PageTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final thumbnail = PageThumbnail(page: page, pictures: pictures);
+    final thumbnail = ShownPage(
+      viewModel: viewModel,
+      page: page,
+      child: PageThumbnail(page: page, pictures: viewModel.pictures),
+    );
     final picked = this.picked;
     Widget tile(bool dropHere) => Column(
       children: [

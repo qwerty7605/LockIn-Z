@@ -115,4 +115,119 @@ void main() {
       PlannerTemplate(kind: PlannerPageKind.month, date: DateTime(2027, 3)),
     );
   });
+
+  test("a planner's day pages and clock are kept on every page", () {
+    const day = DayPageLayout(
+      firstHour: 7,
+      lastHour: 21,
+      parts: {DayPart.schedule, DayPart.top3, DayPart.mood},
+    );
+    final book = PlannerTemplate.book(
+      start: DateTime(2027, 1),
+      binder: true,
+      day: day,
+      clock24: true,
+    );
+
+    for (final page in book) {
+      expect((page.day, page.clock24), (day, true));
+    }
+    final made = book.first.other(PlannerPageKind.day, DateTime(2027, 1, 6));
+    expect((made.day, made.clock24), (day, true));
+    expect(PlannerTemplate.fromJson(made.toJson()), made);
+    // Planners made before keep the usual day pages.
+    expect(book.first.toJson().containsKey('day'), isTrue);
+    expect(
+      PlannerTemplate.book(start: DateTime(2027, 1)).first.toJson(),
+      isNot(contains('day')),
+    );
+
+    final changed = made.withDayPages(const DayPageLayout(), clock24: false);
+    expect(changed.day, const DayPageLayout());
+    expect(changed.clock24, isFalse);
+    expect(
+      (changed.kind, changed.date, changed.binder),
+      (made.kind, made.date, made.binder),
+    );
+  });
+
+  test("day pages' layouts are read back, and odd ones made sensible", () {
+    const layout = DayPageLayout(
+      firstHour: 0,
+      lastHour: 23,
+      parts: {DayPart.water, DayPart.sleep},
+    );
+    expect(DayPageLayout.fromJson(layout.toJson()), layout);
+    expect(DayPageLayout.fromJson(null), const DayPageLayout());
+    expect(layout.hours, hasLength(24));
+    // Too few hours, unknown parts and hours out of the day.
+    expect(
+      DayPageLayout.fromJson({
+        'firstHour': 10,
+        'lastHour': 11,
+        'parts': ['todo', 'pets'],
+      }),
+      const DayPageLayout(firstHour: 10, lastHour: 23, parts: {DayPart.todo}),
+    );
+    expect(
+      DayPageLayout.fromJson({'firstHour': 30, 'lastHour': 40}),
+      const DayPageLayout(),
+    );
+    expect(const DayPageLayout().withPart(DayPart.notes, false).parts, {
+      DayPart.schedule,
+      DayPart.todo,
+    });
+  });
+
+  test("a planner's own tabs are kept on its pages, and its sections' pages "
+      'know theirs', () {
+    const thesis = PlannerTab(id: 't', name: 'Thesis', color: 0xFF5B8DBE);
+    const org = PlannerTab(id: 'o', name: 'Org', color: 0xFFE0A458);
+    final notes = PlannerTemplate.book(
+      start: DateTime(2027, 1),
+      binder: true,
+      spreads: true,
+    ).last.withTabs(const [thesis, org]);
+    expect(notes.tabs, [thesis, org]);
+    expect((notes.section, notes.tab), (null, null));
+
+    final first = notes.other(
+      PlannerPageKind.notes,
+      notes.start,
+      section: thesis.id,
+    );
+    expect(first.tabs, [thesis, org]);
+    expect(first.tab, thesis);
+    // Its added pages are in the section too, on the other side.
+    final added = first.notesPage(first);
+    expect((added.kind, added.section), (PlannerPageKind.paper, thesis.id));
+    expect(PlannerTemplate.fromJson(added.toJson()), added);
+    expect(added, isNot(added.withTabs(const [thesis])));
+    expect(first, isNot(notes.other(PlannerPageKind.notes, notes.start)));
+    // Planners without them don't save them.
+    expect(
+      notes.withTabs(const []).toJson(),
+      isNot(anyOf(contains('tabs'), contains('section'))),
+    );
+  });
+
+  test("tabs that can't be read are left out", () {
+    final json =
+        PlannerTemplate.book(
+            start: DateTime(2027, 1),
+            binder: true,
+          ).first.toJson()
+          ..['tabs'] = [
+            {'id': 't', 'name': 'Thesis', 'color': 0xFF5B8DBE},
+            {'id': '', 'name': 'No ID', 'color': 0xFF5B8DBE},
+            {'id': 'x', 'name': 'No color'},
+            'Org',
+          ]
+          ..['section'] = 7;
+    final template = PlannerTemplate.fromJson(json)!;
+    expect(template.tabs, const [
+      PlannerTab(id: 't', name: 'Thesis', color: 0xFF5B8DBE),
+    ]);
+    expect(template.section, isNull);
+  });
 }

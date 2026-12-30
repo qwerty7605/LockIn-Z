@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 /// A web page in the app, shown by the device's own browser engine: Android's
 /// WebView, or WKWebView on iOS.
@@ -14,6 +15,15 @@ abstract interface class WebPage {
   Widget view();
 
   Future<void> open(Uri url);
+
+  /// Ends what the page is doing, like its scripts and sound, once it isn't
+  /// shown again.
+  Future<void> close();
+
+  /// Ends a page that no longer answers, which can't show another either.
+  /// It then has [WebPageProblem.ended].
+  Future<void> end();
+
   Future<void> goBack();
   Future<void> goForward();
   Future<void> reload();
@@ -21,8 +31,9 @@ abstract interface class WebPage {
   Future<bool> canGoForward();
   Future<String?> title();
 
-  /// Runs [script] in the page.
-  Future<void> run(String script);
+  /// What [script] comes to in the page, as text; empty if it's nothing.
+  /// The page may never answer.
+  Future<String> ask(String script);
 
   /// What the browser calls itself to websites.
   Future<String?> userAgent();
@@ -51,8 +62,39 @@ abstract interface class WebPageListener {
   /// The page couldn't be shown.
   void failed(WebPageError error);
 
-  /// The page's script for the app, [pageScript], sent [message].
-  void messaged(String message);
+  /// The page, or one shown in it, at [from], says [message] and waits for
+  /// the user. If it [asks], the answer is whether they agree.
+  Future<bool> asked(Uri? from, String message, {required bool asks});
+}
+
+/// A message a web page shows by itself, and waits for the user to answer.
+class PageDialog {
+  PageDialog({
+    required this.site,
+    required this.message,
+    required this.asks,
+    required this.again,
+  });
+
+  /// The website it's from.
+  final String site;
+
+  final String message;
+
+  /// Whether the page wants a yes or no.
+  final bool asks;
+
+  /// Whether pages said something before this too, so the user may want
+  /// them to stop.
+  final bool again;
+
+  final _answer = Completer<bool>();
+
+  Future<bool> get answered => _answer.future;
+
+  void answer(bool agrees) {
+    if (!_answer.isCompleted) _answer.complete(agrees);
+  }
 }
 
 /// Why a page couldn't be shown.
@@ -62,6 +104,18 @@ enum WebPageProblem {
 
   /// No website has that name.
   noSuchSite,
+
+  /// The website has no https, so others on the same Wi-Fi could read or
+  /// change what it shows.
+  notSecure,
+
+  /// The website can't prove it's the real one.
+  notProven,
+
+  /// The page's own process ended: it crashed, hung or took too much
+  /// memory, or the device needed that. The [WebPage] can't show anything
+  /// again.
+  ended,
 
   other,
 }
@@ -78,23 +132,17 @@ class WebPageError {
   final String description;
 }
 
-/// The name pages reach the app by, as `LockInZ.postMessage(text)`.
-const pageChannel = 'LockInZ';
-
-/// Added to every page, once: tells the app when a picture is held, so it
-/// can offer to add it to a page instead of the browser's own menu, and
-/// whether text is selected. Messages are JSON:
-/// `{"type": "picture", "source": "...", "name": "..."}` and
-/// `{"type": "selection", "selected": true}`.
-const pageScript =
-    '''
+/// Added to every page, once: notes which picture is held, for the app to
+/// ask with [heldPictureScript], and keeps the browser's own menu and drag
+/// away from pictures.
+///
+/// Pages can change or fake anything a script does in them. They can't send
+/// the app anything by themselves, though: they only answer, and what they
+/// answer is as untrusted as the page.
+const pageScript = '''
 (function () {
-  if (window.__lockInZ || !window.$pageChannel) return;
-  window.__lockInZ = true;
-  var channel = window.$pageChannel;
-  function post(message) {
-    try { channel.postMessage(JSON.stringify(message)); } catch (error) {}
-  }
+  if (window.__lockInZ) return;
+  var noted = window.__lockInZ = {held: null};
   function pictureAt(event) {
     var found = document.elementsFromPoint
       ? document.elementsFromPoint(event.clientX, event.clientY)
@@ -108,6 +156,9 @@ const pageScript =
     }
     return null;
   }
+  document.addEventListener('touchstart', function () {
+    noted.held = null;
+  }, {capture: true, passive: true});
   document.addEventListener('contextmenu', function (event) {
     var picture = pictureAt(event);
     if (!picture) return;
@@ -115,7 +166,7 @@ const pageScript =
     var source = picture.currentSrc || picture.src;
     var name = picture.alt || '';
     if (source.indexOf('blob:') !== 0) {
-      post({type: 'picture', source: source, name: name});
+      noted.held = {source: source, name: name};
       return;
     }
     // Only the page can read its own blob: pictures.
@@ -124,7 +175,7 @@ const pageScript =
     }).then(function (blob) {
       var reader = new FileReader();
       reader.onload = function () {
-        post({type: 'picture', source: String(reader.result), name: name});
+        noted.held = {source: String(reader.result), name: name};
       };
       reader.readAsDataURL(blob);
     }).catch(function () {});
@@ -134,62 +185,93 @@ const pageScript =
   document.addEventListener('dragstart', function (event) {
     if (pictureAt(event)) event.preventDefault();
   }, true);
-  var waiting;
-  document.addEventListener('selectionchange', function () {
-    clearTimeout(waiting);
-    waiting = setTimeout(function () {
-      var text = String(window.getSelection() || '');
-      post({type: 'selection', selected: text.trim().length > 0});
-    }, 100);
-  });
 })();
 ''';
 
-/// Makes the page send the text selected in it as
-/// `{"type": "text", "id": id, "text": "..."}`, and unselects it.
-String selectedTextScript(int id) =>
+/// The longest answer a page may give, in characters: a picture of some
+/// 8 MB, written out. Android copies answers a few times over, and closes
+/// the app when it runs out of room for one.
+const _longestAnswer = 12 * 1000 * 1000;
+
+/// A script that answers with [parts], pieces of script that come to text,
+/// if [when] holds, and with nothing otherwise, or if that's too long. Each
+/// part is written as in addresses, without halves of emoji, which that
+/// can't write, and with spaces in between.
+///
+/// Nothing a page changes gets around the length: joining with '' always
+/// makes a plain text, whose length can't be faked.
+String _answerScript({required String when, required List<String> parts}) =>
     '''
 (function () {
-  var selection = window.getSelection();
-  var text = String(selection || '');
-  if (selection) selection.removeAllRanges();
-  window.$pageChannel.postMessage(
-    JSON.stringify({type: 'text', id: $id, text: text}));
-})();
+  try {
+    if (!($when)) return '';
+    var write = function (text) {
+      return encodeURIComponent(('' + text).replace(/[\\ud800-\\udfff]/gu, ''));
+    };
+    var answer = '' + ${parts.map((part) => 'write($part)').join(" + ' ' + ")};
+    return answer.length > $_longestAnswer ? '' : answer;
+  } catch (error) {
+    return '';
+  }
+})()
 ''';
 
-/// What a page's script sent.
-sealed class PageMessage {
-  const PageMessage();
+/// Asks which picture is held, once for each hold. See [HeldPicture.read].
+final heldPictureScript = _answerScript(
+  when:
+      'window.__lockInZ && window.__lockInZ.held && '
+      '(window.__lockInZ.last = window.__lockInZ.held) && '
+      '!(window.__lockInZ.held = null)',
+  parts: [
+    'window.__lockInZ.last.source',
+    "('' + window.__lockInZ.last.name).substring(0, 300)",
+  ],
+);
 
-  /// Reads [message], or null if it isn't one of [pageScript]'s.
-  static PageMessage? parse(String message) {
-    final Object? json;
-    try {
-      json = jsonDecode(message);
-    } on FormatException {
-      return null;
-    }
-    return switch (json) {
-      {'type': 'picture', 'source': final String source} => HeldPicture(
-        source,
-        name: switch (json['name']) {
-          final String name => name.trim(),
-          _ => '',
-        },
-      ),
-      {'type': 'selection', 'selected': final bool selected} =>
-        SelectionChanged(selected),
-      {'type': 'text', 'id': final int id, 'text': final String text} =>
-        SelectedText(id, text),
-      _ => null,
-    };
+/// Asks whether text is selected: the answer is empty if not.
+final textSelectedScript = _answerScript(
+  when:
+      '!window.getSelection().isCollapsed && '
+      "('' + window.getSelection()).trim()",
+  parts: ["'yes'"],
+);
+
+/// Asks for the text selected, or the first [most] characters of it, and
+/// unselects it. See [readText].
+String selectedTextScript(int most) => _answerScript(
+  when:
+      "(window.__lockInZText = '' + window.getSelection()) && "
+      '!window.getSelection().removeAllRanges()',
+  parts: ['window.__lockInZText.substring(0, $most)'],
+);
+
+/// The text in a page's [answer]; empty if there's none.
+String readText(String? answer) {
+  try {
+    return Uri.decodeComponent(answer ?? '');
+  } on ArgumentError {
+    return '';
+  } on FormatException {
+    return '';
   }
 }
 
-/// A picture on the page was held.
-class HeldPicture extends PageMessage {
+/// A picture held on a page.
+class HeldPicture {
   const HeldPicture(this.source, {this.name = '', this.page});
+
+  /// The one in [answer], what the page at [page] answered to
+  /// [heldPictureScript]; null if there's none.
+  static HeldPicture? read(String? answer, {Uri? page}) {
+    final parts = (answer ?? '').split(' ');
+    final source = readText(parts.first);
+    if (source.isEmpty) return null;
+    return HeldPicture(
+      source,
+      name: parts.length == 2 ? readText(parts.last).trim() : '',
+      page: page,
+    );
+  }
 
   /// Its web address, or the picture itself in a data: address.
   final String source;
@@ -199,78 +281,134 @@ class HeldPicture extends PageMessage {
 
   /// The page it's on.
   final Uri? page;
-
-  HeldPicture on(Uri? page) => HeldPicture(source, name: name, page: page);
-}
-
-/// Text was selected on the page, or unselected.
-class SelectionChanged extends PageMessage {
-  const SelectionChanged(this.selected);
-
-  final bool selected;
-}
-
-/// The text selected on the page, asked for with [selectedTextScript].
-class SelectedText extends PageMessage {
-  const SelectedText(this.id, this.text);
-
-  final int id;
-  final String text;
 }
 
 /// A web page from webview_flutter.
 class WebViewPage implements WebPage {
   WebViewPage(this._listener) {
-    _controller
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..addJavaScriptChannel(
-        pageChannel,
-        onMessageReceived: (message) => _listener.messaged(message.message),
-      )
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (request) {
-            // Frames in the page load what it shows.
-            if (!request.isMainFrame) return NavigationDecision.navigate;
-            final url = Uri.tryParse(request.url);
-            return url != null && _listener.mayOpen(url)
-                ? NavigationDecision.navigate
-                : NavigationDecision.prevent;
-          },
-          onPageStarted: (url) {
-            _addScript();
-            _report(url, _listener.started);
-          },
-          onProgress: (percent) {
-            // As early as the page can take it.
-            _addScript();
-            _listener.progressed(percent);
-          },
-          onPageFinished: (url) {
-            _addScript();
-            _report(url, _listener.finished);
-          },
-          onUrlChange: (change) {
-            final url = change.url;
-            if (url != null) _report(url, _listener.moved);
-          },
-          onWebResourceError: (error) {
-            // A picture or such that's missing from the page.
-            if (error.isForMainFrame == false) return;
-            _listener.failed(
-              WebPageError(
-                _problemOf(error),
-                url: Uri.tryParse(error.url ?? ''),
-                description: error.description,
-              ),
-            );
-          },
-        ),
-      );
+    _ready = _setUp();
   }
+
+  /// For WebPageGuard.kt.
+  static const _guardChannel = MethodChannel('lockin_z/web_page');
 
   final WebPageListener _listener;
   final _controller = WebViewController();
+
+  /// When a page can be opened.
+  late final Future<void> _ready;
+
+  Future<void> _setUp() async {
+    final android = switch (_controller.platform) {
+      final AndroidWebViewController android => android,
+      _ => null,
+    };
+    await Future.wait([
+      // Web pages get nothing of the device's: not its files, the app's own
+      // included, and not where it is. Its camera and microphone, and
+      // picking files, are refused unless an app sets them up.
+      ?android?.setAllowFileAccess(false),
+      ?android?.setAllowContentAccess(false),
+      ?android?.setGeolocationEnabled(false),
+      _controller.setJavaScriptMode(JavaScriptMode.unrestricted),
+      _controller.setOnJavaScriptAlertDialog(
+        (request) => _asked(request.url, request.message, asks: false),
+      ),
+      _controller.setOnJavaScriptConfirmDialog(
+        (request) => _asked(request.url, request.message, asks: true),
+      ),
+      // Boxes that ask for something to be typed are for passwords, mostly
+      // by pages that want to steal them. They get no answer.
+      _controller.setOnJavaScriptTextInputDialog((_) async => ''),
+      _controller.setNavigationDelegate(_navigation()),
+    ]);
+    if (android != null) {
+      // Before the first page opens, as Android takes messages in order.
+      unawaited(_guard(WeakReference(this), android.webViewIdentifier));
+    }
+  }
+
+  /// Has WebPageGuard.kt keep the page known as [identifier] from harming
+  /// the app, and says so once it has ended. Holds on to [page] only
+  /// weakly, as that may never come.
+  static Future<void> _guard(
+    WeakReference<WebViewPage> page,
+    int identifier,
+  ) async {
+    try {
+      await _guardChannel.invokeMethod<void>('guard', identifier);
+      page.target?._listener.failed(const WebPageError(WebPageProblem.ended));
+    } on PlatformException catch (error, stackTrace) {
+      // Pages open all the same.
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'web search',
+        ),
+      );
+    }
+  }
+
+  Future<bool> _asked(String from, String message, {required bool asks}) =>
+      _listener.asked(Uri.tryParse(from), message, asks: asks);
+
+  NavigationDelegate _navigation() => NavigationDelegate(
+    onNavigationRequest: (request) {
+      // Frames in the page load what it shows.
+      if (!request.isMainFrame) return NavigationDecision.navigate;
+      final url = Uri.tryParse(request.url);
+      return url != null && _listener.mayOpen(url)
+          ? NavigationDecision.navigate
+          : NavigationDecision.prevent;
+    },
+    onPageStarted: (url) {
+      _addScript();
+      _report(url, _listener.started);
+    },
+    onProgress: (percent) {
+      // As early as the page can take it.
+      _addScript();
+      _listener.progressed(percent);
+    },
+    onPageFinished: (url) {
+      _addScript();
+      _report(url, _listener.finished);
+    },
+    onUrlChange: (change) {
+      final url = change.url;
+      if (url != null) _report(url, _listener.moved);
+    },
+    // Elsewhere it's an error like the others.
+    onSslAuthError: _controller.platform is AndroidWebViewController
+        ? (error) {
+            unawaited(error.cancel());
+            _listener.failed(
+              WebPageError(
+                WebPageProblem.notProven,
+                url: switch (error.platform) {
+                  final AndroidSslAuthError android => Uri.tryParse(
+                    android.url,
+                  ),
+                  _ => null,
+                },
+                description: error.platform.description,
+              ),
+            );
+          }
+        : null,
+    onWebResourceError: (error) {
+      // A picture or such that's missing from the page.
+      if (error.isForMainFrame == false) return;
+      _listener.failed(
+        WebPageError(
+          _problemOf(error),
+          url: Uri.tryParse(error.url ?? ''),
+          description: error.description,
+        ),
+      );
+    },
+  );
 
   @override
   Widget view() => WebViewWidget(
@@ -283,7 +421,21 @@ class WebViewPage implements WebPage {
   );
 
   @override
-  Future<void> open(Uri url) => _controller.loadRequest(url);
+  Future<void> open(Uri url) async {
+    await _ready;
+    await _controller.loadRequest(url);
+  }
+
+  @override
+  Future<void> close() => _controller.loadRequest(Uri.parse('about:blank'));
+
+  @override
+  Future<void> end() async {
+    // WebKit gives the next page a process of its own.
+    if (_controller.platform case final AndroidWebViewController android) {
+      await _guardChannel.invokeMethod<void>('end', android.webViewIdentifier);
+    }
+  }
 
   @override
   Future<void> goBack() => _controller.goBack();
@@ -304,7 +456,14 @@ class WebViewPage implements WebPage {
   Future<String?> title() => _controller.getTitle();
 
   @override
-  Future<void> run(String script) => _controller.runJavaScript(script);
+  Future<String> ask(String script) async {
+    final answer = await _controller.runJavaScriptReturningResult(script);
+    if (answer is! String) return '';
+    // Android gives texts in quotes, which answers have none of.
+    return answer.length > 1 && answer.startsWith('"') && answer.endsWith('"')
+        ? answer.substring(1, answer.length - 1)
+        : answer;
+  }
 
   @override
   Future<String?> userAgent() => _controller.getUserAgent();
@@ -327,8 +486,14 @@ class WebViewPage implements WebPage {
         said.contains('NOT CONNECTED TO THE INTERNET')) {
       return WebPageProblem.offline;
     }
-    return error.errorType == WebResourceErrorType.hostLookup
-        ? WebPageProblem.noSuchSite
-        : WebPageProblem.other;
+    if (said.contains('CLEARTEXT') || said.contains('TRANSPORT SECURITY')) {
+      return WebPageProblem.notSecure;
+    }
+    if (said.contains('CERT')) return WebPageProblem.notProven;
+    return switch (error.errorType) {
+      WebResourceErrorType.hostLookup => WebPageProblem.noSuchSite,
+      WebResourceErrorType.webContentProcessTerminated => WebPageProblem.ended,
+      _ => WebPageProblem.other,
+    };
   }
 }

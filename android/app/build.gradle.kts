@@ -1,7 +1,27 @@
+import java.util.Base64
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// A build that shows how the plans for the study tools will be, made with
+// `--dart-define=PLANS_PREVIEW=true` (see lib/data/services/pretend_plans.dart).
+// It's an app of its own, so it's never taken for the real one and never
+// touches its notes.
+val isPlansPreview = (project.findProperty("dart-defines") as String?).orEmpty()
+    .split(",")
+    .map { String(Base64.getDecoder().decode(it)) }
+    .contains("PLANS_PREVIEW=true")
+
+// What goes to Google Play is signed with the owner's upload key, which only
+// exists on their computer. LOCKIN_UPLOAD_KEY names the file that says where it
+// is (storeFile, storePassword, keyAlias, keyPassword). Every other build gets
+// the debug key, so it installs over the ones before it.
+val uploadKey = System.getenv("LOCKIN_UPLOAD_KEY")?.takeIf { it.isNotBlank() }?.let { path ->
+    Properties().apply { file(path).inputStream().use { load(it) } }
 }
 
 android {
@@ -32,18 +52,25 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = "LockIn Z"
+        if (isPlansPreview) {
+            applicationIdSuffix = ".preview"
+            manifestPlaceholders["appLabel"] = "LockIn Z Preview"
+        }
+    }
+
+    if (uploadKey != null) {
+        signingConfigs.create("upload") {
+            storeFile = file(uploadKey.getProperty("storeFile"))
+            storePassword = uploadKey.getProperty("storePassword")
+            keyAlias = uploadKey.getProperty("keyAlias")
+            keyPassword = uploadKey.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
         release {
-            // Signed with the debug key until the first release, which needs
-            // its own key (docs/PLAN.md, Next).
-            signingConfig = signingConfigs.getByName("debug")
-            // Flutter shrinks and rewrites Android code in release builds by
-            // default. That breaks ML Kit, which reads handwriting: the app
-            // crashed as it opened, and again as a language downloaded.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            signingConfig = signingConfigs.getByName(if (uploadKey == null) "debug" else "upload")
         }
     }
 }
@@ -60,4 +87,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // For EmailApp.kt. The packages bring it along too, in this version.
+    implementation("androidx.core:core:1.19.0")
 }

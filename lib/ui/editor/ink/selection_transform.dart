@@ -202,7 +202,14 @@ class SelectionTransform {
               : scaleX),
       text.fontSize,
     );
-    final height = text.height * (stretches ? 1 : scaleX);
+    final table = text.table;
+    // A table has room to grow: its rows.
+    final down = !stretches
+        ? scaleX
+        : table == null
+        ? 1.0
+        : Offset(scaleX * math.sin(slant), scaleY * math.cos(slant)).distance;
+    final height = text.height * down;
     return fitted(
       text.copyWith(
         x: middle.dx - width / 2,
@@ -213,6 +220,7 @@ class SelectionTransform {
         rotation: rotation == 0
             ? text.rotation
             : normalizedTurn(text.rotation + rotation),
+        table: table?.copyWith(rowHeight: table.rowHeight * down),
       ),
     );
   }

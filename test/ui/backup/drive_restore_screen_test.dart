@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
@@ -5,21 +6,27 @@ import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/pdf_repository.dart';
+import 'package:lockin_z/data/repositories/planner_repository.dart';
+import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
+import 'package:lockin_z/data/services/alarms.dart';
 import 'package:lockin_z/domain/models/drive_backup.dart';
+import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/backup/view_models/drive_restore_view_model.dart';
 import 'package:lockin_z/ui/backup/widgets/drive_restore_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../helpers/alarms.dart';
 import '../../helpers/fonts.dart';
 import '../../helpers/database.dart';
 import '../../helpers/drive.dart';
 import '../../helpers/images.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/recording.dart';
+import '../../helpers/reminders.dart';
 
 /// A phone's files and its Google account.
 class _Phone {
@@ -30,6 +37,7 @@ class _Phone {
   final pdfStore = MemoryPdfStore();
   final recordingParts = FakeRecordingParts();
   final stickerStore = MemoryImageStore();
+  final alarms = FakeAlarms();
 
   late final backups = DriveBackupRepository(
     db,
@@ -75,7 +83,7 @@ Future<void> _pumpScreen(WidgetTester tester, _Phone phone) async {
             const Scaffold(body: Text('Notebook list')),
         routes: [
           GoRoute(
-            path: Routes.driveBackup,
+            path: '${Routes.settings}/${Routes.backup}/${Routes.driveBackup}',
             builder: (context, state) => const Text('Backup screen'),
             routes: [
               GoRoute(
@@ -84,6 +92,11 @@ Future<void> _pumpScreen(WidgetTester tester, _Phone phone) async {
                   create: (_) => DriveRestoreViewModel(
                     driveBackupRepository: phone.backups,
                     settingsRepository: SettingsRepository(phone.db),
+                    plannerRepository: PlannerRepository(phone.db),
+                    reminderRepository: ReminderRepository(
+                      FakeReminders(),
+                      alarms: phone.alarms,
+                    ),
                     pdfRepository: PdfRepository(
                       phone.db,
                       phone.pdfStore,
@@ -134,19 +147,57 @@ void main() {
     await phone.backUpBiology();
     await _pumpScreen(tester, phone);
 
-    expect(find.textContaining('Not on this phone'), findsOneWidget);
+    expect(find.textContaining('Not on this tablet'), findsOneWidget);
     expect(_ticked(tester, 'Biology'), isTrue);
     // A new phone: the settings come too.
-    expect(_ticked(tester, 'Pen and color settings'), isTrue);
+    expect(_ticked(tester, 'Calendar, folders and settings'), isTrue);
 
     await _tap(tester, 'Restore 1 notebook');
 
     expect(
-      find.text('Restored 1 notebook and your pen and color settings.'),
+      find.text('Restored 1 notebook and your calendar, folders and settings.'),
       findsOneWidget,
     );
     expect(find.text('Notebook list'), findsOneWidget);
     expect(await phone.titles(), ['Biology']);
+  });
+
+  testWidgetsWithDatabase('has alarms ring as the backup says', (
+    tester,
+    db,
+  ) async {
+    final phone = _Phone(db);
+    final planner = PlannerRepository(db);
+    final now = DateTime.now().toUtc();
+    final lesson = await planner.add(
+      PlanItem(
+        id: '',
+        title: 'Biology',
+        kind: PlanKind.lesson,
+        startsAt: now.add(const Duration(days: 1)),
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await phone.backUpBiology();
+    // Set here before the backup's copy lost its alarm on another device.
+    await planner.update(
+      lesson.copyWith(remindBefore: const Duration(minutes: 30), alarm: true),
+    );
+    phone.alarms.ringing = [
+      Alarm(at: now, title: 'Class: Biology', starts: lesson.startsAt),
+    ];
+    await (db.update(db.planItems)).write(
+      PlanItemsCompanion(
+        updatedAt: Value(now.subtract(const Duration(days: 1))),
+      ),
+    );
+    await _pumpScreen(tester, phone);
+
+    await _tap(tester, 'Restore 1 notebook');
+
+    expect((await planner.items()).single.rings, isFalse);
+    expect(phone.alarms.ringing, isEmpty);
   });
 
   testWidgetsWithDatabase('says when stickers came back too', (
@@ -161,7 +212,8 @@ void main() {
 
     expect(
       find.text(
-        'Restored 1 notebook, 2 stickers and your pen and color settings.',
+        'Restored 1 notebook, 2 stickers and your calendar, folders and '
+        'settings.',
       ),
       findsOneWidget,
     );
@@ -181,8 +233,9 @@ void main() {
 
     expect(find.textContaining('Same as the copy here'), findsOneWidget);
     expect(_ticked(tester, 'Biology'), isFalse);
-    expect(_ticked(tester, 'Pen and color settings'), isFalse);
-    expect(find.text('Restore settings'), findsOneWidget);
+    expect(_ticked(tester, 'Calendar, folders and settings'), isFalse);
+    // Nothing is picked.
+    expect(find.text('Restore'), findsOneWidget);
 
     await _tap(tester, 'Biology');
     await _tap(tester, 'Restore 1 notebook');

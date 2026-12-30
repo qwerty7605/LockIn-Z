@@ -8,7 +8,7 @@ import '../../domain/models/image_drop.dart';
 import '../../domain/models/page_image.dart';
 import '../database/app_database.dart';
 import '../database/kept_files.dart';
-import '../services/clipboard_images.dart';
+import '../services/phone_clipboard.dart';
 import '../services/dropped_images.dart';
 import '../services/image_store.dart';
 import '../services/picture_decoder.dart';
@@ -28,12 +28,12 @@ class ImageRepository {
     this._store, {
     this._decoder = const PictureDecoder(),
     DroppedImages? droppedImages,
-    ClipboardImages? clipboardImages,
+    PhoneClipboard? phoneClipboard,
     WebImages? webImages,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _dropped = droppedImages ?? DroppedImages(),
-       _clipboard = clipboardImages ?? ClipboardImages(),
+       _clipboard = phoneClipboard ?? PhoneClipboard(),
        _web = webImages ?? WebImages(),
        _clock = clock ?? (() => DateTime.now().toUtc());
 
@@ -46,7 +46,7 @@ class ImageRepository {
   final PictureDecoder _decoder;
   late final _pictures = PictureFiles(_decoder);
   final DroppedImages _dropped;
-  final ClipboardImages _clipboard;
+  final PhoneClipboard _clipboard;
   final WebImages _web;
   final Uuid _uuid;
   final DateTime Function() _clock;
@@ -77,7 +77,8 @@ class ImageRepository {
 
   /// A copy of the picture on the clipboard, to keep with [importImage];
   /// null if the clipboard holds none.
-  Future<({String path, String name})?> clipboardImage() => _clipboard.read();
+  Future<({String path, String name})?> clipboardImage() =>
+      _clipboard.readImage();
 
   /// A copy of the picture at [source] on the web page at [page], to keep
   /// with [importImage]. [source] is a web address, or the picture itself
@@ -87,13 +88,24 @@ class ImageRepository {
     String source, {
     Uri? page,
     String? userAgent,
-  }) => _web.download(source, page: page, userAgent: userAgent);
+  }) async {
+    final picture = await _web.download(
+      source,
+      page: page,
+      userAgent: userAgent,
+    );
+    // It's shown before it's kept.
+    if (await _pictures.isTooBig(picture.path)) {
+      throw const WebImageException('Too big');
+    }
+    return picture;
+  }
 
   /// Keeps a copy of the image file at [path], called [name] where it came
-  /// from, for notebook [notebookId], and returns it. PNG and JPEG files
-  /// are kept byte for byte, so see-through parts stay see-through; other
-  /// formats, and PNG images over [PictureFiles.maxKeptPixels], become PNG
-  /// within it.
+  /// from, for notebook [notebookId], and returns it. The pictures in PNG
+  /// and JPEG files are kept as they are, so see-through parts stay
+  /// see-through; other formats, and PNG images over
+  /// [PictureFiles.maxKeptPixels], become PNG within it.
   /// Throws [ImageImportException] if the file isn't an image the device
   /// can show.
   Future<ImageFile> importImage(
@@ -106,8 +118,9 @@ class ImageRepository {
 
   /// Keeps the picture a file's [bytes] hold for notebook [notebookId], as
   /// [importImage] keeps a file, and returns it. A picture from [sourceId],
-  /// such as a sticker's, is kept once for each notebook: keeping it again
-  /// returns the same file.
+  /// such as a sticker's or another notebook's, is kept once for each
+  /// notebook: keeping it again returns the same file, and so does keeping
+  /// one of the notebook's own.
   Future<ImageFile> importBytes(
     String notebookId,
     Uint8List bytes, {
@@ -118,12 +131,18 @@ class ImageRepository {
     if (sourceId == null) return _keep(notebookId, picture, name: name);
     // The same for the same picture in the same notebook, on any device.
     final id = _uuid.v5(Namespace.url.value, 'lockinz:$notebookId/$sourceId');
-    final kept = await (_db.select(
-      _db.imageFiles,
-    )..where((file) => file.id.equals(id))).getSingleOrNull();
+    final kept =
+        await (_db.select(_db.imageFiles)
+              ..where(
+                (file) =>
+                    file.id.isIn([id, sourceId]) &
+                    file.notebookId.equals(notebookId),
+              )
+              ..limit(1))
+            .getSingleOrNull();
     if (kept == null) return _keep(notebookId, picture, name: name, id: id);
     return ImageFile(
-      id: id,
+      id: kept.id,
       notebookId: notebookId,
       name: kept.name,
       format: kept.format,
@@ -198,6 +217,10 @@ class ImageRepository {
         ),
     };
   }
+
+  /// The size in pixels of image file [fileId], the right way up.
+  Future<({int width, int height})> sizeOf(String fileId) async =>
+      _decoder.sizeOf((await readFile(fileId)).bytes);
 
   /// Image file [fileId], decoded to draw, with at most [maxPixels] pixels.
   Future<ui.Image> load(String fileId, {int maxPixels = maxDrawnPixels}) async {

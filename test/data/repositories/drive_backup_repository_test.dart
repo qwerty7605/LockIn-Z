@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/database/notebook_data.dart';
 import 'package:lockin_z/data/repositories/drive_backup_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/services/drive_files.dart';
 import 'package:lockin_z/data/services/font_store.dart';
@@ -51,6 +52,8 @@ class _Phone {
       stickerStore: stickerStore,
       fontStore: MemoryFontStore(),
       staging: staging,
+      // What's downloaded is only noted.
+      isPicture: (_, _) => true,
       clock: clock,
     );
   }
@@ -316,7 +319,7 @@ void main() {
       drive.files[entry['dataFileId']]!.bytes!,
       _id(1),
     );
-    expect(data.pages.single.pdfFileId, _id(2));
+    expect(data.pages.single.row.pdfFileId, _id(2));
     expect(data.recordings.single.id, _id(4));
     expect(drive.appJson('settings.json'), _settings);
     expect(await backups.lastBackup(), now);
@@ -392,7 +395,7 @@ void main() {
       _id(1),
     );
     expect([for (final file in data.imageFiles) file.id], [_id(7)]);
-    expect(data.pageImages.single.id, _id(8));
+    expect(data.pages.single.images.single.id, _id(8));
 
     drive.uploads.clear();
     await backups.backUp(settings: _settings);
@@ -535,6 +538,24 @@ void main() {
       await backups.hasChanges(settings: {'tools': <String, Object?>{}}),
       isTrue,
     );
+  });
+
+  test("keeps no second copy of the settings' photos", () async {
+    await addBiology();
+    await backups.connect();
+    final settings = {
+      ..._settings,
+      'cover_pictures': {'a': 'x' * 100000},
+    };
+    await backups.backUp(settings: settings);
+    expect(drive.appJson('settings.json'), settings);
+    expect(await backups.hasChanges(settings: settings), isFalse);
+    final size = [
+      for (final row in await db.select(db.settings).get()) row.value.length,
+    ].fold(0, (sum, length) => sum + length);
+    expect(size, lessThan(5000));
+    settings['cover_pictures'] = {'a': '${'x' * 99999}y'};
+    expect(await backups.hasChanges(settings: settings), isTrue);
   });
 
   test(
@@ -853,6 +874,33 @@ void main() {
       expect(copiedImage.id, isNot(_id(8)));
     });
 
+    test("keeps no picture that isn't one", () async {
+      await addImage(db, imageStore);
+      await addSticker(db, stickerStore, picture: 'Star.png');
+      now = now.add(const Duration(hours: 1));
+      await edit(_id(1));
+      await backups.backUp(settings: _settings);
+      final careful = DriveBackupRepository(
+        phone.db,
+        phone.pdfStore,
+        phone.recordingStore,
+        account: phone.account,
+        imageStore: phone.imageStore,
+        stickerStore: phone.stickerStore,
+        fontStore: MemoryFontStore(),
+        staging: phone.staging,
+        isPicture: (_, _) => false,
+      );
+
+      final restored = await careful.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.replace);
+
+      expect(restored.notebooks, hasLength(1));
+      expect(phone.imageStore.moved, isEmpty);
+      expect(phone.stickerStore.moved, isEmpty);
+    });
+
     test("adds the backup's stickers that aren't here", () async {
       final star = await addSticker(db, stickerStore, picture: 'Star.png');
       final line = await addSticker(db, stickerStore);
@@ -972,6 +1020,23 @@ void main() {
       expect(drive.downloads, hasLength(2));
       expect(phone.pdfStore.files, hasLength(2));
       expect(await phone.backups.hasChanges(settings: _settings), isTrue);
+    });
+
+    test('brings back a notebook in Recently deleted here', () async {
+      await phone.backups.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.replace);
+      await NotebookRepository(phone.db).moveToBin(_id(1));
+
+      final [listed] = (await phone.backups.contents()).notebooks;
+      expect((listed.existing?.title, listed.isDeletedHere), ('Biology', true));
+      final back = await phone.backups.restore({
+        _id(1),
+      }, existing: ExistingNotebooks.keepBoth);
+
+      final notebook = back.notebooks.single;
+      expect((notebook.id, notebook.title), (_id(1), 'Biology'));
+      expect(await phone.db.select(phone.db.binnedNotebooks).get(), isEmpty);
     });
 
     test('restores what it can of notebooks whose files are gone', () async {

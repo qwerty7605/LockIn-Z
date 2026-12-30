@@ -1,10 +1,19 @@
+import 'dart:async';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/study_repository.dart';
 import '../../../domain/models/flashcard.dart';
 import '../../../domain/models/quiz.dart';
+import '../../../domain/models/study_plan.dart';
 import '../../../domain/models/summary.dart';
+import '../../core/choice_bar.dart';
+import '../../core/layout/window_size.dart';
+import '../../core/plan_text.dart';
+import '../../core/sheet.dart';
+import '../../core/try_or_tell.dart';
+import '../../handwriting/widgets/handwriting_sheet.dart';
 import '../view_models/study_view_model.dart';
 import 'study_messages.dart';
 
@@ -73,20 +82,27 @@ enum StudyMaking {
 typedef _Asked = ({String focus, int? amount});
 
 /// Asks what the AI should focus on, then has it make [making]. Nothing
-/// happens if the sheet is closed.
+/// happens if the sheet is closed. Handwriting that can't be read yet is asked
+/// about before, while nothing is used up.
 Future<void> askThenMake(
   BuildContext context,
   StudyViewModel viewModel,
   StudyMaking making,
 ) async {
-  final asked = await showModalBottomSheet<_Asked>(
-    context: context,
-    isScrollControlled: true,
-    builder: (context) => _FocusSheet(
-      making: making,
-      last: viewModel.lastFocus[making.name] ?? '',
-      lastAmount: viewModel.lastAmount[making.name],
-    ),
+  if (await viewModel.hasUnreadHandwriting()) {
+    if (!context.mounted) return;
+    final canRead = await showHandwritingSheet(
+      context,
+      why: 'Some of these notes are written by hand. To read them,',
+      without: 'Leave them out',
+    );
+    if (canRead == null) return;
+    viewModel.leavesHandwritingOut = !canRead;
+  }
+  if (!context.mounted) return;
+  final asked = await showSheet<_Asked>(
+    context,
+    builder: (context) => _FocusSheet(viewModel: viewModel, making: making),
   );
   if (asked == null || !context.mounted) return;
   viewModel.lastFocus[making.name] = asked.focus;
@@ -119,32 +135,58 @@ Future<void> askThenMake(
 }
 
 class _FocusSheet extends StatefulWidget {
-  const _FocusSheet({
-    required this.making,
-    required this.last,
-    this.lastAmount,
-  });
+  const _FocusSheet({required this.viewModel, required this.making});
 
+  final StudyViewModel viewModel;
   final StudyMaking making;
-  final String last;
-
-  /// How many were asked for last time, if [making] can be counted.
-  final int? lastAmount;
 
   @override
   State<_FocusSheet> createState() => _FocusSheetState();
 }
 
 class _FocusSheetState extends State<_FocusSheet> {
-  late final _focus = TextEditingController(text: widget.last);
+  late final _focus = TextEditingController(
+    text: widget.viewModel.lastFocus[widget.making.name],
+  );
 
-  /// How many to make; unused when [StudyMaking.amounts] is empty.
-  late int _amount = switch (widget.making.amounts) {
-    [] => 0,
-    final amounts when amounts.contains(widget.lastAmount) =>
-      widget.lastAmount!,
-    [final usual, ...] => usual,
+  /// How many to make, first as many as last time; unused when
+  /// [StudyMaking.amounts] is empty.
+  late int _amount = switch (widget.viewModel.lastAmount[widget.making.name]) {
+    final last? when widget.making.amounts.contains(last) => last,
+    _ => widget.making.amounts.firstOrNull ?? 0,
   };
+
+  /// About how long the notes are; null until that's known.
+  int? _notes;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_lookAtNotes());
+  }
+
+  Future<void> _lookAtNotes() async {
+    try {
+      final notes = await widget.viewModel.aboutNotes();
+      if (mounted) setState(() => _notes = notes);
+    } catch (error, stackTrace) {
+      // It can be made all the same.
+      reportError(error, stackTrace);
+    }
+  }
+
+  /// About how much of the user's plan this will use, in the PDFs plans are
+  /// counted in, once that's known.
+  double? get _use {
+    final notes = _notes;
+    return notes == null
+        ? null
+        : widget.viewModel.aboutPdfs(
+            notes,
+            cards: widget.making == StudyMaking.flashcards ? _amount : 0,
+            questions: widget.making == StudyMaking.quiz ? _amount : 0,
+          );
+  }
 
   @override
   void dispose() {
@@ -157,12 +199,7 @@ class _FocusSheetState extends State<_FocusSheet> {
     final theme = Theme.of(context);
     final amounts = widget.making.amounts;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        0,
-        24,
-        24 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.fromLTRB(24, 0, 24, 24 + coveredBottom(context)),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -184,25 +221,18 @@ class _FocusSheetState extends State<_FocusSheet> {
                 style: theme.textTheme.titleSmall,
               ),
               const SizedBox(height: 8),
-              SegmentedButton<int>(
-                segments: [
-                  for (final amount in amounts)
-                    ButtonSegment(value: amount, label: Text('$amount')),
-                ],
-                selected: {_amount},
-                showSelectedIcon: false,
-                onSelectionChanged: (picked) =>
-                    setState(() => _amount = picked.single),
+              ChoiceBar(
+                choices: {for (final amount in amounts) amount: '$amount'},
+                picked: _amount,
+                onPicked: (amount) => setState(() => _amount = amount),
               ),
-              if (_amount > amounts.first) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'More takes longer to make.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+              const SizedBox(height: 4),
+              Text(
+                'More takes longer to make.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
-              ],
+              ),
             ],
             const SizedBox(height: 16),
             TextField(
@@ -220,7 +250,6 @@ class _FocusSheetState extends State<_FocusSheet> {
             ),
             Wrap(
               spacing: 8,
-              runSpacing: 8,
               children: [
                 for (final idea in widget.making.ideas)
                   ActionChip(
@@ -231,6 +260,15 @@ class _FocusSheetState extends State<_FocusSheet> {
                     }),
                   ),
               ],
+            ),
+            const SizedBox(height: 16),
+            if (widget.viewModel.plans.isOn)
+              _Use(plans: widget.viewModel.plans, part: _use),
+            Text(
+              "Your notes' words are sent to OpenAI for this.",
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 24),
             Row(
@@ -254,6 +292,39 @@ class _FocusSheetState extends State<_FocusSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// About how much of the user's plan making something uses: [part], in the
+/// PDFs plans are counted in; nothing while that's null.
+class _Use extends StatelessWidget {
+  const _Use({required this.plans, required this.part});
+
+  final PlansOverview plans;
+  final double? part;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    Widget text(double part) => Text(
+      aboutUseText(plans, part),
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    return Stack(
+      children: [
+        // The longest it can say keeps its room, so nothing moves.
+        Visibility(
+          visible: false,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: text(0),
+        ),
+        if (part case final part?) text(part),
+      ],
     );
   }
 }

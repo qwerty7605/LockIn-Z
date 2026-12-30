@@ -1,12 +1,13 @@
-import 'package:file_selector/file_selector.dart' show openFile;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../data/repositories/cover_repository.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
-import '../../core/picture_files.dart';
+import '../../core/ask.dart';
+import '../../core/name_field.dart';
+import '../../core/problem_text.dart';
+import '../../core/readable_color.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'folder_widgets.dart';
 import 'notebook_dialogs.dart';
@@ -30,8 +31,8 @@ class LabelChip extends StatelessWidget {
           label.name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: textOn(Color(label.color)),
             fontSize: 11,
             fontWeight: FontWeight.w600,
           ),
@@ -64,6 +65,7 @@ class _NotebookLabelsDialog extends StatefulWidget {
 
 class _NotebookLabelsDialogState extends State<_NotebookLabelsDialog> {
   final _name = TextEditingController();
+  String? _problem;
 
   @override
   void dispose() {
@@ -71,9 +73,16 @@ class _NotebookLabelsDialogState extends State<_NotebookLabelsDialog> {
     super.dispose();
   }
 
+  String? _wrong(NotebookListViewModel viewModel) => nameProblem(
+    _name.text,
+    others: [for (final label in viewModel.library.sortedLabels) label.name],
+  );
+
   Future<void> _create(NotebookListViewModel viewModel) async {
     final name = _name.text.trim();
-    if (name.isEmpty) return;
+    final wrong = _wrong(viewModel);
+    setState(() => _problem = wrong);
+    if (wrong != null) return;
     _name.clear();
     await viewModel.createLabel(name, notebookId: widget.notebook.id);
   }
@@ -84,51 +93,60 @@ class _NotebookLabelsDialogState extends State<_NotebookLabelsDialog> {
     final library = viewModel.library;
     final has = library.notebookLabels[widget.notebook.id] ?? const {};
     return AlertDialog(
+      // The name too, so a long one leaves room on a phone on its side.
+      scrollable: true,
+      // A box to tick has 11 of its own around it.
+      contentPadding: const EdgeInsets.fromLTRB(24, 16, 12, 24),
       title: Text('Labels for "${widget.notebook.title}"'),
       content: SizedBox(
         width: 360,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final label in library.sortedLabels)
-                    CheckboxListTile(
-                      value: has.contains(label.id),
-                      onChanged: (value) => viewModel.setNotebookLabel(
-                        widget.notebook.id,
-                        label.id,
-                        value ?? false,
-                      ),
-                      secondary: Icon(
-                        LucideIcons.tag,
-                        color: Color(label.color),
-                      ),
-                      title: Text(label.name),
-                    ),
-                ],
-              ),
-            ),
-            TextField(
-              controller: _name,
-              textInputAction: TextInputAction.done,
-              decoration: InputDecoration(
-                labelText: 'New label',
-                hintText: 'Such as Midterms or Lab',
-                suffixIcon: IconButton(
-                  tooltip: 'Add label',
-                  icon: const Icon(LucideIcons.plus),
-                  onPressed: () => _create(viewModel),
+            for (final label in library.sortedLabels)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: has.contains(label.id),
+                onChanged: (value) => viewModel.setNotebookLabel(
+                  widget.notebook.id,
+                  label.id,
+                  value ?? false,
                 ),
+                secondary: Icon(LucideIcons.tag, color: Color(label.color)),
+                title: Text(label.name),
               ),
-              onSubmitted: (_) => _create(viewModel),
+            if (library.labels.isNotEmpty) const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: TextField(
+                controller: _name,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: 'New label',
+                  hintText: 'Such as Midterms or Lab',
+                  error: problemIn(_problem),
+                  suffixIcon: IconButton(
+                    tooltip: 'Add label',
+                    icon: const Icon(LucideIcons.plus),
+                    onPressed: () => _create(viewModel),
+                  ),
+                ),
+                onChanged: (_) {
+                  if (_problem == null) return;
+                  setState(() => _problem = _wrong(viewModel));
+                },
+                onSubmitted: (_) => _create(viewModel),
+              ),
             ),
           ],
         ),
       ),
       actions: [
+        if (library.labels.isNotEmpty)
+          TextButton(
+            onPressed: () => showLabelEditor(context),
+            child: const Text('Edit labels'),
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Done'),
@@ -153,12 +171,38 @@ Future<void> showLabelEditor(BuildContext context) {
 class _LabelEditor extends StatelessWidget {
   const _LabelEditor();
 
+  /// Deletes [label] once the user is sure, as it comes off notebooks.
+  Future<void> _delete(
+    BuildContext context,
+    NotebookListViewModel viewModel,
+    NotebookLabel label,
+  ) async {
+    final count = viewModel.library.notebookLabels.values
+        .where((labels) => labels.contains(label.id))
+        .length;
+    final sure = await ask(
+      context,
+      title: 'Delete "${label.name}"?',
+      text: switch (count) {
+        0 => 'No notebook has this label.',
+        1 => 'It comes off 1 notebook. The notebook stays.',
+        _ => 'It comes off $count notebooks. The notebooks stay.',
+      },
+      yes: 'Delete',
+    );
+    if (sure) await viewModel.deleteLabel(label.id);
+  }
+
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<NotebookListViewModel>();
     final labels = viewModel.library.sortedLabels;
     return AlertDialog(
       title: const Text('Labels'),
+      // The buttons at both ends of a row have 12 of their own.
+      contentPadding: labels.isEmpty
+          ? null
+          : const EdgeInsets.fromLTRB(12, 16, 12, 24),
       content: SizedBox(
         width: 360,
         child: labels.isEmpty
@@ -171,6 +215,7 @@ class _LabelEditor extends StatelessWidget {
                   for (final label in labels)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
+                      horizontalTitleGap: 4,
                       leading: IconButton(
                         tooltip: 'Color of ${label.name}',
                         icon: Icon(LucideIcons.tag, color: Color(label.color)),
@@ -200,6 +245,10 @@ class _LabelEditor extends StatelessWidget {
                                 confirmLabel: 'Rename',
                                 initialName: label.name,
                                 hint: 'Label',
+                                others: [
+                                  for (final other in labels)
+                                    if (other.id != label.id) other.name,
+                                ],
                               );
                               if (name != null) {
                                 await viewModel.changeLabel(
@@ -212,7 +261,7 @@ class _LabelEditor extends StatelessWidget {
                           IconButton(
                             tooltip: 'Delete ${label.name}',
                             icon: const Icon(LucideIcons.trash2),
-                            onPressed: () => viewModel.deleteLabel(label.id),
+                            onPressed: () => _delete(context, viewModel, label),
                           ),
                         ],
                       ),
@@ -226,125 +275,6 @@ class _LabelEditor extends StatelessWidget {
           child: const Text('Done'),
         ),
       ],
-    );
-  }
-}
-
-/// Lets the user pick how [notebook]'s cover looks: a color or a picture.
-Future<void> showCoverSheet(BuildContext context, Notebook notebook) {
-  final viewModel = context.read<NotebookListViewModel>();
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (context) => ChangeNotifierProvider.value(
-      value: viewModel,
-      child: _CoverSheet(notebook: notebook),
-    ),
-  );
-}
-
-class _CoverSheet extends StatelessWidget {
-  const _CoverSheet({required this.notebook});
-
-  final Notebook notebook;
-
-  /// The cover colors: the default look, then folders' soft colors.
-  static const colors = [null, ...Folder.colors];
-
-  Future<void> _pickPicture(
-    BuildContext context,
-    NotebookListViewModel viewModel,
-  ) async {
-    final file = await openFile(acceptedTypeGroups: const [pictureFiles]);
-    if (file == null || !context.mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    Navigator.pop(context);
-    try {
-      await viewModel.setCoverPicture(notebook.id, file.path);
-    } on CoverPictureException {
-      messenger.showSnackBar(
-        const SnackBar(content: Text("That file isn't a picture.")),
-      );
-    } on Exception {
-      messenger.showSnackBar(
-        const SnackBar(content: Text("Couldn't change the cover.")),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final viewModel = context.watch<NotebookListViewModel>();
-    final look = viewModel.library.coverOf(notebook.id);
-    final scheme = Theme.of(context).colorScheme;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Change cover', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final color in colors)
-                  Semantics(
-                    button: true,
-                    selected: look.pictureId == null && look.color == color,
-                    label: color == null ? 'Default cover' : 'Cover color',
-                    child: InkResponse(
-                      onTap: () => viewModel.setCoverColor(notebook.id, color),
-                      child: Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: color == null ? null : Color(color),
-                          gradient: color == null
-                              ? const LinearGradient(
-                                  colors: [
-                                    Color(0xFFC8B0D4),
-                                    Color(0xFFF8CBDC),
-                                  ],
-                                )
-                              : null,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: look.pictureId == null && look.color == color
-                                ? scheme.primary
-                                : scheme.outlineVariant,
-                            width: look.pictureId == null && look.color == color
-                                ? 3
-                                : 1,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(LucideIcons.image),
-              title: const Text('Choose a photo'),
-              onTap: () => _pickPicture(context, viewModel),
-            ),
-            if (look.pictureId != null)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(LucideIcons.imageOff),
-                title: const Text('Remove the photo'),
-                onTap: () {
-                  Navigator.pop(context);
-                  viewModel.removeCoverPicture(notebook.id);
-                },
-              ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -2,8 +2,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/library.dart';
+import '../../core/ask.dart';
 import '../../core/color_labels.dart';
+import '../../core/even.dart';
 import '../../core/menu_label.dart';
+import '../../core/readable_color.dart';
 import 'select_mark.dart';
 
 /// One folder in the grid: its color, name, and what's in it.
@@ -19,12 +22,20 @@ class FolderCard extends StatelessWidget {
     required this.onMove,
     required this.onDelete,
     this.onSelect,
+    this.canDrag = false,
+    this.isUnderDrag = false,
     this.selecting = false,
     this.selected = false,
   });
 
   /// Picks it, to act on it with others; or lets it go while picking.
   final VoidCallback? onSelect;
+
+  /// Whether holding it drags it, rather than only picking it.
+  final bool canDrag;
+
+  /// Whether cards are being dragged over it, to go in it.
+  final bool isUnderDrag;
 
   /// Whether cards are being picked: a tap then picks this one or lets it
   /// go, as [onOpen] is told to, and its menu is off.
@@ -40,7 +51,21 @@ class FolderCard extends StatelessWidget {
   final VoidCallback onMove;
   final VoidCallback onDelete;
 
-  static const _ink = Color(0xFF3B2449);
+  /// A folder's icon in its [color]: a deeper shade, or in the dark look the
+  /// color itself, so it stands out from the soft fill behind it.
+  static Color iconColor(BuildContext context, Color color) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? color
+      : Color.lerp(color, textInk, 0.45)!;
+
+  /// What's behind the icon of a folder in [color], stronger with something
+  /// held over it: soft, and nearly plain gray in the dark look.
+  static Color fill(BuildContext context, Color color, {bool strong = false}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return color.withValues(
+      alpha: strong ? (isDark ? 0.35 : 0.6) : (isDark ? 0.14 : 0.35),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,24 +73,26 @@ class FolderCard extends StatelessWidget {
     final color = Color(folder.shownColor);
     return Card(
       clipBehavior: Clip.antiAlias,
-      shape: selectedCardShape(context, selected: selected),
+      shape: selectedCardShape(context, selected: selected || isUnderDrag),
       child: InkWell(
         onTap: onOpen,
-        onLongPress: onSelect,
+        onLongPress: canDrag ? null : onSelect,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               child: ColoredBox(
-                color: color.withValues(alpha: 0.35),
+                color: fill(context, color, strong: isUnderDrag),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
                     Center(
                       child: Icon(
-                        LucideIcons.folder,
+                        isUnderDrag
+                            ? LucideIcons.folderOpen
+                            : LucideIcons.folder,
                         size: 64,
-                        color: Color.lerp(color, _ink, 0.35),
+                        color: iconColor(context, color),
                         fill: 1,
                       ),
                     ),
@@ -176,7 +203,7 @@ Future<int?> pickFolderColor(
       final colors = Theme.of(context).colorScheme;
       return AlertDialog(
         title: Text(title),
-        content: Wrap(
+        content: EvenWrap(
           spacing: 12,
           runSpacing: 12,
           children: [
@@ -321,6 +348,8 @@ class _MoveOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
+      // Starts where the question's title does.
+      contentPadding: const EdgeInsets.symmetric(horizontal: 24),
       leading: Icon(icon, color: iconColor),
       title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: here ? const Text("It's here now") : null,
@@ -336,29 +365,14 @@ Future<bool> confirmDeleteFolder(
   BuildContext context, {
   required String name,
   required String movesTo,
-}) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Delete folder?'),
-      content: Text(
-        'The folder "$name" will be deleted. The notebooks and folders in '
-        "it won't be: they move to $movesTo.",
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Delete folder'),
-        ),
-      ],
-    ),
-  );
-  return confirmed ?? false;
-}
+}) => ask(
+  context,
+  title: 'Delete folder?',
+  text:
+      'The folder "$name" will be deleted. The notebooks and folders in '
+      "it won't be: they move to $movesTo.",
+  yes: 'Delete folder',
+);
 
 /// Asks before deleting [folders] folders, and [notebooks] notebooks with
 /// them, saying what happens to what's in the folders. Returns true to
@@ -368,40 +382,26 @@ Future<bool> confirmDeleteFolders(
   required int folders,
   required int notebooks,
   required String movesTo,
-}) async {
+}) {
   String count(int n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
   final what = [
     count(folders, 'folder'),
     if (notebooks > 0) count(notebooks, 'notebook'),
   ].join(' and ');
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('Delete $what?'),
-      content: Text(
-        [
-          if (notebooks > 0)
-            notebooks == 1
-                ? 'The notebook goes to Recently deleted.'
-                : 'The notebooks go to Recently deleted.',
-          folders == 1
-              ? "The folder will be deleted, but what's in it won't be: it "
-                    'moves to $movesTo.'
-              : "The folders will be deleted, but what's in them won't be: "
-                    'it moves to $movesTo.',
-        ].join(' '),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Delete'),
-        ),
-      ],
-    ),
+  return ask(
+    context,
+    title: 'Delete $what?',
+    text: [
+      if (notebooks > 0)
+        notebooks == 1
+            ? 'The notebook goes to Recently deleted.'
+            : 'The notebooks go to Recently deleted.',
+      folders == 1
+          ? "The folder will be deleted, but what's in it won't be: it "
+                'moves to $movesTo.'
+          : "The folders will be deleted, but what's in them won't be: "
+                'it moves to $movesTo.',
+    ].join(' '),
+    yes: 'Delete',
   );
-  return confirmed ?? false;
 }

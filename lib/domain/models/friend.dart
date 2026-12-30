@@ -1,29 +1,43 @@
-/// Someone on study with friends: a name and a number, like Mia#4821.
+import 'outside_text.dart';
+import 'outside_values.dart';
+
+/// Someone on study with friends: a name, and a code that tells them from
+/// others with that name, like Mia#K27.
 class FriendName {
   const FriendName({required this.id, required this.name, required this.tag});
 
   final String id;
   final String name;
+
+  /// The code: 3 to 5 capital letters or digits.
   final String tag;
 
-  /// Like `Mia#4821`.
+  /// What friends add them by, like `Mia#K27`.
   String get handle => '$name#$tag';
+
+  /// Whether the code is a number, as the server gives who picks none.
+  bool get hasGivenTag => RegExp(r'^\d{4}$').hasMatch(tag);
 
   static FriendName? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
     final (id, name, tag) = (json['id'], json['name'], json['tag']);
     if (id is! String || name is! String || tag is! String) return null;
-    return FriendName(id: id, name: name, tag: tag);
+    return FriendName(
+      id: id,
+      name: firstPart(name, _longest),
+      tag: firstPart(tag, _longest),
+    );
   }
 
-  /// Reads `Name#1234`; null if it isn't that.
-  static ({String name, String tag})? parse(String text) {
-    final at = text.lastIndexOf('#');
-    if (at < 0) return null;
-    final name = text.substring(0, at).trim();
-    final tag = text.substring(at + 1).trim();
-    if (name.isEmpty || !RegExp(r'^\d{4}$').hasMatch(tag)) return null;
-    return (name: name, tag: tag);
+  /// More than the server takes in a name or a subject.
+  static const _longest = 100;
+
+  /// [text] as a code, in capitals; null if it can't be one.
+  static String? cleanTag(String text) {
+    final tag = text.trim();
+    return RegExp(r'^[A-Za-z0-9]{3,5}$').hasMatch(tag)
+        ? tag.toUpperCase()
+        : null;
   }
 }
 
@@ -32,6 +46,7 @@ class FriendStudy {
   const FriendStudy({
     required this.who,
     this.studyingUntil,
+    this.subject,
     this.today = 0,
     this.week = 0,
     this.month = 0,
@@ -44,6 +59,9 @@ class FriendStudy {
 
   /// When the focus they're in ends, while they're studying.
   final DateTime? studyingUntil;
+
+  /// The subject they're studying, if they share it.
+  final String? subject;
 
   /// Seconds of focus.
   final int today;
@@ -65,12 +83,22 @@ class FriendStudy {
       _ => 0,
     };
     DateTime? time(String key) => switch (json[key]) {
-      final int ms => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+      // Past this, dates can't be counted.
+      final int ms when ms.abs() < 8640000000000000 => safeTime(
+        DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+      ),
       _ => null,
     };
     return FriendStudy(
       who: who,
       studyingUntil: time('studyingUntil'),
+      subject: switch (json['subject']) {
+        final String name when name.trim().isNotEmpty => firstPart(
+          name.trim(),
+          FriendName._longest,
+        ),
+        _ => null,
+      },
       today: seconds('today'),
       week: seconds('week'),
       month: seconds('month'),
@@ -98,6 +126,19 @@ class FriendsOverview {
 
   /// The user's requests, waiting for the others.
   final List<FriendName> outgoing;
+
+  /// This, with [study] in place of the user's or that friend's study time.
+  FriendsOverview withStudy(FriendStudy study) {
+    final id = study.who.id;
+    return FriendsOverview(
+      me: me.who.id == id ? study : me,
+      friends: [
+        for (final friend in friends) friend.who.id == id ? study : friend,
+      ],
+      incoming: incoming,
+      outgoing: outgoing,
+    );
+  }
 
   static FriendsOverview? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;

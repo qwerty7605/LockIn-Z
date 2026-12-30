@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/shape_kind.dart';
+import '../../core/even.dart';
 import '../ink/shapes.dart';
 import '../view_models/editor_view_model.dart';
 
@@ -31,7 +32,10 @@ class ShapeGrid extends StatelessWidget {
               ),
             ),
           ),
-          Wrap(
+          EvenWrap(
+            spacing: 0,
+            runSpacing: 0,
+            fullRows: true,
             children: [
               for (final kind in ShapeKind.values)
                 if (kind.group == group)

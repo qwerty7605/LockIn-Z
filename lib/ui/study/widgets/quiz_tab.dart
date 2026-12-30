@@ -1,7 +1,11 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/ai_report.dart';
+import '../../core/even.dart';
 import '../view_models/study_view_model.dart';
+import 'ai_report_sheet.dart';
+import 'plan_note.dart';
 import 'study_messages.dart';
 import 'focus_sheet.dart';
 
@@ -15,7 +19,10 @@ class QuizTab extends StatelessWidget {
   Widget build(BuildContext context) {
     void make() => askThenMake(context, viewModel, StudyMaking.quiz);
     if (viewModel.isMakingQuiz) {
-      return const Making('Reading your notes and writing a quiz…');
+      return Making(
+        'Reading your notes and writing a quiz…',
+        scanProgress: viewModel.scanProgress,
+      );
     }
     final quiz = viewModel.quiz;
     if (quiz == null) {
@@ -28,8 +35,9 @@ class QuizTab extends StatelessWidget {
                 'The AI writes a multiple-choice quiz on this notebook\'s '
                 'notes, and explains each answer.',
             action: 'Make quiz',
-            onPressed: viewModel.canUseAi ? make : null,
+            onPressed: viewModel.canMake ? make : null,
           ),
+          PlanNote(viewModel: viewModel),
         ],
       );
     }
@@ -49,7 +57,7 @@ class QuizTab extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
                   count == 1 ? '1 question' : '$count questions',
@@ -78,12 +86,13 @@ class QuizTab extends StatelessWidget {
           child: Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton.icon(
-              onPressed: viewModel.canUseAi ? make : null,
+              onPressed: viewModel.canMake ? make : null,
               icon: const Icon(LucideIcons.sparkles),
               label: const Text('Make a new quiz'),
             ),
           ),
         ),
+        PlanNote(viewModel: viewModel),
       ],
     );
   }
@@ -103,7 +112,12 @@ class _Question extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        16,
+        16,
+        16 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         Row(
           children: [
@@ -178,6 +192,21 @@ class _Question extends StatelessWidget {
             ),
           ),
         ],
+        const SizedBox(height: 16),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ReportAiButton(
+            work: AiWork.question,
+            // The answer isn't given away before it's chosen.
+            text: [
+              question.question,
+              for (final (index, choice) in question.choices.indexed)
+                '- $choice'
+                    '${chosen != null && index == question.answer ? ' (right)' : ''}',
+              if (chosen != null) question.explanation,
+            ].join('\n'),
+          ),
+        ),
       ],
     );
   }
@@ -211,20 +240,20 @@ class _Score extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                FilledButton(
-                  onPressed: viewModel.startQuiz,
-                  child: const Text('Try again'),
-                ),
-                OutlinedButton(
-                  onPressed: viewModel.closeQuiz,
-                  child: const Text('Done'),
-                ),
-              ],
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: EvenRow(
+                children: [
+                  OutlinedButton(
+                    onPressed: viewModel.closeQuiz,
+                    child: const Text('Done'),
+                  ),
+                  FilledButton(
+                    onPressed: viewModel.startQuiz,
+                    child: const Text('Try again'),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

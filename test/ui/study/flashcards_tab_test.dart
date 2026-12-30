@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/flashcard.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/ai.dart';
@@ -64,6 +65,38 @@ void main() {
     await tester.tap(find.text('Back to cards'));
     await tester.pumpAndSettle();
 
+    expect(find.text('All caught up'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('a review goes on without cards reviewed on another '
+      'screen', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final study = studyRepository(db, openAi: FakeOpenAi());
+    for (final front in ['One?', 'Two?', 'Three?']) {
+      await study.addFlashcard(notebook.id, front: front, back: 'So');
+    }
+    await pumpStudy(tester, db, notebook.id, openAi: FakeOpenAi());
+    await tester.tap(find.text('Flashcards'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 cards to review'), findsOneWidget);
+    await tester.tap(find.text('Review'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 cards left'), findsOneWidget);
+
+    // As when a reminder is tapped meanwhile.
+    for (final card in (await study.dueFlashcards()).take(2)) {
+      await study.review(card, ReviewRating.easy);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('1 card left'), findsOneWidget);
+
+    await tester.tap(find.text('Show answer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Easy'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('You reviewed 1 card.'), findsOneWidget);
+    await tester.tap(find.text('Back to cards'));
+    await tester.pumpAndSettle();
     expect(find.text('All caught up'), findsOneWidget);
   });
 
@@ -131,6 +164,66 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Or write your own card'), findsOneWidget);
+    // It comes back the same, with when it's due.
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Powerhouse?'), findsOneWidget);
+    expect(find.text('The mitochondrion'), findsOneWidget);
+    expect(find.text('1 card to review'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('a card needs both sides, and keeps what is typed', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpStudy(tester, db, notebook.id, openAi: FakeOpenAi());
+    await tester.tap(find.text('Flashcards'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Or write your own card'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), 'Powerhouse?');
+    await tester.enterText(find.byType(TextField).at(1), '  ');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Type the answer.'), findsOneWidget);
+    expect(find.text('Type a question or a term.'), findsNothing);
+    expect(find.text('Powerhouse?'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(1), 'Mitochondria');
+    await tester.pumpAndSettle();
+    expect(find.text('Type the answer.'), findsNothing);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mitochondria'), findsOneWidget);
+    expect(find.text('1 card to review'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('a card closed half written is asked about', (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpStudy(tester, db, notebook.id, openAi: FakeOpenAi());
+    Future<void> tap(String words) async {
+      await tester.tap(find.text(words));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Flashcards');
+    await tap('Or write your own card');
+    await tap('Cancel');
+    expect(find.byType(AlertDialog), findsNothing);
+
+    await tap('Or write your own card');
+    await tester.enterText(find.byType(TextField).at(0), 'Powerhouse?');
+    await tap('Cancel');
+    expect(find.text('Close without saving?'), findsOneWidget);
+    await tap('Keep editing');
+    expect(find.text('Powerhouse?'), findsOneWidget);
+    await tap('Cancel');
+    await tap("Don't save");
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Powerhouse?'), findsNothing);
   });
 
   testWidgetsWithDatabase('a tap anywhere on the card turns it over', (
@@ -227,9 +320,7 @@ void main() {
     await tester.tap(find.text('Make it'));
     await tester.pumpAndSettle();
 
-    final instructions =
-        ((openAi.chats.single['messages'] as List)[0] as Map)['content'];
-    expect(instructions, contains('Make 30 flashcards'));
+    expect(taskOf(openAi.chats.single), contains('Make 30 flashcards'));
     expect(find.text('What makes ATP?'), findsOneWidget);
   });
 }

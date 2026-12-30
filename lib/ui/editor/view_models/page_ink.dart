@@ -9,6 +9,7 @@ import '../../../domain/models/page_change.dart';
 import '../../../domain/models/page_image.dart';
 import '../../../domain/models/page_text.dart';
 import '../ink/eraser_cursor.dart';
+import '../ink/laser_marks.dart';
 import '../ink/erasing.dart';
 import '../ink/page_image_frame.dart';
 import '../ink/rendered_stroke.dart';
@@ -18,6 +19,10 @@ import '../ink/selection_transform.dart';
 /// What's on one page: its images, its finished strokes, the stroke being
 /// drawn and the eraser.
 /// The page paints straight from these, so drawing rebuilds no widgets.
+///
+/// A page far from view is unloaded: a big notebook has far more on its
+/// pages than fits in memory. What's put on it meanwhile shows, and the rest
+/// comes with [load].
 class PageInk {
   PageInk(
     this.pageId,
@@ -30,7 +35,8 @@ class PageInk {
     this.pdf,
     this.pdfPage,
     String? bookmark,
-  }) : bookmark = ValueNotifier(bookmark),
+  }) : _isLoaded = true,
+       bookmark = ValueNotifier(bookmark),
        strokes = ValueNotifier([
          for (final stroke in strokes) RenderedStroke(stroke),
        ]),
@@ -41,7 +47,27 @@ class PageInk {
          List.unmodifiable(<PageText>[...texts]..sort(_textByPlacing)),
        );
 
+  /// [page] before what's on it is read; see [load].
+  PageInk.unloaded(NotebookPage page, {this.pdfPage})
+    : pageId = page.id,
+      paper = page.paper,
+      width = page.width,
+      height = page.height,
+      pdf = page.pdf,
+      _isLoaded = false,
+      bookmark = ValueNotifier(page.bookmark),
+      strokes = ValueNotifier(const []),
+      images = ValueNotifier(const []),
+      texts = ValueNotifier(const []);
+
   final String pageId;
+
+  /// Whether [strokes], [images] and [texts] hold all that's on the page.
+  bool get isLoaded => _isLoaded;
+  bool _isLoaded;
+
+  /// Whether what's on the page couldn't be read.
+  final ValueNotifier<bool> unreadable = ValueNotifier(false);
 
   /// The page's lines and colors.
   PagePaper paper;
@@ -53,7 +79,7 @@ class PageInk {
   /// The PDF page under the ink, for pages imported from a PDF: where it
   /// comes from, and the open page that draws it.
   final PdfPageRef? pdf;
-  final OpenPdfPage? pdfPage;
+  OpenPdfPage? pdfPage;
 
   /// The page's bookmark's name, empty if it has none; null when the page
   /// isn't bookmarked.
@@ -77,6 +103,9 @@ class PageInk {
   /// The stroke being drawn: empty, or one stroke.
   final ValueNotifier<List<RenderedStroke>> active = ValueNotifier(const []);
 
+  /// What the laser pointer drew, until it fades.
+  final ValueNotifier<LaserMarks> laser = ValueNotifier(const LaserMarks());
+
   /// The eraser's outline while erasing.
   final ValueNotifier<EraserCursor?> eraser = ValueNotifier(null);
 
@@ -86,6 +115,42 @@ class PageInk {
   /// Selected strokes, images and text. Selected strokes are out of [strokes]
   /// while selected, so they can be dragged as one layer.
   final ValueNotifier<InkSelection?> selection = ValueNotifier(null);
+
+  /// Puts all that was saved on the page on it: [ink], [images] and
+  /// [texts], each bottom first. [since] are the changes saved after they
+  /// were read. What's selected stays selected.
+  void load({
+    List<RenderedStroke> ink = const [],
+    List<PageImage> images = const [],
+    List<PageText> texts = const [],
+    List<PageChange> since = const [],
+  }) {
+    _isLoaded = true;
+    unreadable.value = false;
+    this.images.value = List.unmodifiable(images);
+    this.texts.value = List.unmodifiable(texts);
+    strokes.value = ink;
+    since.forEach(apply);
+    // Selected strokes are kept apart from the others.
+    final selected = {
+      for (final rendered in selection.value?.strokes ?? <RenderedStroke>[])
+        rendered.stroke.id,
+    };
+    if (selected.isEmpty) return;
+    strokes.value = [
+      for (final rendered in strokes.value)
+        if (!selected.contains(rendered.stroke.id)) rendered,
+    ];
+  }
+
+  /// Lets go of what's on the page, to save memory. Nothing on it may be
+  /// selected.
+  void unload() {
+    _isLoaded = false;
+    strokes.value = const [];
+    images.value = const [];
+    texts.value = const [];
+  }
 
   /// Applies the part of [change] that is on this page.
   void apply(PageChange change) {
@@ -149,12 +214,6 @@ class PageInk {
     if (selected.isEmpty) return strokes.value;
     return [...strokes.value, ...selected]..sort(_byDrawingOrder);
   }
-
-  /// The page's tape.
-  Iterable<Stroke> get tape => [
-    for (final rendered in allStrokes)
-      if (rendered.stroke.tool == StrokeTool.tape) rendered.stroke,
-  ];
 
   /// The top tape under [point], in page coordinates, if any.
   Stroke? tapeAt(Offset point) {
@@ -260,6 +319,7 @@ class PageInk {
   }
 
   void dispose() {
+    unreadable.dispose();
     bookmark.dispose();
     strokes.dispose();
     images.dispose();
@@ -267,6 +327,7 @@ class PageInk {
     shownThrough.dispose();
     active.dispose();
     eraser.dispose();
+    laser.dispose();
     lasso.dispose();
     selection.dispose();
   }

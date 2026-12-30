@@ -1,24 +1,17 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../domain/models/planner_template.dart';
+import '../../../domain/models/month_names.dart';
+import '../../../domain/models/notebook_page.dart';
+import '../../core/choice_bar.dart';
+import '../../core/even.dart';
+import '../../core/layout/window_size.dart';
+import '../../core/list_field.dart';
+import '../../core/sheet.dart';
+import '../../editor/widgets/day_pages_sheet.dart';
 
 /// What the user picked for a new planner.
 typedef PlannerSetup = ({String title, List<PlannerTemplate> pages});
-
-const _monthNames = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 
 /// Asks how a new planner should be: when it starts, the first day of the
 /// week, which pages it has, and its color. [today] picks the choices.
@@ -28,11 +21,8 @@ Future<PlannerSetup?> showPlannerSetup(
   BuildContext context, {
   required DateTime today,
   bool spreads = false,
-}) => showModalBottomSheet<PlannerSetup>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  useSafeArea: true,
+}) => showSheet<PlannerSetup>(
+  context,
   builder: (context) => _PlannerSetupForm(today: today, spreads: spreads),
 );
 
@@ -60,7 +50,43 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
   bool _rainbow = true;
   late bool _spreads = widget.spreads;
   bool _undated = false;
+  DayPageLayout _dayPages = const DayPageLayout();
+  bool _clock24 = false;
   late final _title = TextEditingController();
+
+  /// What the day pages have, in a few words.
+  String _dayPagesSummary() {
+    String hour(int h) => _clock24
+        ? '${h.toString().padLeft(2, '0')}:00'
+        : switch (h) {
+            0 => '12 AM',
+            12 => '12 PM',
+            < 12 => '$h AM',
+            _ => '${h - 12} PM',
+          };
+    final parts = [
+      for (final part in DayPart.values)
+        if (_dayPages.has(part)) part.label,
+    ];
+    return [
+      if (_dayPages.has(DayPart.schedule))
+        '${hour(_dayPages.firstHour)} to ${hour(_dayPages.lastHour)}',
+      parts.isEmpty ? 'Nothing printed' : parts.join(', '),
+    ].join(' · ');
+  }
+
+  Future<void> _pickDayPages() async {
+    final choice = await showDayPagesSheet(
+      context,
+      sample: _pages.first.other(PlannerPageKind.day, _start),
+      pageSize: const Size(NotebookPage.a4Width, NotebookPage.a4Height),
+    );
+    if (choice == null) return;
+    setState(() {
+      _dayPages = choice.day;
+      _clock24 = choice.clock24;
+    });
+  }
 
   String _defaultTitle() {
     if (_undated) return 'Undated planner';
@@ -86,6 +112,8 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
     rainbow: _binder && _rainbow,
     spreads: _binder && _spreads,
     undated: _undated,
+    day: _dayPages,
+    clock24: _clock24,
   );
 
   @override
@@ -93,12 +121,7 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
     final theme = Theme.of(context);
     final count = _pages.length;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        0,
-        24,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.fromLTRB(24, 0, 24, 16 + coveredBottom(context)),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -108,8 +131,9 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
             const SizedBox(height: 4),
             Text(
               'A notebook to write in, with pages for the year, each month '
-              'and each week. Your planner entries and study time show on '
-              'the right days by themselves.',
+              'and each week, and a page for any day you tap. What is in your '
+              'calendar shows on the right days by itself, with your study '
+              'time.',
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 16),
@@ -118,7 +142,6 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
               decoration: InputDecoration(
                 labelText: 'Name',
                 hintText: _defaultTitle(),
-                border: const OutlineInputBorder(),
               ),
               textCapitalization: TextCapitalization.sentences,
               maxLength: 80,
@@ -126,14 +149,10 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
             const SizedBox(height: 8),
             Text('Look', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('Binder')),
-                ButtonSegment(value: false, label: Text('Simple')),
-              ],
-              selected: {_binder},
-              onSelectionChanged: (picked) =>
-                  setState(() => _binder = picked.single),
+            ChoiceBar(
+              choices: const {true: 'Binder', false: 'Simple'},
+              picked: _binder,
+              onPicked: (picked) => setState(() => _binder = picked),
             ),
             const SizedBox(height: 4),
             Text(
@@ -159,42 +178,37 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
               title: const Text('Undated'),
               subtitle: const Text(
                 'You write the dates in, so you can start any time. '
-                'Planner entries don\'t show on it.',
+                'What is in your calendar doesn\'t show on it.',
               ),
               value: _undated,
               onChanged: (value) => setState(() => _undated = value),
             ),
             const SizedBox(height: 8),
             if (!_undated)
-              DropdownMenu<DateTime>(
-                label: const Text('Starts in'),
-                expandedInsets: EdgeInsets.zero,
-                initialSelection: _start,
-                helperText:
-                    'It covers 12 months. For a school year, '
-                    'start in the month classes begin.',
-                dropdownMenuEntries: [
+              ListField<DateTime>(
+                label: 'Starts in',
+                helper:
+                    'It covers 12 months. For a school year, start in the '
+                    'month classes begin.',
+                picked: _start,
+                items: [
                   for (final month in _starts)
-                    DropdownMenuEntry(
+                    DropdownMenuItem(
                       value: month,
-                      label: '${_monthNames[month.month - 1]} ${month.year}',
+                      child: Text(
+                        '${monthNames[month.month - 1]} ${month.year}',
+                      ),
                     ),
                 ],
-                onSelected: (month) {
-                  if (month != null) setState(() => _start = month);
-                },
+                onPicked: (month) => setState(() => _start = month),
               ),
             const SizedBox(height: 16),
             Text('Weeks start on', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('Monday')),
-                ButtonSegment(value: false, label: Text('Sunday')),
-              ],
-              selected: {_mondayFirst},
-              onSelectionChanged: (picked) =>
-                  setState(() => _mondayFirst = picked.single),
+            ChoiceBar(
+              choices: const {true: 'Monday', false: 'Sunday'},
+              picked: _mondayFirst,
+              onPicked: (picked) => setState(() => _mondayFirst = picked),
             ),
             const SizedBox(height: 8),
             SwitchListTile(
@@ -206,18 +220,27 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
             if (!_undated)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('A page for each day'),
+                title: const Text('Every day\'s page now'),
                 subtitle: const Text(
-                  'With a schedule, a to-do list and notes. Adds about 365 '
-                  'pages.',
+                  'A day gets its page, with a schedule, a to-do list and '
+                  'notes, when you first tap it. Turn this on to add them all '
+                  'now: about 365 pages.',
                 ),
                 value: _days,
                 onChanged: (value) => setState(() => _days = value),
               ),
+            if (!_undated)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Day pages'),
+                subtitle: Text(_dayPagesSummary()),
+                trailing: const Icon(LucideIcons.chevronRight),
+                onTap: _pickDayPages,
+              ),
             const SizedBox(height: 8),
             Text('Color', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            Wrap(
+            EvenWrap(
               spacing: 10,
               runSpacing: 10,
               children: [

@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/recording.dart';
 import '../../core/clock_text.dart';
+import '../../core/sheet.dart';
+import '../../core/time_text.dart';
 import '../view_models/editor_view_model.dart';
 
 /// The notebook's recordings, newest first, to play or delete.
@@ -28,13 +30,7 @@ class RecordingsSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: Text(
-                'Recordings',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
+            const SheetTitle('Recordings'),
             if (recordings.isEmpty)
               const Padding(
                 padding: EdgeInsets.fromLTRB(24, 8, 24, 24),
@@ -73,16 +69,13 @@ class _RecordingTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final localizations = MaterialLocalizations.of(context);
-    final startedAt = recording.startedAt.toLocal();
-    final day = localizations.formatMediumDate(startedAt);
-    final time = localizations.formatTimeOfDay(
-      TimeOfDay.fromDateTime(startedAt),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    );
+    final day = MaterialLocalizations.of(context)
+        .formatMediumDate(recording.startedAt.toLocal());
+    final time = timeText(context, recording.startedAt);
     // Unfinished: still recording, or being finished after being cut off.
     final duration = recording.duration;
     return ListTile(
+      contentPadding: sheetRowWithButton,
       leading: Icon(
         duration == null ? LucideIcons.mic : LucideIcons.circlePlay,
       ),

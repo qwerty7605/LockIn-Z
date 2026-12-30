@@ -16,14 +16,13 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Drawing settings'));
-    await tester.pumpAndSettle();
+    await openDrawingSettings(tester);
     expect(find.text('0.6 seconds'), findsOne);
 
     await tester.drag(find.byType(Slider), const Offset(400, 0));
-    await tester.tap(find.widgetWithText(FilterChip, 'Highlighter'));
+    final highlighter = find.widgetWithText(FilterChip, 'Highlighter');
+    await tester.ensureVisible(highlighter);
+    await tester.tap(highlighter);
     await tester.pumpAndSettle();
 
     expect(find.text('2.0 seconds'), findsOne);
@@ -31,11 +30,41 @@ void main() {
     expect(saved.holdTime, ToolPreferences.maxHoldTime);
     expect(saved.straight, {EditorTool.tape, EditorTool.highlighter});
 
-    await tester.tap(
-      find.widgetWithText(SwitchListTile, 'Hold for a perfect shape'),
+    final hold = find.widgetWithText(
+      SwitchListTile,
+      'Hold for a perfect shape',
     );
+    await tester.ensureVisible(hold);
+    await tester.tap(hold);
     await tester.pumpAndSettle();
     expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
+  });
+
+  testWidgetsWithDatabase('picks what quick touches do', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+    await openDrawingSettings(tester);
+
+    Future<void> pick(String touch, String action) async {
+      final tile = find.widgetWithText(ListTile, touch);
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MenuItemButton, action));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: tile, matching: find.text(action)), findsOne);
+    }
+
+    await pick('Tap with two fingers', 'Nothing');
+    await pick('Hold one finger still', 'Eraser and back');
+
+    final saved = await SettingsRepository(db).toolPreferences();
+    expect(saved.quickTouches.used, {
+      QuickTouch.threeFingerTap,
+      QuickTouch.fingerHold,
+    });
+    expect(saved.quickTouches[QuickTouch.fingerHold], QuickTouchAction.eraser);
   });
 
   testWidgetsWithDatabase('turns on the writing sound, and sets how loud', (
@@ -44,10 +73,7 @@ void main() {
   ) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
-    await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Drawing settings'));
-    await tester.pumpAndSettle();
+    await openDrawingSettings(tester);
     final volume = find.descendant(
       of: find.ancestor(of: find.text('Volume'), matching: find.byType(Row)),
       matching: find.byType(Slider),

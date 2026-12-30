@@ -1,5 +1,4 @@
-import 'dart:convert';
-import 'dart:io';
+import 'dart:async';
 
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
@@ -7,7 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_version.dart';
 import '../database/app_database.dart';
-import '../database/notebook_data.dart';
+import '../database/version_copies.dart';
 import '../services/image_store.dart';
 import '../services/pdf_store.dart';
 import '../services/recording_store.dart';
@@ -18,7 +17,7 @@ import '../services/recording_store.dart';
 ///
 /// Fewer are kept as they get older: every one from the last day, the
 /// newest of each day for a month, then the newest of each week, and never
-/// more than [maxPerNotebook].
+/// more than [VersionCopies.maxPerNotebook].
 class VersionRepository {
   VersionRepository(
     this._db,
@@ -27,10 +26,8 @@ class VersionRepository {
     this._recordingStore, {
     this._uuid = const Uuid(),
     DateTime Function()? clock,
+    this._inBackground = true,
   }) : _clock = clock ?? (() => DateTime.now().toUtc());
-
-  /// The most versions kept of one notebook.
-  static const maxPerNotebook = 60;
 
   /// The least time between two versions saved by themselves.
   static const gap = Duration(minutes: 10);
@@ -41,6 +38,22 @@ class VersionRepository {
   final RecordingStore _recordingStore;
   final Uuid _uuid;
   final DateTime Function() _clock;
+
+  /// Whether [VersionCopies] works on a thread of its own, so the screen
+  /// and the pen keep moving: a long notebook's first version takes seconds.
+  /// Widget tests turn it off, as their pretend clock doesn't run other
+  /// threads.
+  final bool _inBackground;
+
+  /// The last change to the versions, so the next waits for it: two saves
+  /// at once could both save the same change, and see [VersionCopies].
+  Future<void> _busy = Future.value();
+
+  Future<T> _oneAtATime<T>(Future<T> Function() work) {
+    final done = _busy.then((_) => work());
+    _busy = done.then((_) {}, onError: (_) {});
+    return done;
+  }
 
   /// Notebook [notebookId]'s versions, newest first. Emits again after
   /// each change.
@@ -56,122 +69,168 @@ class VersionRepository {
   /// one, and if that's at least [gap] old, unless [always]. Returns
   /// whether it saved one.
   Future<bool> saveIfChanged(String notebookId, {bool always = false}) =>
-      _db.transaction(() async {
-        final notebook = await (_db.select(
-          _db.notebooks,
-        )..where((row) => row.id.equals(notebookId))).getSingleOrNull();
-        if (notebook == null) return false;
-        final latest = await _latest(notebookId);
-        if (latest != null) {
-          final unchanged = !notebook.updatedAt.isAfter(
-            latest.read(_db.notebookVersions.notebookUpdatedAt)!,
-          );
-          final recent =
-              _clock()
-                  .difference(latest.read(_db.notebookVersions.createdAt)!)
-                  .compareTo(gap) <
-              0;
-          if (unchanged || (recent && !always)) return false;
-        }
-        await _save(notebook);
-        await _thinOut(notebookId);
-        return true;
-      });
+      _oneAtATime(() => _saveIfChanged(notebookId, always: always));
+
+  Future<bool> _saveIfChanged(String notebookId, {required bool always}) async {
+    final notebook = await (_db.select(
+      _db.notebooks,
+    )..where((row) => row.id.equals(notebookId))).getSingleOrNull();
+    if (notebook == null) return false;
+    final latest = await _latest(notebookId);
+    if (latest != null) {
+      final unchanged = !notebook.updatedAt.isAfter(
+        latest.read(_db.notebookVersions.notebookUpdatedAt)!,
+      );
+      final recent =
+          _clock()
+              .difference(latest.read(_db.notebookVersions.createdAt)!)
+              .compareTo(gap) <
+          0;
+      if (unchanged || (recent && !always)) return false;
+    }
+    return _save(
+      _db,
+      notebookId,
+      await _newVersion(),
+      inBackground: _inBackground,
+    );
+  }
 
   /// Makes a new notebook from version [versionId], called [title] or, if
   /// that's taken, the first free "[title] (2)", and returns it.
-  Future<Notebook> restoreAsCopy(
-    String versionId, {
-    required String title,
-  }) async {
-    final copy = await _db.transaction(() async {
-      final row = await _version(versionId);
-      final titles = {
-        for (final notebook in await _db.select(_db.notebooks).get())
-          notebook.title,
-      };
-      final now = _clock();
-      final copy = _withTimes(
-        _decode(row).copy(
-          newId: _uuid.v7,
-          title: titles.contains(title)
-              ? NotebookData.copyTitle(title, titles)
-              : title,
-        ),
-        createdAt: now,
-        updatedAt: now,
-      );
-      // Its recordings have new IDs; their audio is copied below.
-      final audio = await _recordingStore.fileIds();
-      await copy.insert(
-        _db,
-        withAudio: {
-          for (final recording in copy.recordings)
-            if (audio.contains(copy.sourceIds[recording.id])) recording.id,
-        },
-      );
-      return copy;
-    });
-    // The copy's files have new IDs. Its records are saved already, so a
-    // cleanup can't take the files for leftovers.
-    await _copyFiles(copy);
-    return _notebook(copy.notebook);
-  }
+  Future<Notebook> restoreAsCopy(String versionId, {required String title}) =>
+      _oneAtATime(() async {
+        final copy = await _restoreAsCopy(
+          _db,
+          versionId,
+          title: title,
+          uuid: _uuid,
+          now: _clock(),
+          withAudio: await _recordingStore.fileIds(),
+          inBackground: _inBackground,
+        );
+        // The copy's files have new IDs. Its records are saved already, so a
+        // cleanup can't take the files for leftovers.
+        await _copyFiles(copy);
+        final row = copy.notebook;
+        return Notebook(
+          id: row.id,
+          title: row.title,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+        );
+      });
 
-  Future<void> _copyFiles(NotebookData copy) async {
-    final source = copy.sourceIds;
+  Future<void> _copyFiles(NewCopy copy) async {
     final pdfs = await _pdfStore.fileIds();
-    for (final pdf in copy.pdfFiles) {
-      final from = source[pdf.id];
-      if (from == null || !pdfs.contains(from)) continue;
-      await _pdfStore.copyIn(pdf.id, await _pdfStore.pathOf(from));
+    for (final (:id, :from) in copy.pdfs) {
+      if (!pdfs.contains(from)) continue;
+      await _pdfStore.copyIn(id, await _pdfStore.pathOf(from));
     }
     final images = await _imageStore.fileIds();
-    for (final image in copy.imageFiles) {
-      final from = source[image.id];
-      if (from == null || !images.contains(from)) continue;
-      await _imageStore.write(
-        image.id,
-        image.format,
-        await _imageStore.read(from, image.format),
-      );
+    for (final (:id, :from, :format) in copy.images) {
+      if (!images.contains(from)) continue;
+      await _imageStore.write(id, format, await _imageStore.read(from, format));
     }
     final audio = await _recordingStore.fileIds();
-    for (final recording in copy.recordings) {
-      final from = source[recording.id];
-      if (from == null || !audio.contains(from)) continue;
-      await _recordingStore.copy(from, recording.id);
+    for (final (:id, :from) in copy.recordings) {
+      if (audio.contains(from)) await _recordingStore.copy(from, id);
     }
   }
 
   /// Puts the notebook back as version [versionId] has it. What it is now is
   /// saved as a version first, so this can be undone too.
-  Future<void> restore(String versionId) => _db.transaction(() async {
-    final row = await _version(versionId);
-    final current =
-        await (_db.select(_db.notebooks)
-              ..where((notebook) => notebook.id.equals(row.notebookId)))
-            .getSingleOrNull();
-    if (current != null) {
-      await _save(current);
-      // Its pages, ink and the rest go with it.
-      await (_db.delete(
-        _db.notebooks,
-      )..where((notebook) => notebook.id.equals(row.notebookId))).go();
-    }
-    final data = _decode(row);
-    await _withTimes(
-      data,
-      createdAt: current?.createdAt ?? data.notebook.createdAt,
-      updatedAt: _clock(),
-    ).insert(_db, withAudio: await _recordingStore.fileIds());
-    await _thinOut(row.notebookId);
-  });
+  Future<void> restore(String versionId) => _oneAtATime(
+    () async => _restore(
+      _db,
+      versionId,
+      await _newVersion(),
+      inBackground: _inBackground,
+    ),
+  );
 
   /// Deletes version [versionId].
-  Future<void> delete(String versionId) => (_db.delete(
-    _db.notebookVersions,
-  )..where((row) => row.id.equals(versionId))).go();
+  Future<void> delete(String versionId) =>
+      _oneAtATime(() => VersionCopies(_db).delete(versionId));
+
+  /// Deletes every version of notebook [notebookId], or of all notebooks if
+  /// it's null.
+  Future<void> deleteAll([String? notebookId]) => _oneAtATime(
+    () => _db.transaction(() async {
+      final versions = _db.delete(_db.notebookVersions);
+      final pages = _db.delete(_db.versionPages);
+      if (notebookId != null) {
+        versions.where((row) => row.notebookId.equals(notebookId));
+        pages.where((row) => row.notebookId.equals(notebookId));
+      }
+      await versions.go();
+      await pages.go();
+    }),
+  );
+
+  // Static, so the other thread is sent only the arguments: this
+  // repository can't go there.
+
+  static Future<bool> _save(
+    AppDatabase db,
+    String notebookId,
+    NewVersion version, {
+    required bool inBackground,
+  }) => _with(
+    db,
+    (copies) => copies.save(notebookId, version),
+    inBackground: inBackground,
+  );
+
+  static Future<void> _restore(
+    AppDatabase db,
+    String versionId,
+    NewVersion saveAs, {
+    required bool inBackground,
+  }) => _with(
+    db,
+    (copies) => copies.restore(versionId, saveAs: saveAs),
+    inBackground: inBackground,
+  );
+
+  static Future<NewCopy> _restoreAsCopy(
+    AppDatabase db,
+    String versionId, {
+    required String title,
+    required Uuid uuid,
+    required DateTime now,
+    required Set<String> withAudio,
+    required bool inBackground,
+  }) => _with(
+    db,
+    (copies) => copies.restoreAsCopy(
+      versionId,
+      title: title,
+      newId: uuid.v7,
+      now: now,
+      withAudio: withAudio,
+    ),
+    inBackground: inBackground,
+  );
+
+  /// Does [work], if [inBackground] on a thread of its own with its own
+  /// connection to the database.
+  static Future<T> _with<T>(
+    AppDatabase db,
+    Future<T> Function(VersionCopies copies) work, {
+    required bool inBackground,
+  }) => inBackground
+      ? db.computeWithDatabase(
+          computation: (db) => work(VersionCopies(db)),
+          connect: AppDatabase.new,
+        )
+      : work(VersionCopies(db));
+
+  Future<NewVersion> _newVersion() async => (
+    id: _uuid.v7(),
+    now: _clock(),
+    withAudio: await _recordingStore.fileIds(),
+  );
 
   late final _listed = [
     _db.notebookVersions.id,
@@ -189,110 +248,6 @@ class VersionRepository {
             ..orderBy([OrderingTerm.desc(_db.notebookVersions.createdAt)])
             ..limit(1))
           .getSingleOrNull();
-
-  Future<NotebookVersionRow> _version(String id) async {
-    final row = await (_db.select(
-      _db.notebookVersions,
-    )..where((version) => version.id.equals(id))).getSingleOrNull();
-    if (row == null) throw StateError('Version $id is gone');
-    return row;
-  }
-
-  Future<void> _save(NotebookRow notebook) async {
-    final data = await NotebookData.read(
-      _db,
-      notebook,
-      withAudio: await _recordingStore.fileIds(),
-    );
-    await _db
-        .into(_db.notebookVersions)
-        .insert(
-          NotebookVersionRow(
-            id: _uuid.v7(),
-            notebookId: notebook.id,
-            title: notebook.title,
-            pageCount: data.pages.length,
-            notebookUpdatedAt: notebook.updatedAt,
-            data: Uint8List.fromList(gzip.encode(data.toJson())),
-            files: jsonEncode([
-              for (final pdf in data.pdfFiles) pdf.id,
-              for (final image in data.imageFiles) image.id,
-              for (final recording in data.recordings) recording.id,
-            ]),
-            createdAt: _clock(),
-          ),
-        );
-  }
-
-  /// Keeps every version from the last day, the newest of each day for a
-  /// month, the newest of each week after that, and no more than
-  /// [maxPerNotebook].
-  Future<void> _thinOut(String notebookId) async {
-    final query = _db.selectOnly(_db.notebookVersions)
-      ..addColumns([_db.notebookVersions.id, _db.notebookVersions.createdAt])
-      ..where(_db.notebookVersions.notebookId.equals(notebookId))
-      ..orderBy([OrderingTerm.desc(_db.notebookVersions.createdAt)]);
-    final now = _clock();
-    final buckets = <String>{};
-    final drop = <String>[];
-    var kept = 0;
-    for (final row in await query.get()) {
-      final id = row.read(_db.notebookVersions.id)!;
-      final age = now.difference(row.read(_db.notebookVersions.createdAt)!);
-      final String? bucket = switch (age.inDays) {
-        < 1 => null,
-        < 30 => 'day ${age.inDays}',
-        _ => 'week ${age.inDays ~/ 7}',
-      };
-      final keep =
-          kept < maxPerNotebook && (bucket == null || buckets.add(bucket));
-      if (keep) {
-        kept++;
-      } else {
-        drop.add(id);
-      }
-    }
-    if (drop.isEmpty) return;
-    await (_db.delete(
-      _db.notebookVersions,
-    )..where((row) => row.id.isIn(drop))).go();
-  }
-
-  static NotebookData _decode(NotebookVersionRow row) {
-    return NotebookData.fromJson(
-      Uint8List.fromList(gzip.decode(row.data)),
-      row.notebookId,
-    );
-  }
-
-  static NotebookData _withTimes(
-    NotebookData data, {
-    required DateTime createdAt,
-    required DateTime updatedAt,
-  }) => NotebookData(
-    notebook: data.notebook.copyWith(
-      createdAt: createdAt,
-      updatedAt: updatedAt,
-    ),
-    pdfFiles: data.pdfFiles,
-    pages: data.pages,
-    strokes: data.strokes,
-    imageFiles: data.imageFiles,
-    pageImages: data.pageImages,
-    pageTexts: data.pageTexts,
-    recordings: data.recordings,
-    summary: data.summary,
-    flashcards: data.flashcards,
-    quiz: data.quiz,
-    sourceIds: data.sourceIds,
-  );
-
-  static Notebook _notebook(NotebookRow row) => Notebook(
-    id: row.id,
-    title: row.title,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  );
 
   NotebookVersion _toModel(TypedResult row) => NotebookVersion(
     id: row.read(_db.notebookVersions.id)!,

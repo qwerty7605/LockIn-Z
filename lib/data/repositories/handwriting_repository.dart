@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../domain/models/placed_words.dart';
 import '../../domain/models/stroke.dart';
 import '../services/handwriting_lines.dart';
 import '../services/handwriting_reader.dart';
@@ -17,17 +18,19 @@ class HandwritingRepository {
   /// How many characters before a line help to read it.
   static const _contextLength = 20;
 
-  /// Whether [stroke] is handwriting, not highlighting, tape or a shape.
-  static bool isWriting(Stroke stroke) => switch (stroke.tool) {
-    StrokeTool.pen ||
-    StrokeTool.pencil ||
-    StrokeTool.brush ||
-    StrokeTool.fineliner ||
-    StrokeTool.fountain ||
-    StrokeTool.calligraphy ||
-    StrokeTool.marker => true,
-    _ => false,
+  /// The tools people write with, unlike highlighting, tape or a shape.
+  static const writingTools = {
+    StrokeTool.pen,
+    StrokeTool.pencil,
+    StrokeTool.brush,
+    StrokeTool.fineliner,
+    StrokeTool.fountain,
+    StrokeTool.calligraphy,
+    StrokeTool.marker,
   };
+
+  /// Whether [stroke] is handwriting.
+  static bool isWriting(Stroke stroke) => writingTools.contains(stroke.tool);
 
   /// Whether [language] is on the device, ready to read.
   Future<bool> isReady(String language) => _reader.isReady(language);
@@ -46,6 +49,16 @@ class HandwritingRepository {
       text,
   ].join('\n');
 
+  /// The lines [readLines] gives, and where each of their words is, in page
+  /// points.
+  Future<List<PlacedWords>> readPlaced(
+    Iterable<Stroke> strokes, {
+    required String language,
+  }) async => [
+    for (final (:line, :text) in await readLines(strokes, language: language))
+      placedOnLine(text, line),
+  ];
+
   /// Reads each line of the handwriting among [strokes] in [language],
   /// leaving out those that can't be read.
   Future<List<({HandwritingLine line, String text})>> readLines(
@@ -60,7 +73,7 @@ class HandwritingRepository {
         language: language,
         before: before.substring(math.max(0, before.length - _contextLength)),
       );
-      if (text.isNotEmpty) read.add((line: line, text: text));
+      if (text.trim().isNotEmpty) read.add((line: line, text: text));
     }
     return read;
   }

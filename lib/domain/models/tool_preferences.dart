@@ -1,7 +1,12 @@
+import 'favorite_pen.dart';
+import 'quick_touches.dart';
+import 'ruler_unit.dart';
 import 'shape_kind.dart';
 import 'stroke.dart';
 import 'tape_pattern.dart';
 
+export 'favorite_pen.dart';
+export 'quick_touches.dart';
 export 'shape_kind.dart';
 export 'tape_pattern.dart';
 
@@ -68,7 +73,11 @@ enum EditorTool {
     minSize: 6,
     maxSize: 72,
     defaultColor: 0xFF1B1B1F,
-  );
+  ),
+
+  /// Points things out to someone: its lines fade by themselves, and aren't
+  /// part of the page.
+  laser(null, defaultColor: 0xFFE53935);
 
   const EditorTool(
     this.strokeTool, {
@@ -87,6 +96,10 @@ enum EditorTool {
   /// 32-bit ARGB, or null if the tool has no color.
   final int? defaultColor;
 
+  /// Whether it has a button on the tool bar until the user says otherwise.
+  /// The laser is for showing others something, which most don't do daily.
+  bool get startsOnBar => this != laser;
+
   /// Whether the tool has a size to pick.
   bool get hasSize => maxSize > 0;
 
@@ -100,7 +113,7 @@ enum EditorTool {
     eraser => const [8, 16, 40],
     tape => const [16, 24, 40],
     text => const [12, 16, 24],
-    lasso => const [],
+    lasso || laser => const [],
   };
 
   /// The kinds of ink it can draw with, the first being the default; empty
@@ -143,6 +156,10 @@ class ToolPreferences {
     this.steadiness = const {},
     this.writingSound = false,
     this.writingSoundVolume = defaultWritingSoundVolume,
+    this.favorites = const [],
+    this.quickTouches = const QuickTouches(),
+    this.rulerUnit,
+    this.iconNames = true,
   });
 
   static const defaultWritingSoundVolume = 0.7;
@@ -162,7 +179,11 @@ class ToolPreferences {
     if (json is! Map<String, Object?>) return const ToolPreferences();
     final tools = EditorTool.values.asNameMap();
     return ToolPreferences(
-      tool: tools[json['tool']] ?? EditorTool.pen,
+      tool: switch (tools[json['tool']]) {
+        // What's written next time would be gone.
+        null || EditorTool.laser => EditorTool.pen,
+        final tool => tool,
+      },
       sizes: {
         if (json['sizes'] case final Map<String, Object?> sizes)
           for (final MapEntry(:key, :value) in sizes.entries)
@@ -211,6 +232,7 @@ class ToolPreferences {
       },
       holdForShapes: json['holdForShapes'] != false,
       snapHighlights: json['snapHighlights'] != false,
+      iconNames: json['iconNames'] != false,
       penButton: switch (json['penButton']) {
         'none' => null,
         final String name =>
@@ -239,8 +261,83 @@ class ToolPreferences {
                 when tool.canSteady && amount > 0)
               tool: amount.toDouble().clamp(0, 1),
       },
+      favorites: _favoritesFrom(json['favorites']),
+      quickTouches: QuickTouches.fromJson(json['quickTouches']),
+      rulerUnit: RulerUnit.values.asNameMap()[json['rulerUnit']],
     );
   }
+
+  /// What the ruler measures in, once the user picked it; before that it's
+  /// what's usual where they are.
+  final RulerUnit? rulerUnit;
+
+  ToolPreferences withRulerUnit(RulerUnit unit) => _copy(rulerUnit: unit);
+
+  /// What touches with several fingers, or a held finger, do.
+  final QuickTouches quickTouches;
+
+  ToolPreferences withQuickTouch(QuickTouch touch, QuickTouchAction action) =>
+      _copy(quickTouches: quickTouches.withAction(touch, action));
+
+  static List<FavoritePen> _favoritesFrom(Object? saved) {
+    if (saved is! List<Object?>) return const [];
+    final favorites = <FavoritePen>[];
+    for (final json in saved) {
+      final pen = FavoritePen.fromJson(json);
+      if (pen != null && !favorites.any((other) => other.id == pen.id)) {
+        favorites.add(pen);
+      }
+    }
+    return favorites.take(FavoritePen.most).toList();
+  }
+
+  /// The pens the user saved, in the order they were saved.
+  final List<FavoritePen> favorites;
+
+  /// [pen] saved after the others, unless the same pen is saved already
+  /// or there's no room.
+  ToolPreferences withFavorite(FavoritePen pen) =>
+      !FavoritePen.canBeFavorite(pen.tool) ||
+          favorites.length >= FavoritePen.most ||
+          favorites.any((other) => other.sameAs(pen))
+      ? this
+      : _copy(favorites: [...favorites, pen]);
+
+  ToolPreferences withoutFavorite(String id) => _copy(
+    favorites: [
+      for (final pen in favorites)
+        if (pen.id != id) pen,
+    ],
+  );
+
+  /// [tool] as it is now, as a favorite with [id].
+  FavoritePen favoriteOf(EditorTool tool, String id) => FavoritePen(
+    id: id,
+    tool: tool,
+    kind: tool.kinds.isEmpty ? null : strokeToolOf(tool),
+    color: colorOf(tool) ?? 0xFF1B1B1F,
+    size: sizeOf(tool),
+    steadiness: steadinessOf(tool),
+  );
+
+  /// [pen]'s tool picked, set just as [pen] is.
+  ToolPreferences withFavoriteUsed(FavoritePen pen) {
+    var next = _copy(tool: pen.tool)
+        .withColor(pen.tool, pen.color)
+        .withSize(pen.tool, pen.size)
+        .withSteadiness(pen.tool, pen.steadiness);
+    if (pen.kind case final kind?) next = next.withKind(pen.tool, kind);
+    return next;
+  }
+
+  /// Whether [pen]'s tool is picked and set just as [pen] is.
+  bool isUsing(FavoritePen pen) =>
+      tool == pen.tool && favoriteOf(pen.tool, pen.id).sameAs(pen);
+
+  /// Whether a notebook's icons have their names under them.
+  final bool iconNames;
+
+  ToolPreferences withIconNames(bool shown) => _copy(iconNames: shown);
 
   /// Whether writing makes the sound of its tool on paper, and how loud,
   /// from 0 to 1.
@@ -427,6 +524,10 @@ class ToolPreferences {
     Map<EditorTool, double>? steadiness,
     bool? writingSound,
     double? writingSoundVolume,
+    List<FavoritePen>? favorites,
+    QuickTouches? quickTouches,
+    RulerUnit? rulerUnit,
+    bool? iconNames,
   }) => ToolPreferences(
     tool: tool ?? this.tool,
     sizes: sizes ?? this.sizes,
@@ -445,6 +546,10 @@ class ToolPreferences {
     steadiness: steadiness ?? this.steadiness,
     writingSound: writingSound ?? this.writingSound,
     writingSoundVolume: writingSoundVolume ?? this.writingSoundVolume,
+    favorites: favorites ?? this.favorites,
+    quickTouches: quickTouches ?? this.quickTouches,
+    rulerUnit: rulerUnit ?? this.rulerUnit,
+    iconNames: iconNames ?? this.iconNames,
   );
 
   Map<String, Object> toJson() => {
@@ -478,5 +583,10 @@ class ToolPreferences {
         for (final MapEntry(:key, :value) in steadiness.entries)
           key.name: value,
       },
+    if (favorites.isNotEmpty)
+      'favorites': [for (final pen in favorites) pen.toJson()],
+    if (!quickTouches.isDefault) 'quickTouches': quickTouches.toJson(),
+    'rulerUnit': ?rulerUnit?.name,
+    if (!iconNames) 'iconNames': false,
   };
 }

@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/services/pdf_reader.dart';
+import '../../core/visible_part.dart';
 
 /// Shows a PDF page filling the space it's given, sharp at any zoom.
 ///
@@ -29,7 +30,7 @@ class PdfPageLayer extends StatefulWidget {
   State<PdfPageLayer> createState() => _PdfPageLayerState();
 }
 
-/// What the page shows: the part of it on screen, in points, and how many
+/// What the page shows: the part of it in view, in points, and how many
 /// screen pixels each point takes.
 typedef _View = ({Rect visible, double scale});
 
@@ -45,8 +46,7 @@ class _PdfPageLayerState extends State<PdfPageLayer> {
   _View? _lastView;
   Timer? _settleTimer;
 
-  /// The screen, as of the last build.
-  Size _screenSize = Size.zero;
+  /// The screen's, as of the last build.
   double _pixelRatio = 1;
 
   @override
@@ -63,11 +63,11 @@ class _PdfPageLayerState extends State<PdfPageLayer> {
 
   @override
   Widget build(BuildContext context) {
-    _screenSize = MediaQuery.sizeOf(context);
     _pixelRatio = MediaQuery.devicePixelRatioOf(context);
     // The page scroller rebuilds its pages whenever it scrolls or zooms, so
     // checking after every build keeps up with the view.
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkView());
+    if (_failed && _whole == null) return const _CantBeShown();
     return RepaintBoundary(
       child: CustomPaint(
         size: Size.infinite,
@@ -104,16 +104,17 @@ class _PdfPageLayerState extends State<PdfPageLayer> {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return null;
     final pageSize = widget.page.size;
-    final topLeft = box.localToGlobal(Offset.zero);
-    final onScreen = (topLeft & box.size).intersect(Offset.zero & _screenSize);
-    if (onScreen.width <= 0 || onScreen.height <= 0) return null;
+    // Damaged PDFs can have pages without a size.
+    if (pageSize.isEmpty || !pageSize.isFinite) return null;
+    final visible = visiblePartOf(box);
+    if (visible.isEmpty) return null;
     final pointsPerPixel = pageSize.width / box.size.width;
     return (
       visible: Rect.fromLTRB(
-        (onScreen.left - topLeft.dx) * pointsPerPixel,
-        (onScreen.top - topLeft.dy) * pointsPerPixel,
-        (onScreen.right - topLeft.dx) * pointsPerPixel,
-        (onScreen.bottom - topLeft.dy) * pointsPerPixel,
+        visible.left * pointsPerPixel,
+        visible.top * pointsPerPixel,
+        visible.right * pointsPerPixel,
+        visible.bottom * pointsPerPixel,
       ),
       scale: _pixelRatio / pointsPerPixel,
     );
@@ -202,7 +203,7 @@ class _PdfPageLayerState extends State<PdfPageLayer> {
           image?.dispose();
         } else if (image == null) {
           // Only replaced drawings are cancelled, so this one failed.
-          _failed = true;
+          setState(() => _failed = true);
         } else {
           setState(
             () =>
@@ -211,7 +212,7 @@ class _PdfPageLayerState extends State<PdfPageLayer> {
         }
       },
       onError: (Object error, StackTrace stackTrace) {
-        if (mounted && current() == drawing) _failed = true;
+        if (mounted && current() == drawing) setState(() => _failed = true);
         FlutterError.reportError(
           FlutterErrorDetails(
             exception: error,
@@ -246,6 +247,27 @@ class _PdfPageLayerState extends State<PdfPageLayer> {
         outer.right >= inner.right - slack &&
         outer.bottom >= inner.bottom - slack;
   }
+}
+
+/// Says why the page is blank.
+class _CantBeShown extends StatelessWidget {
+  const _CantBeShown();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.all(8),
+    child: Center(
+      // Smaller in the small pictures of the pages.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          "This page of the PDF can't be shown.",
+          // PDF pages are white paper, in dark mode too.
+          style: TextStyle(color: Color(0xFF5F6368), fontSize: 16),
+        ),
+      ),
+    ),
+  );
 }
 
 class _PdfPagePainter extends CustomPainter {

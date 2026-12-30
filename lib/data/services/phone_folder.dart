@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import 'file_sizes.dart';
+import 'pretend_plans.dart';
+
 /// The `LockIn Z` folder in the device's Documents folder, where people find
 /// their files with any app. Paths are relative to it.
 ///
@@ -16,10 +19,14 @@ class PhoneFolder {
   PhoneFolder({
     Future<String?> Function()? documents,
     Future<int> Function()? freeBytes,
-  }) : _findDocuments = documents ?? _deviceDocuments,
+  }) : isAvailable = documents != null || Platform.isAndroid,
+       _findDocuments = documents ?? _deviceDocuments,
        _freeBytes = freeBytes ?? _deviceFreeBytes;
 
-  static const name = 'LockIn Z';
+  /// A preview keeps its files apart. It's another app to Android, which lets
+  /// no app write over another one's file, so the real app's next backup
+  /// would fail wherever the preview's lay under the same name.
+  static const name = isPlansPreview ? 'LockIn Z Preview' : 'LockIn Z';
 
   /// How much room copies leave on the device, for the app's own notes and
   /// for everything else on it.
@@ -39,8 +46,21 @@ class PhoneFolder {
   static Future<int> _deviceFreeBytes() async =>
       await _channel.invokeMethod<int>('freeBytes') ?? 0;
 
+  /// Whether devices like this one have such a folder: iOS has none.
+  final bool isAvailable;
+
   final Future<String?> Function() _findDocuments;
   final Future<int> Function() _freeBytes;
+
+  /// How much room is left on the device, in bytes.
+  Future<int> freeBytes() => _freeBytes();
+
+  /// The folder's full path, whether or not it's there; null where the app
+  /// may not keep files.
+  Future<String?> path() async {
+    final documents = await _findDocuments();
+    return documents == null ? null : p.join(documents, name);
+  }
 
   /// The folder's full path, once it's open.
   late String _root;
@@ -53,9 +73,9 @@ class PhoneFolder {
   /// Makes the folder if it isn't there, and returns whether it can be used:
   /// not where the app may not keep files. Call it before anything else.
   Future<bool> open() async {
-    final documents = await _findDocuments();
-    if (documents == null) return false;
-    _root = p.join(documents, name);
+    final path = await this.path();
+    if (path == null) return false;
+    _root = path;
     final root = Directory(_root);
     _isNew = !await root.exists();
     await root.create(recursive: true);
@@ -69,6 +89,18 @@ class PhoneFolder {
     }
     return true;
   }
+
+  /// How much room the files in the folder take, in bytes. Unlike [open],
+  /// doesn't make it.
+  Future<int> size() async {
+    final path = await this.path();
+    if (path == null) return 0;
+    final sizes = await fileSizesIn(path);
+    return sizes.values.fold<int>(0, (sum, size) => sum + size);
+  }
+
+  /// Whether the file at [path] is there.
+  Future<bool> has(String path) => File(p.join(_root, path)).exists();
 
   /// Copies the file at [source] to [path], or to the next free name like
   /// `Week 1 (2).pdf`, and returns which. [taken] holds the paths other

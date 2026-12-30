@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../core/menu_label.dart';
+import '../../core/placed_picture.dart';
 import '../../core/readable_color.dart';
 import '../../core/themes/app_theme.dart';
 import 'label_widgets.dart';
@@ -29,12 +30,16 @@ class NotebookCard extends StatelessWidget {
     this.cover = const CoverLook(),
     this.coverPicturePath,
     this.onSelect,
+    this.canDrag = false,
     this.selecting = false,
     this.selected = false,
   });
 
   /// Picks it, to act on it with others; or lets it go while picking.
   final VoidCallback? onSelect;
+
+  /// Whether holding it drags it, rather than only picking it.
+  final bool canDrag;
 
   /// Whether cards are being picked: a tap then picks this one or lets it
   /// go, as [onOpen] is told to, and its menu is off.
@@ -72,15 +77,14 @@ class NotebookCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final edited = MaterialLocalizations.of(context)
-        .formatShortDate(notebook.updatedAt.toLocal());
+    final edited = _editedText(context, notebook.updatedAt.toLocal());
 
     return Card(
       clipBehavior: Clip.antiAlias,
       shape: selectedCardShape(context, selected: selected),
       child: InkWell(
         onTap: onOpen,
-        onLongPress: onSelect,
+        onLongPress: canDrag ? null : onSelect,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -153,7 +157,7 @@ class NotebookCard extends StatelessWidget {
                           style: theme.textTheme.titleSmall,
                         ),
                         Text(
-                          'Edited $edited',
+                          edited,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
@@ -239,10 +243,22 @@ class NotebookCard extends StatelessWidget {
   }
 }
 
+/// When a notebook was last edited, short enough for a card on a phone: the
+/// year only when it isn't this one.
+String _editedText(BuildContext context, DateTime edited) {
+  final now = DateTime.now();
+  if (DateUtils.isSameDay(edited, now)) return 'Edited today';
+  final localizations = MaterialLocalizations.of(context);
+  return edited.year == now.year
+      ? 'Edited ${localizations.formatShortMonthDay(edited)}'
+      : 'Edited ${localizations.formatShortDate(edited)}';
+}
+
 enum _CardAction { select, share, rename, move, pin, labels, cover, delete }
 
-/// A notebook's cover: a soft lilac and blush gradient, picked by the
-/// notebook so neighbors differ, with a spine and the title's first letter.
+/// A notebook's cover: its own color or picture, or a gradient of the app's
+/// colors, picked by the notebook so neighbors differ. It has a spine and
+/// the title's first letter.
 class NotebookCover extends StatelessWidget {
   const NotebookCover({
     super.key,
@@ -257,27 +273,24 @@ class NotebookCover extends StatelessWidget {
   /// Where [look]'s picture is kept, once known.
   final String? picturePath;
 
-  static const _ink = Color(0xFF3B2449);
-
-  /// Top left to bottom right.
-  static const _covers = [
-    (AppTheme.lilac, AppTheme.blush),
-    (AppTheme.blush, AppTheme.lilac),
-    (Color(0xFFE6D9EE), AppTheme.lilac),
-    (Color(0xFFFDE6EE), AppTheme.blush),
-  ];
+  /// About how wide and high covers are. How many cards fit side by side,
+  /// and how big the words under them are, make a small difference.
+  static const shape = Size(15, 16);
 
   @override
   Widget build(BuildContext context) {
+    final covers = CoverColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final (from, to) = switch (look.color) {
       final color? => (
         Color(color),
         Color.lerp(Color(color), Colors.white, 0.35)!,
       ),
       null =>
-        _covers[notebook.id.codeUnits.fold(0, (a, b) => a + b) %
-            _covers.length],
+        covers.pairs[notebook.id.codeUnits.fold(0, (a, b) => a + b) %
+            covers.pairs.length],
     };
+    final ink = look.color == null ? covers.ink : textOn(from);
     final picture = look.pictureId == null ? null : picturePath;
     final title = notebook.title.trim();
     final letter = title.isEmpty ? '' : title.characters.first.toUpperCase();
@@ -293,27 +306,23 @@ class NotebookCover extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           if (picture != null)
-            Image.file(
-              File(picture),
-              fit: BoxFit.cover,
-              // A picture that's gone leaves the color showing.
-              errorBuilder: (context, error, stackTrace) =>
-                  const SizedBox.shrink(),
-            ),
+            PlacedPicture(image: FileImage(File(picture)), place: look.place),
           // The spine.
           Positioned(
             left: 0,
             top: 0,
             bottom: 0,
             width: 14,
-            child: ColoredBox(color: _ink.withValues(alpha: 0.12)),
+            child: ColoredBox(color: Colors.black.withValues(alpha: 0.1)),
           ),
           Positioned(
             left: 18,
             top: 0,
             bottom: 0,
             width: 2,
-            child: ColoredBox(color: Colors.white.withValues(alpha: 0.5)),
+            child: ColoredBox(
+              color: Colors.white.withValues(alpha: isDark ? 0.2 : 0.5),
+            ),
           ),
           if (picture == null)
             Center(
@@ -323,10 +332,7 @@ class NotebookCover extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 56,
                     fontWeight: FontWeight.w300,
-                    // Dark on light covers, white on dark ones.
-                    color: textOn(from) == Colors.white
-                        ? Colors.white.withValues(alpha: 0.9)
-                        : _ink.withValues(alpha: 0.75),
+                    color: ink.withValues(alpha: 0.85),
                   ),
                 ),
               ),
@@ -338,7 +344,7 @@ class NotebookCover extends StatelessWidget {
               child: Icon(
                 LucideIcons.sparkles,
                 size: 18,
-                color: Colors.white.withValues(alpha: 0.8),
+                color: Colors.white.withValues(alpha: isDark ? 0.5 : 0.8),
               ),
             ),
         ],

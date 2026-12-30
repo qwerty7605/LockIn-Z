@@ -3,8 +3,8 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/page_image.dart';
-import '../../domain/models/plan_item.dart';
 import '../../domain/models/stroke.dart';
+import 'safe_upgrade.dart';
 import 'stroke_points_converter.dart';
 
 part 'app_database.g.dart';
@@ -94,6 +94,10 @@ class Pages extends Table {
 /// A stroke of ink on a page. Deleting the page deletes its strokes.
 @DataClassName('StrokeRow')
 @TableIndex(name: 'strokes_by_page', columns: {#pageId, #startedAt})
+@TableIndex.sql(
+  'CREATE INDEX strokes_tape ON strokes (page_id) '
+  'WHERE ${AppDatabase.isTapeSql}',
+)
 class Strokes extends Table {
   TextColumn get id => text()();
   TextColumn get pageId =>
@@ -203,6 +207,15 @@ class PageTexts extends Table {
 
   /// How far it's turned clockwise about its middle, in radians.
   RealColumn get rotation => real().withDefault(const Constant(0.0))();
+
+  /// Where a tap on it goes, as `PageLink` writes it; null if it's no link.
+  TextColumn get link => text().nullable()();
+
+  /// How it looks as a table, as `PageTable` writes it; null if it's none.
+  TextColumn get tableLook => text().nullable()();
+
+  /// How its letters and lines look, as `TextLook` writes it; null if plain.
+  TextColumn get look => text().nullable()();
 
   /// When it was put on the page. Orders the text on a page: later ones
   /// lie on top.
@@ -375,6 +388,15 @@ class StickerTexts extends Table {
   /// How far it's turned clockwise about its middle, in radians.
   RealColumn get rotation => real().withDefault(const Constant(0.0))();
 
+  /// Where a tap on it goes, as `PageLink` writes it; null if it's no link.
+  TextColumn get link => text().nullable()();
+
+  /// How it looks as a table, as `PageTable` writes it; null if it's none.
+  TextColumn get tableLook => text().nullable()();
+
+  /// How its letters and lines look, as `TextLook` writes it; null if plain.
+  TextColumn get look => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -428,8 +450,13 @@ class NotebookVersions extends Table {
   /// When the notebook was last changed before this copy was made.
   DateTimeColumn get notebookUpdatedAt => dateTime()();
 
-  /// The notebook as notebook files hold it (see NotebookData), gzipped.
+  /// The notebook as notebook files hold it (see NotebookData), gzipped,
+  /// without its pages if [pages] says where they are.
   BlobColumn get data => blob()();
+
+  /// The IDs of its pages' copies in [VersionPages], in order, as a JSON
+  /// list; null for a version from before those, with its pages in [data].
+  TextColumn get pages => text().nullable()();
 
   /// The IDs of the PDFs, images and recordings it shows, as a JSON list,
   /// so they're kept while it is.
@@ -438,6 +465,24 @@ class NotebookVersions extends Table {
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+/// A page as it was, for the versions that have it. A page that didn't
+/// change from one version to the next is kept once for both; VersionCopies
+/// deletes those no version has any more.
+@DataClassName('VersionPageRow')
+@TableIndex(name: 'version_pages_by_notebook', columns: {#notebookId, #pageId})
+class VersionPages extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get notebookId => text()();
+  TextColumn get pageId => text()();
+
+  /// When the page was last changed before this copy was made: it has
+  /// changed since if this is no longer the same.
+  DateTimeColumn get pageUpdatedAt => dateTime()();
+
+  /// The page as notebook files hold it (see NotebookData), gzipped.
+  BlobColumn get data => blob()();
 }
 
 /// What can be undone and redone in a notebook, saved as it changes so
@@ -478,12 +523,21 @@ class BinnedNotebooks extends Table {
 class PlanItems extends Table {
   TextColumn get id => text()();
   TextColumn get title => text()();
-  TextColumn get kind => textEnum<PlanKind>()();
+
+  /// A `PlanKind.id`: the built-in kinds' names, or a kind the user made.
+  TextColumn get kind => text()();
   DateTimeColumn get startsAt => dateTime()();
   DateTimeColumn get endsAt => dateTime().nullable()();
   BoolColumn get allDay => boolean().withDefault(const Constant(false))();
+
+  /// Whether it repeats at all. Kept for copies of the app from before
+  /// [repeatRule], which read it as every week.
   BoolColumn get repeatsWeekly =>
       boolean().withDefault(const Constant(false))();
+
+  /// When it repeats, as `Repeat.toJson` JSON; null for every week when
+  /// [repeatsWeekly] is set, as before there were other choices.
+  TextColumn get repeatRule => text().nullable()();
 
   /// Left empty when the notebook is deleted.
   TextColumn get notebookId => text().nullable().references(
@@ -496,6 +550,13 @@ class PlanItems extends Table {
 
   /// Minutes before the start to remind; null for none.
   IntColumn get remindBefore => integer().nullable()();
+
+  /// Whether the reminder is an alarm; null for no, as in entries and
+  /// backups from before there were alarms.
+  BoolColumn get alarm => boolean().nullable()();
+
+  /// The `Subject.id` it's for, if any.
+  TextColumn get subjectId => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
@@ -519,8 +580,34 @@ class PageWords extends Table {
   /// language wasn't on the phone.
   BoolColumn get handwritingRead => boolean()();
 
+  /// The page's lines of handwriting and where each word is on it, as JSON:
+  /// see `SearchRepository`. Null if they couldn't be read yet.
+  TextColumn get handwriting => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {pageId};
+}
+
+/// The words the device read on a page of a PDF that's only a picture, such
+/// as a scan. Reading takes a while, so they're kept until the PDF goes.
+/// Not in backups, as they can be read again.
+@DataClassName('PdfScanWordsRow')
+class PdfScanWords extends Table {
+  TextColumn get pdfFileId =>
+      text().references(PdfFiles, #id, onDelete: KeyAction.cascade)();
+
+  /// Zero-based page number in that file.
+  IntColumn get pageIndex => integer()();
+
+  /// Empty if there's nothing to read on the page.
+  TextColumn get words => text()();
+
+  /// Where each of [words] is, in points, as JSON: see `PlacedWords`. Null
+  /// if they were read before this was kept.
+  TextColumn get places => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {pdfFileId, pageIndex};
 }
 
 @DriftDatabase(
@@ -542,10 +629,12 @@ class PageWords extends Table {
     Flashcards,
     Quizzes,
     NotebookVersions,
+    VersionPages,
     UndoHistories,
     BinnedNotebooks,
     PlanItems,
     PageWords,
+    PdfScanWords,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -553,21 +642,64 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'lockin_z'));
 
-  // Stays at 1 until the first release; see AGENTS.md.
+  /// What's true of tape among the strokes. The index of tape holds only
+  /// these, and is used by queries that say exactly this.
+  static const isTapeSql = "tool = 'tape'";
+
+  /// Goes up by one with every change to the tables, with a step in
+  /// [upgradeSteps] and its tables in `test/data/database/schema/`; see
+  /// AGENTS.md.
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 4;
+
+  /// How to get to each version of the database from the one before it, by
+  /// that version. A step stays as it is once the version is out, and names
+  /// what it adds itself: the tables here are those of today.
+  Map<int, UpgradeStep> get upgradeSteps => {
+    // Links on pages.
+    2: (db, _) async {
+      await db._addTextColumn('page_texts', 'link');
+      await db._addTextColumn('sticker_texts', 'link');
+    },
+    // Tables on pages.
+    3: (db, _) async {
+      await db._addTextColumn('page_texts', 'table_look');
+      await db._addTextColumn('sticker_texts', 'table_look');
+    },
+    // Bold, lists, headings and the like.
+    4: (db, _) async {
+      await db._addTextColumn('page_texts', 'look');
+      await db._addTextColumn('sticker_texts', 'look');
+    },
+  };
+
+  /// Adds [column] to [table] for an upgrade step, unless it's there: a table
+  /// [addWhatsMissing] just made has the columns of today.
+  Future<void> _addTextColumn(String table, String column) async {
+    final columns = await customSelect('PRAGMA table_info($table)').get();
+    if (columns.any((row) => row.read<String>('name') == column)) return;
+    await customStatement('ALTER TABLE $table ADD COLUMN $column TEXT');
+  }
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: SafeUpgrade(this).run,
     beforeOpen: (details) async {
       // SQLite ignores foreign keys unless each connection turns them on.
       await customStatement('PRAGMA foreign_keys = ON');
-      if (!details.wasCreated) await _addWhatsMissing();
+      // The timer widget's button opens the file too, while the app may
+      // be open: then one waits a moment for the other to finish writing.
+      await customStatement('PRAGMA busy_timeout = 5000');
+      if (details.wasCreated) return;
+      // Phones of testers have version 1 from before it was settled.
+      if (schemaVersion == 1) await addWhatsMissing();
+      await SafeUpgrade(this).forgetOldCopy();
     },
   );
 
-  /// Adds what came after testers had notebooks they want to keep.
-  Future<void> _addWhatsMissing() async {
+  /// Adds what came to version 1 after testers had notebooks they want to
+  /// keep. Only for that version: later changes are [upgradeSteps].
+  Future<void> addWhatsMissing() async {
     final migrator = createMigrator();
     // Only makes the table if it's missing.
     await migrator.createTable(pageTexts);
@@ -576,6 +708,7 @@ class AppDatabase extends _$AppDatabase {
     await migrator.createTable(flashcards);
     await migrator.createTable(quizzes);
     await migrator.createTable(notebookVersions);
+    await migrator.createTable(versionPages);
     await migrator.createTable(undoHistories);
     await migrator.createTable(binnedNotebooks);
     await migrator.createTable(planItems);
@@ -584,6 +717,7 @@ class AppDatabase extends _$AppDatabase {
       'ON plan_items (starts_at)',
     );
     await migrator.createTable(pageWords);
+    await migrator.createTable(pdfScanWords);
     await customStatement(
       'CREATE INDEX IF NOT EXISTS flashcards_by_notebook '
       'ON flashcards (notebook_id, due)',
@@ -601,12 +735,15 @@ class AppDatabase extends _$AppDatabase {
       ('sticker_images_by_sticker', 'sticker_images', 'sticker_id'),
       ('pdf_files_by_notebook', 'pdf_files', 'notebook_id'),
       ('image_files_by_notebook', 'image_files', 'notebook_id'),
+      ('version_pages_by_notebook', 'version_pages', 'notebook_id, page_id'),
     ]) {
       await customStatement(
         'CREATE INDEX IF NOT EXISTS $name ON $table ($columns)',
       );
     }
-    Future<void> addColumns(
+
+    /// Returns whether any were missing.
+    Future<bool> addColumns(
       TableInfo<Table, Object?> table,
       List<GeneratedColumn<Object>> wanted,
     ) async {
@@ -616,11 +753,14 @@ class AppDatabase extends _$AppDatabase {
         ).get())
           row.read<String>('name'),
       };
-      for (final column in wanted) {
-        if (!columns.contains(column.name)) {
-          await migrator.addColumn(table, column);
-        }
+      final missing = [
+        for (final column in wanted)
+          if (!columns.contains(column.name)) column,
+      ];
+      for (final column in missing) {
+        await migrator.addColumn(table, column);
       }
+      return missing.isNotEmpty;
     }
 
     await addColumns(pages, [
@@ -631,6 +771,21 @@ class AppDatabase extends _$AppDatabase {
       pages.bookmark,
     ]);
     await addColumns(strokes, [strokes.pattern, strokes.roundEnds]);
+    await addColumns(notebookVersions, [notebookVersions.pages]);
+    if (await addColumns(pageWords, [pageWords.handwriting])) {
+      // The next search reads the pages again, and where their words are.
+      await delete(pageWords).go();
+    }
+    await addColumns(pdfScanWords, [pdfScanWords.places]);
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS strokes_tape ON strokes (page_id) '
+      'WHERE $isTapeSql',
+    );
+    await addColumns(planItems, [
+      planItems.repeatRule,
+      planItems.subjectId,
+      planItems.alarm,
+    ]);
     await addColumns(stickerStrokes, [
       stickerStrokes.pattern,
       stickerStrokes.roundEnds,

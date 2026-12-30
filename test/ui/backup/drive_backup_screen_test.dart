@@ -40,7 +40,7 @@ Future<void> _pumpScreen(
         builder: (context, state) => const Text('Notebook list'),
         routes: [
           GoRoute(
-            path: Routes.driveBackup,
+            path: '${Routes.settings}/${Routes.backup}/${Routes.driveBackup}',
             builder: (context, state) => ChangeNotifierProvider(
               create: (_) => DriveBackupViewModel(
                 driveBackupRepository: _backups(db, account),
@@ -157,7 +157,7 @@ void main() {
     await _tap(tester, 'Agree and sign in');
     expect(
       find.text(
-        "Your Google Drive backup has a notebook that isn't on this phone. "
+        "Your Google Drive backup has a notebook that isn't on this tablet. "
         'Bring it here now?',
       ),
       findsOneWidget,

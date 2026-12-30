@@ -9,11 +9,13 @@ import 'package:path_provider/path_provider.dart';
 class StagingFolder {
   /// Uses [directory], by default a folder the system may clear.
   StagingFolder({Future<Directory> Function()? directory})
-    : _findDirectory =
-          directory ??
-          (() async => Directory(
-            p.join((await getTemporaryDirectory()).path, 'downloads'),
-          ));
+    : _findDirectory = directory ?? _temporary('downloads');
+
+  /// Uses the folder called [name] among those the system may clear.
+  StagingFolder.temporary(String name) : _findDirectory = _temporary(name);
+
+  static Future<Directory> Function() _temporary(String name) =>
+      () async => Directory(p.join((await getTemporaryDirectory()).path, name));
 
   final Future<Directory> Function() _findDirectory;
   late final Future<Directory> _directory = _findDirectory();
