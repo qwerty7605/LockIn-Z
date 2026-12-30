@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/data/services/phone_region.dart';
 import 'package:lockin_z/data/services/phone_voice.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
@@ -60,6 +61,7 @@ Future<void> pumpEditor(
   FakePhotoStraightener? straightener,
   FakeScannedPdf? scannedPdf,
   FakeVoice? voice,
+  PhoneRegion? phoneRegion,
   int? initialPage,
   String find = '',
 }) async {
@@ -172,6 +174,7 @@ Future<void> pumpEditor(
               plannerRepository: planner,
               reminderRepository: reminders,
               designRepository: PageDesignRepository(db),
+              phoneRegion: phoneRegion,
               notebookId: notebookId,
             ),
             child: EditorScreen(initialPage: initialPage, find: find),

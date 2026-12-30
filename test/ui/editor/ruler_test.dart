@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show Size;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart' show SemanticsData;
@@ -7,18 +6,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/page_repository.dart';
+import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
+import 'package:lockin_z/domain/models/ruler_unit.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
+import 'package:lockin_z/ui/core/floating_pill.dart';
 import 'package:lockin_z/ui/editor/view_models/editor_view_model.dart';
 import 'package:lockin_z/ui/editor/view_models/ruler_view_model.dart';
+import 'package:lockin_z/ui/editor/widgets/drawn_along_label.dart';
+import 'package:lockin_z/ui/editor/widgets/options_card.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/ruler.dart';
 import 'package:lockin_z/ui/editor/widgets/ruler_angle.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../helpers/database.dart';
 import '../../helpers/editor.dart';
+import '../../helpers/phone_region.dart';
 
 const _half = RulerViewModel.halfThickness;
 
@@ -452,6 +458,55 @@ void main() {
     expect(viewModel.canUndo, isFalse);
   });
 
+  for (final (name, size) in const [
+    ('a small phone', Size(360, 640)),
+    ('a phone', Size(412, 915)),
+    ('a phone on its side', Size(740, 360)),
+    ('a tablet', Size(800, 1280)),
+  ]) {
+    testWidgetsWithDatabase('its card is wide enough and all there on $name', (
+      tester,
+      db,
+    ) async {
+      final notebook = await NotebookRepository(db).createNotebook('Biology');
+      await pumpEditor(tester, db, notebook.id, size: size);
+      await _toggle(tester);
+      await tester.tap(find.byTooltip('Set the angle'));
+      await tester.pumpAndSettle();
+      final card = tester.getRect(find.byType(OptionsCard));
+      final shown = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(OptionsCard),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(card.size, size);
+      expect(shown.width, greaterThanOrEqualTo(280));
+      expect((Offset.zero & size).deflate(7).contains(shown.topLeft), isTrue);
+      expect(
+        (Offset.zero & size).deflate(7).contains(shown.bottomRight),
+        isTrue,
+      );
+      // It doesn't cover the ruler's own buttons.
+      expect(
+        shown.overlaps(tester.getRect(find.byTooltip('Set the angle'))),
+        isFalse,
+      );
+      expect(
+        shown.overlaps(tester.getRect(find.byTooltip('Put the ruler away'))),
+        isFalse,
+      );
+      // The last choice can be reached.
+      await tester.ensureVisible(find.text('Inches'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Inches'));
+      await tester.pump();
+      expect(_editor(tester).rulerUnit, RulerUnit.inches);
+    });
+  }
+
   testWidgetsWithDatabase('its number opens a card that turns it to any '
       'degree', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
@@ -595,6 +650,203 @@ void main() {
     }
     expect(said().value, '1 degree');
     handle.dispose();
+  });
+
+  testWidgetsWithDatabase('says how long a line along it is while it is drawn, '
+      'and for a moment after', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+    await _toggle(tester);
+    final middle = _middle(tester);
+    final page = tester.getRect(find.byType(PageCanvas));
+    final centimeter =
+        page.width / NotebookPage.a4Width * RulerUnit.pointsPerCentimeter;
+    final label = find.descendant(
+      of: find.byType(DrawnAlongLabel),
+      matching: find.byType(Text),
+    );
+    String said() => tester.widget<Text>(label).data!;
+
+    final start = middle + const Offset(-100, _half + 6);
+    final finger = await tester.startGesture(start);
+    await tester.pump();
+    expect(label, findsNothing);
+    await finger.moveTo(start + Offset(2 * centimeter, 3));
+    await tester.pump();
+    expect(said(), '2.0 cm');
+    // Over the finger, clear of it.
+    final place = tester.getRect(label);
+    expect(place.bottom, lessThan(start.dy - 30));
+    expect(place.center.dx, closeTo(start.dx + 2 * centimeter, 1));
+    await finger.moveTo(start + Offset(3.5 * centimeter, -2));
+    await tester.pump();
+    expect(said(), '3.5 cm');
+    // Going back doesn't take any of the line away.
+    await finger.moveTo(start + Offset(3 * centimeter, 0));
+    await tester.pump();
+    expect(said(), '3.5 cm');
+    await finger.up();
+    await tester.pump(const Duration(seconds: 1));
+    expect(said(), '3.5 cm');
+    await tester.pump(const Duration(seconds: 1));
+    expect(label, findsNothing);
+
+    // What's drawn is as long as it said.
+    final drawn = (await _strokes(db, notebook.id)).single;
+    final xs = [for (final point in drawn.points) point.x];
+    expect(
+      RulerUnit.centimeters.lengthOf(xs.reduce(math.max) - xs.reduce(math.min)),
+      '3.5 cm',
+    );
+
+    // Not for a line that isn't along it.
+    await _draw(tester, middle + const Offset(-60, 200), const Offset(90, 0));
+    await tester.pump();
+    expect(label, findsNothing);
+  });
+
+  testWidgetsWithDatabase('says how long a line of the shapes is, which can '
+      'get shorter again', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+    await _toggle(tester);
+    _editor(tester)
+      ..setTool(EditorTool.shapes)
+      ..setShape(ShapeKind.line);
+    await tester.pumpAndSettle();
+    final page = tester.getRect(find.byType(PageCanvas));
+    final centimeter =
+        page.width / NotebookPage.a4Width * RulerUnit.pointsPerCentimeter;
+    final label = find.descendant(
+      of: find.byType(DrawnAlongLabel),
+      matching: find.byType(Text),
+    );
+    final start = _middle(tester) + const Offset(-100, _half + 4);
+    final finger = await tester.startGesture(start);
+    for (final (to, words) in const [(4.0, '4.0 cm'), (2.5, '2.5 cm')]) {
+      await finger.moveTo(start + Offset(to * centimeter, 5));
+      await tester.pump();
+      expect(tester.widget<Text>(label).data, words);
+    }
+    // Away from the edge it's a line like any other.
+    await finger.moveTo(start + const Offset(60, 150));
+    await tester.pump(const Duration(seconds: 2));
+    expect(label, findsNothing);
+    await finger.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgetsWithDatabase('its words stay on the screen, beside the finger '
+      'where there is no room over it', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    // So low that the page starts at the top.
+    await pumpEditor(tester, db, notebook.id, size: const Size(412, 560));
+    await _toggle(tester);
+    final pages = tester.getRect(find.byType(RulerOverPages));
+    await tester.dragFrom(
+      _middle(tester) + const Offset(120, 0),
+      Offset(0, pages.top + 60 - _middle(tester).dy),
+      touchSlopY: 0,
+    );
+    await tester.pumpAndSettle();
+    final edge = _middle(tester).dy - _half;
+    expect(edge, lessThan(pages.top + 40));
+    final label = find.descendant(
+      of: find.byType(DrawnAlongLabel),
+      matching: find.byType(FloatingPill),
+    );
+    for (final (from, to) in [(200.0, 395.0), (200.0, 15.0)]) {
+      final finger = await tester.startGesture(Offset(from, edge));
+      await finger.moveTo(Offset((from + to) / 2, edge));
+      await finger.moveTo(Offset(to, edge));
+      await tester.pump();
+      final at = tester.getRect(label);
+      expect(pages.contains(at.topLeft), isTrue);
+      expect(pages.contains(at.bottomRight), isTrue);
+      expect(at.inflate(20).contains(Offset(to, edge)), isFalse);
+      await finger.up();
+      await tester.pump(const Duration(seconds: 2));
+    }
+  });
+
+  testWidgetsWithDatabase('measures in inches where people do, or when that is '
+      'picked', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(
+      tester,
+      db,
+      notebook.id,
+      phoneRegion: const FakePhoneRegion(usesInches: true),
+    );
+    await _toggle(tester);
+    RulerUnit shown() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<RulerPainter>()
+        .single
+        .unit;
+    expect(shown(), RulerUnit.inches);
+
+    final page = tester.getRect(find.byType(PageCanvas));
+    final inch = page.width / NotebookPage.a4Width * RulerUnit.pointsPerInch;
+    final start = _middle(tester) + const Offset(-100, _half + 4);
+    final finger = await tester.startGesture(start);
+    await finger.moveTo(start + Offset(1.5 * inch, 0));
+    await tester.pump();
+    expect(find.text('1 1/2 in'), findsOne);
+    await finger.up();
+    await tester.pump(const Duration(seconds: 2));
+
+    await tester.tap(find.byTooltip('Set the angle'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Centimeters'));
+    await tester.pumpAndSettle();
+    expect(shown(), RulerUnit.centimeters);
+    final saved = await SettingsRepository(db).toolPreferences();
+    expect(saved.rulerUnit, RulerUnit.centimeters);
+  });
+
+  test('its marks are as far apart as they can be told apart', () {
+    List<(double, double, int?)> marks(
+      RulerUnit unit,
+      double size,
+      int count,
+    ) => [
+      for (final mark in LengthMarks(unit, size).upTo(10000).take(count))
+        (double.parse(mark.at.toStringAsFixed(2)), mark.height, mark.number),
+    ];
+    const centimeter = RulerUnit.pointsPerCentimeter;
+    // Millimeters, with a longer one at 5 and a number at each centimeter.
+    final close = marks(RulerUnit.centimeters, 50 / centimeter, 11);
+    expect(close.first, (0, 14, 0));
+    expect(close[1], (5, 6, null));
+    expect(close[5], (25, 10, null));
+    expect(close.last, (50, 14, 1));
+    // From afar only half ones, and from further off whole ones.
+    expect(marks(RulerUnit.centimeters, 10 / centimeter, 3), [
+      (0, 14, 0),
+      (5, 10, null),
+      (10, 14, null),
+    ]);
+    expect(marks(RulerUnit.centimeters, 5 / centimeter, 3).last.$1, 10);
+
+    // Sixteenths, each longer the bigger the share it ends.
+    final inch = marks(RulerUnit.inches, 80 / RulerUnit.pointsPerInch, 17);
+    expect(
+      [for (final mark in inch) mark.$2],
+      [14, 6, 8, 6, 10, 6, 8, 6, 12, 6, 8, 6, 10, 6, 8, 6, 14],
+    );
+    expect(inch.last, (80, 14, 1));
+    expect(marks(RulerUnit.inches, 40 / RulerUnit.pointsPerInch, 2).last.$1, 5);
+
+    // Nothing hangs, however small the page is.
+    for (final size in [0.0, double.nan, double.infinity]) {
+      expect(LengthMarks(RulerUnit.inches, size).canBeSeen, isFalse);
+    }
+    for (final size in [1e-3, 1e-6, 1e-12]) {
+      final all = LengthMarks(RulerUnit.inches, size);
+      expect(!all.canBeSeen || all.upTo(10000).length < 3000, isTrue);
+    }
   });
 
   test("it can't be lost off the screen, also when that gets smaller", () {

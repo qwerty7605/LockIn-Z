@@ -202,4 +202,94 @@ void main() {
     expect(next.touched, isTrue);
     expect(next.follow(_at(const Offset(100, 240))).y, 19);
   });
+
+  group('how long a line along it is', () {
+    /// How long it is after each of [points].
+    List<double?> lengths(List<Offset> points, {RulerOnPage ruler = _level}) {
+      final edge = RulerEdge(_at(points.first), ruler, width: 2, holds: true);
+      return [
+        for (final point in points)
+          if (edge.follow(_at(point)).x.isFinite) edge.length,
+      ];
+    }
+
+    test('grows as it goes on, either way, and never shrinks', () {
+      expect(
+        lengths(const [
+          Offset(100, 279),
+          Offset(130, 285),
+          Offset(150, 270),
+          Offset(120, 280),
+          Offset(80, 280),
+        ]),
+        [0, 30, 50, 50, 70],
+      );
+    });
+
+    test(
+      'counts only from where it came to the edge, and not once it left',
+      () {
+        expect(
+          lengths(const [
+            Offset(100, 200),
+            Offset(110, 290),
+            Offset(150, 290),
+            Offset(160, 100),
+            Offset(170, 290),
+            Offset(175, 290),
+          ]),
+          [null, 0, 40, null, 0, 5],
+        );
+      },
+    );
+
+    test('is the same at every angle', () {
+      for (final degrees in [30, 90, 137]) {
+        final angle = degrees * math.pi / 180;
+        final ruler = RulerOnPage(
+          center: const Offset(200, 300),
+          angle: angle,
+          halfThickness: 20,
+        );
+        final along = Offset.fromDirection(angle);
+        final start = ruler.center + ruler.across * 25;
+        expect(
+          lengths([start, start + along * 64], ruler: ruler).last,
+          closeTo(64, 1e-9),
+        );
+      }
+    });
+
+    test('goes on on the next page, shown at another size', () {
+      final edge = RulerEdge(
+        _at(const Offset(200, 321)),
+        _level,
+        width: 2,
+        holds: true,
+      );
+      expect(edge.follow(_at(const Offset(200, 321))).y, 321);
+      edge.follow(_at(const Offset(240, 321)));
+      expect(edge.length, 40);
+      // Twice as many points to a pixel.
+      final next = edge.on(
+        const RulerOnPage(center: Offset(400, 50), angle: 0, halfThickness: 40),
+      );
+      expect(next.length, 80);
+      next.follow(_at(const Offset(500, 91)));
+      expect(next.length, 100);
+    });
+
+    test('is that of a straight line only if all of it is on the edge', () {
+      final edge = RulerEdge(
+        _at(const Offset(100, 279)),
+        _level,
+        width: 2,
+        holds: true,
+      );
+      const on = Offset(100, 279);
+      expect(edge.lengthBetween(on, const Offset(160, 279)), 60);
+      expect(edge.lengthBetween(on, const Offset(160, 270)), isNull);
+      expect(edge.lengthBetween(const Offset(100, 270), on), isNull);
+    });
+  });
 }

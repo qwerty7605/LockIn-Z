@@ -56,6 +56,7 @@ import '../view_models/zoom_box_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'day_pages_sheet.dart';
 import 'drawing_settings.dart';
+import 'drawn_along_label.dart';
 import 'own_tabs_sheet.dart';
 import 'bookmarks_sheet.dart';
 import 'editor_menu.dart';
@@ -1854,9 +1855,21 @@ class _EditorScreenState extends State<EditorScreen> {
                                 fingersDraw: viewModel.drawWithFinger,
                                 isDrawnAlong: () => viewModel.drawsByRuler,
                                 stopFinger: viewModel.cancelFinger,
+                                unit: viewModel.rulerUnit,
+                                onUnit: viewModel.setRulerUnit,
                                 onAngleOpen: (open) =>
                                     viewModel.setToolOptionsOpen(ruler, open),
                                 onClose: _toggleRuler,
+                              ),
+                            ),
+                          if (_ruler != null)
+                            Positioned.fill(
+                              child: DrawnAlongLabel(
+                                drawn: viewModel.drawnAlong,
+                                words: (drawn) =>
+                                    viewModel.rulerUnit.lengthOf(drawn.length),
+                                pageRect: (page) =>
+                                    pageRect(viewModel.pages.indexOf(page)),
                               ),
                             ),
                           if (_zoomBox case final zoomBox?)

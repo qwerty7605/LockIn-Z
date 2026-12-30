@@ -1,5 +1,7 @@
-/// Where the phone's clock says it is. Nothing asks for the phone's
-/// location.
+import 'dart:ui' show PlatformDispatcher;
+
+/// Where the phone's clock and language say it is. Nothing asks for the
+/// phone's location.
 class PhoneRegion {
   const PhoneRegion();
 
@@ -15,4 +17,18 @@ class PhoneRegion {
   static bool isPhilippineTime(String name, Duration ahead) =>
       ahead == const Duration(hours: 8) &&
       const {'PST', 'PHT', 'Philippine Standard Time'}.contains(name);
+
+  /// Whether people there measure in inches.
+  bool get usesInches => isAmerican(
+    PlatformDispatcher.instance.locale.countryCode,
+    DateTime.now().timeZoneOffset,
+  );
+
+  /// Whether a phone set to the language of [country], with a clock [ahead]
+  /// of UTC, is in the United States. Phones all over the world are set to
+  /// American English, so its language alone doesn't tell.
+  static bool isAmerican(String? country, Duration ahead) =>
+      country == 'US' &&
+      ahead >= const Duration(hours: -10) &&
+      ahead <= const Duration(hours: -4);
 }

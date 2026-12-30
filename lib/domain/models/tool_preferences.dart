@@ -1,5 +1,6 @@
 import 'favorite_pen.dart';
 import 'quick_touches.dart';
+import 'ruler_unit.dart';
 import 'shape_kind.dart';
 import 'stroke.dart';
 import 'tape_pattern.dart';
@@ -157,6 +158,7 @@ class ToolPreferences {
     this.writingSoundVolume = defaultWritingSoundVolume,
     this.favorites = const [],
     this.quickTouches = const QuickTouches(),
+    this.rulerUnit,
   });
 
   static const defaultWritingSoundVolume = 0.7;
@@ -259,8 +261,15 @@ class ToolPreferences {
       },
       favorites: _favoritesFrom(json['favorites']),
       quickTouches: QuickTouches.fromJson(json['quickTouches']),
+      rulerUnit: RulerUnit.values.asNameMap()[json['rulerUnit']],
     );
   }
+
+  /// What the ruler measures in, once the user picked it; before that it's
+  /// what's usual where they are.
+  final RulerUnit? rulerUnit;
+
+  ToolPreferences withRulerUnit(RulerUnit unit) => _copy(rulerUnit: unit);
 
   /// What touches with several fingers, or a held finger, do.
   final QuickTouches quickTouches;
@@ -510,6 +519,7 @@ class ToolPreferences {
     double? writingSoundVolume,
     List<FavoritePen>? favorites,
     QuickTouches? quickTouches,
+    RulerUnit? rulerUnit,
   }) => ToolPreferences(
     tool: tool ?? this.tool,
     sizes: sizes ?? this.sizes,
@@ -530,6 +540,7 @@ class ToolPreferences {
     writingSoundVolume: writingSoundVolume ?? this.writingSoundVolume,
     favorites: favorites ?? this.favorites,
     quickTouches: quickTouches ?? this.quickTouches,
+    rulerUnit: rulerUnit ?? this.rulerUnit,
   );
 
   Map<String, Object> toJson() => {
@@ -566,5 +577,6 @@ class ToolPreferences {
     if (favorites.isNotEmpty)
       'favorites': [for (final pen in favorites) pen.toJson()],
     if (!quickTouches.isDefault) 'quickTouches': quickTouches.toJson(),
+    'rulerUnit': ?rulerUnit?.name,
   };
 }

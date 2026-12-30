@@ -9,6 +9,7 @@ class FloatingPill extends StatelessWidget {
     required this.text,
     required this.spoken,
     this.opensMenu = false,
+    this.standsOut = false,
   });
 
   /// Around one that can be tapped, which is as high as a finger needs then.
@@ -24,16 +25,23 @@ class FloatingPill extends StatelessWidget {
   /// Whether a tap on it opens a menu, which an arrow after [text] shows.
   final bool opensMenu;
 
+  /// Whether it's dark in the light look and the other way around, to be read
+  /// at a glance over what's on a page.
+  final bool standsOut;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ThemeData(colorScheme: colors) = theme;
     return Semantics(
       container: true,
       label: spoken,
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: ShapeDecoration(
-          color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.9),
+          color: standsOut
+              ? colors.inverseSurface
+              : colors.surfaceContainerHigh.withValues(alpha: 0.9),
           shape: const StadiumBorder(),
         ),
         child: Padding(
@@ -45,6 +53,7 @@ class FloatingPill extends StatelessWidget {
               Text(
                 text,
                 style: theme.textTheme.labelMedium?.copyWith(
+                  color: standsOut ? colors.onInverseSurface : null,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -53,7 +62,7 @@ class FloatingPill extends StatelessWidget {
                 Icon(
                   LucideIcons.chevronDown,
                   size: 14,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: colors.onSurfaceVariant,
                 ),
               ],
             ],

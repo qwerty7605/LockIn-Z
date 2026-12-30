@@ -143,13 +143,16 @@ const helpGroups = [
             'toolbar now: tap that to show the ruler, and again to put it '
             'away.',
         'Nothing you draw goes through it: lines that come to it run straight '
-            'along its edge. The marks are centimeters on the page.',
+            'along its edge. How long the line is shows beside your pen, so '
+            'lift it when it is long enough.',
         'Drag the ruler with one finger to move it, and turn it with two, to '
             'any degree. For an exact angle, tap the number on it and slide '
             'the dial, one degree at a time.',
+        'It measures in *Centimeters* or *Inches*: tap the number on it to '
+            'pick.',
         'If you draw with your finger, start beside the ruler or on its '
             'marks. A finger on its middle moves it.',
-      ], also: 'straight line measure angle degrees centimeters protractor'),
+      ], also: 'straight line measure length angle degrees cm mm inch unit'),
       HelpTopic(
         'Make words bold, or lists with checkboxes',
         [

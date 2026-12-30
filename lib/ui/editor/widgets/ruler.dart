@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../domain/models/ruler_unit.dart';
 import '../view_models/ruler_view_model.dart';
 import 'options_card.dart';
 import 'pen_watch.dart';
@@ -22,6 +23,8 @@ class RulerOverPages extends StatefulWidget {
     required this.fingersDraw,
     required this.isDrawnAlong,
     required this.stopFinger,
+    required this.unit,
+    required this.onUnit,
     required this.onAngleOpen,
     required this.onClose,
   });
@@ -41,6 +44,10 @@ class RulerOverPages extends StatefulWidget {
 
   /// Stops what a finger draws.
   final VoidCallback stopFinger;
+
+  /// What it measures in, which the card that sets its angle changes too.
+  final RulerUnit unit;
+  final ValueChanged<RulerUnit> onUnit;
 
   /// Called as the card that sets its angle opens and closes.
   final ValueChanged<bool> onAngleOpen;
@@ -96,14 +103,16 @@ class _RulerOverPagesState extends State<RulerOverPages> {
   /// [center]: beside it where there's no room over or under it, as on a
   /// phone held sideways.
   ToolOptionsSide _angleSide(Offset center) {
-    const height = 200 + RulerViewModel.halfThickness;
-    final Size(:width, height: high) = widget.view;
-    if (math.max(center.dy, high - center.dy) >= height) {
+    // What the card needs, from the ruler's middle.
+    const high = 296;
+    const wide = 320;
+    final Size(:width, :height) = widget.view;
+    final (toLeft, toRight) = (center.dx, width - center.dx);
+    if (math.max(center.dy, height - center.dy) >= high ||
+        math.max(toLeft, toRight) < wide) {
       return ToolOptionsSide.below;
     }
-    return center.dx <= width / 2
-        ? ToolOptionsSide.right
-        : ToolOptionsSide.left;
+    return toLeft <= toRight ? ToolOptionsSide.right : ToolOptionsSide.left;
   }
 
   Offset _inView(PointerEvent event) => switch (context.findRenderObject()) {
@@ -184,7 +193,11 @@ class _RulerOverPagesState extends State<RulerOverPages> {
                 menu: menu,
                 side: _angleSide(center),
                 onClose: _angle.close,
-                child: RulerAngle(ruler: ruler),
+                child: RulerAngle(
+                  ruler: ruler,
+                  unit: widget.unit,
+                  onUnit: widget.onUnit,
+                ),
               ),
             ),
           ),
@@ -211,6 +224,7 @@ class _RulerOverPagesState extends State<RulerOverPages> {
                       child: CustomPaint(
                         size: Size.infinite,
                         painter: RulerPainter(
+                          unit: widget.unit,
                           pointSize: widget.pointSize,
                           shown: view.width + view.height,
                         ),
@@ -285,18 +299,22 @@ class _RulerOverPagesState extends State<RulerOverPages> {
 const _ink = Color(0xFF2B2B30);
 const _line = Color(0xFF8A8A92);
 
-/// Draws the ruler, with the page's own centimeters along both edges,
-/// counted from its middle.
+/// Draws the ruler, with the page's own centimeters or inches along both
+/// edges, counted from its middle.
 class RulerPainter extends CustomPainter {
-  const RulerPainter({required this.pointSize, required this.shown});
+  const RulerPainter({
+    required this.unit,
+    required this.pointSize,
+    required this.shown,
+  });
+
+  final RulerUnit unit;
 
   /// How big a point of the page is, in logical pixels.
   final double pointSize;
 
   /// How far from its middle it can be seen.
   final double shown;
-
-  static const _pointsPerMillimeter = 72 / 25.4;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -309,43 +327,28 @@ class RulerPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..color = _line,
       );
-    final millimeter = pointSize * _pointsPerMillimeter;
-    if (millimeter <= 0 || !millimeter.isFinite) return;
-    // Only as many marks as can be told apart.
-    final step = [
-      1,
-      5,
-      10,
-      50,
-      100,
-    ].firstWhere((step) => step * millimeter >= 4, orElse: () => 500);
-    final numbers = [
-      10,
-      50,
-      100,
-    ].firstWhere((step) => step * millimeter >= 26, orElse: () => 500);
-    final marks = Path();
-    final last = (shown / millimeter).ceil();
-    for (var at = 0; at <= last; at += step) {
-      final height = at % 10 == 0 ? 14.0 : (at % 5 == 0 ? 10.0 : 6.0);
-      for (final side in at == 0 ? const [1] : const [1, -1]) {
-        final x = size.width / 2 + side * at * millimeter;
-        marks
+    final marks = LengthMarks(unit, pointSize);
+    if (!marks.canBeSeen) return;
+    final lines = Path();
+    for (final mark in marks.upTo(shown)) {
+      for (final side in mark.at == 0 ? const [1] : const [1, -1]) {
+        final x = size.width / 2 + side * mark.at;
+        lines
           ..moveTo(x, 0)
-          ..lineTo(x, height)
+          ..lineTo(x, mark.height)
           ..moveTo(x, size.height)
-          ..lineTo(x, size.height - height);
+          ..lineTo(x, size.height - mark.height);
       }
-      if (at % numbers == 0 && at > 0) {
+      if (mark.number case final value? when mark.at > 0) {
         final number = TextPainter(
           text: TextSpan(
-            text: '${at ~/ 10}',
+            text: '$value',
             style: const TextStyle(color: _ink, fontSize: 10, height: 1),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
         for (final side in const [1, -1]) {
-          final x = size.width / 2 + side * at * millimeter - number.width / 2;
+          final x = size.width / 2 + side * mark.at - number.width / 2;
           number
             ..paint(canvas, Offset(x, 16))
             ..paint(canvas, Offset(x, size.height - 16 - number.height));
@@ -354,7 +357,7 @@ class RulerPainter extends CustomPainter {
       }
     }
     canvas.drawPath(
-      marks,
+      lines,
       Paint()
         ..style = PaintingStyle.stroke
         ..color = _ink,
@@ -363,5 +366,69 @@ class RulerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(RulerPainter oldDelegate) =>
-      oldDelegate.pointSize != pointSize || oldDelegate.shown != shown;
+      oldDelegate.unit != unit ||
+      oldDelegate.pointSize != pointSize ||
+      oldDelegate.shown != shown;
+}
+
+/// A mark along the edge of a ruler: how far it is from the first and how far
+/// it reaches from the edge, in logical pixels, and the number at it, if any.
+typedef LengthMark = ({double at, double height, int? number});
+
+/// The marks of a ruler that measures in [unit], on a page whose points are
+/// [pointSize] big: millimeters or sixteenths of an inch, or only as many as
+/// can be told apart.
+class LengthMarks {
+  LengthMarks(RulerUnit unit, double pointSize)
+    : _parts = unit == RulerUnit.inches ? 16 : 10,
+      _part =
+          pointSize *
+          (unit == RulerUnit.inches
+              ? RulerUnit.pointsPerInch / 16
+              : RulerUnit.pointsPerCentimeter / 10);
+
+  /// How many of the smallest marks make a whole one, and how far apart two
+  /// are.
+  final int _parts;
+  final double _part;
+
+  /// How near each other marks can be, and numbers.
+  static const _nearest = 4.0;
+  static const _nearestNumbers = 26.0;
+
+  bool get canBeSeen => _part > 1e-6 && _part.isFinite;
+
+  Iterable<LengthMark> upTo(double length) sync* {
+    // Every whole one, every 5, 10, 50, 100 and so on.
+    int wholesFor(double nearest) {
+      var (step, times) = (_parts, 5);
+      while (step * _part < nearest) {
+        step *= times;
+        times = times == 5 ? 2 : 5;
+      }
+      return step;
+    }
+
+    final shares = _parts == 16 ? const [1, 2, 4, 8] : const [1, 5];
+    final step = shares.firstWhere(
+      (step) => step * _part >= _nearest,
+      orElse: () => wholesFor(_nearest),
+    );
+    final numbers = wholesFor(_nearestNumbers);
+    for (var at = 0; at * _part <= length; at += step) {
+      yield (
+        at: at * _part,
+        height: _height(at),
+        number: at % numbers == 0 ? at ~/ _parts : null,
+      );
+    }
+  }
+
+  double _height(int at) => switch (at.gcd(_parts)) {
+    10 || 16 => 14,
+    8 => 12,
+    5 || 4 => 10,
+    2 when _parts == 16 => 8,
+    _ => 6,
+  };
 }

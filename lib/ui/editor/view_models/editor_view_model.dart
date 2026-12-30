@@ -36,6 +36,7 @@ import '../../../domain/models/subject.dart';
 import '../../../data/repositories/subject_repository.dart';
 import '../../../data/services/handwriting_lines.dart';
 import '../../../data/services/pdf_reader.dart';
+import '../../../data/services/phone_region.dart';
 import '../../../data/services/voice_player.dart';
 import '../../../domain/models/color_preferences.dart';
 import '../../../domain/models/image_drop.dart';
@@ -52,6 +53,7 @@ import '../../../domain/models/text_replacing.dart';
 import '../../../domain/models/text_look.dart';
 import '../../../domain/models/page_text.dart';
 import '../../../domain/models/recording.dart';
+import '../../../domain/models/ruler_unit.dart';
 import '../../../domain/models/scan.dart';
 import '../../../domain/models/sticker.dart';
 import '../../../domain/models/stroke.dart';
@@ -82,6 +84,7 @@ import '../ink/table_layout.dart';
 import '../../core/readable_color.dart';
 import '../ink/text_layout.dart';
 import '../widgets/paper_ruling.dart';
+import 'drawn_along.dart';
 import 'page_ink.dart';
 import 'page_pictures.dart';
 import 'undo_history.dart';
@@ -121,6 +124,7 @@ class EditorViewModel extends ChangeNotifier {
     this._scanRepository,
     this._clipRepository,
     this._openedFileRepository,
+    this._phoneRegion,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _notebookRepository = notebookRepository,
@@ -179,6 +183,7 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Brings pictures other apps share; none in some tests.
   final OpenedFileRepository? _openedFileRepository;
+  final PhoneRegion? _phoneRegion;
   final FontRepository _fontRepository;
   final HandwritingRepository _handwritingRepository;
   final SettingsRepository _settings;
@@ -1859,6 +1864,20 @@ class EditorViewModel extends ChangeNotifier {
 
   void setHoldTime(Duration time) {
     _tools = _tools.withHoldTime(time);
+    notifyListeners();
+    _saveTools();
+  }
+
+  /// What the ruler measures in: what the user picked, or else what's usual
+  /// where they are.
+  RulerUnit get rulerUnit =>
+      _tools.rulerUnit ??
+      (_phoneRegion?.usesInches ?? false
+          ? RulerUnit.inches
+          : RulerUnit.centimeters);
+
+  void setRulerUnit(RulerUnit unit) {
+    _tools = _tools.withRulerUnit(unit);
     notifyListeners();
     _saveTools();
   }
@@ -3785,11 +3804,13 @@ class EditorViewModel extends ChangeNotifier {
         _dragNeat(gesture, pointer);
       case _StrokeDraft():
         if (_addPoint(gesture, pointer)) _showDraft(gesture);
+        _measureStroke(gesture, pointer);
         _watchForHold(gesture, pointer);
         _moveWritingSound(gesture, pointer);
       case _ShapeDraft():
         _dragShape(gesture, Offset(pointer.x, pointer.y), _edge);
         _showShape(gesture);
+        _measureLine(gesture, _edge);
       case _Erase():
         _eraseTo(gesture, pointer);
       case _LassoDraft():
@@ -3978,11 +3999,15 @@ class EditorViewModel extends ChangeNotifier {
     _gesture = null;
     _holdTimer?.cancel();
     final edge = _edge;
-    _edge = null;
     if (edge != null && followed == null) pointer = edge.follow(pointer);
     final alongRuler = edge?.touched ?? false;
+    if (gesture case final _StrokeDraft draft when draft.neat == null) {
+      _measureStroke(draft, pointer);
+    }
+    _edge = null;
     switch (gesture) {
       case _StrokeDraft():
+        drawnAlong.value = null;
         _stopWritingSound(gesture);
         if (gesture.neat == null) {
           // Lift-off often reports zero pressure, so keep the last pressure.
@@ -4010,6 +4035,8 @@ class EditorViewModel extends ChangeNotifier {
         }
       case _ShapeDraft():
         _dragShape(gesture, Offset(pointer.x, pointer.y), edge);
+        _measureLine(gesture, edge);
+        drawnAlong.value = null;
         gesture.page.active.value = const [];
         // A tap isn't a shape.
         if ((gesture.to - gesture.from).distance < _minShapeSize) return;
@@ -4199,6 +4226,23 @@ class EditorViewModel extends ChangeNotifier {
     }
   }
 
+  /// What's being drawn along the ruler now, or null.
+  final drawnAlong = ValueNotifier<DrawnAlong?>(null);
+
+  void _measureStroke(_StrokeDraft draft, InkPointer pointer) =>
+      _tellLength(draft.page, Offset(pointer.x, pointer.y), _edge?.length);
+
+  void _measureLine(_ShapeDraft draft, RulerEdge? edge) => _tellLength(
+    draft.page,
+    draft.to,
+    runsAlong(draft.kind) ? edge?.lengthBetween(draft.from, draft.to) : null,
+  );
+
+  void _tellLength(PageInk page, Offset at, double? length) =>
+      drawnAlong.value = length == null || length == 0
+      ? null
+      : DrawnAlong(page: page, at: at, length: length);
+
   /// The edge of the ruler that ink is being drawn beside, if it's out.
   RulerEdge? _edge;
 
@@ -4271,6 +4315,7 @@ class EditorViewModel extends ChangeNotifier {
     final gesture = _gesture;
     _gesture = null;
     _edge = null;
+    drawnAlong.value = null;
     _holdTimer?.cancel();
     switch (gesture) {
       case null:
@@ -5385,6 +5430,7 @@ class EditorViewModel extends ChangeNotifier {
     unawaited(_notesToOpen.close());
     unawaited(_pagesChanged.close());
     plannerFill.dispose();
+    drawnAlong.dispose();
     _versionTimer?.cancel();
     _saveUndoNow();
     // What was written last is in the history next time it opens, if not
