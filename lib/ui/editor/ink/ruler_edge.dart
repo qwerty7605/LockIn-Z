@@ -1,14 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show Offset;
 
+import 'guide.dart';
 import 'ink_pointer.dart';
 
 /// Where the ruler lies on a page, in page points.
 @immutable
-class RulerOnPage {
+class RulerOnPage implements ToolOnPage {
   const RulerOnPage({
     required this.center,
     required this.angle,
@@ -34,11 +34,18 @@ class RulerOnPage {
 
   /// One point long, across it.
   Offset get across => Offset.fromDirection(angle + math.pi / 2);
+
+  @override
+  RulerEdge guide(
+    InkPointer start, {
+    required double width,
+    required LineKind kind,
+  }) => RulerEdge(start, this, width: width, holds: kind != LineKind.box);
 }
 
 /// The edge of the ruler that something is drawn beside. Ink never goes past
 /// it, as if the ruler lay on the paper: what would is drawn along it.
-class RulerEdge {
+class RulerEdge extends Guide {
   /// The edge on the side of [ruler] where [start] is, or the nearest if
   /// that's on the ruler, for ink [width] thick. With [holds], a line that
   /// starts near it or comes to it stays on it, though the hand strays a
@@ -49,17 +56,17 @@ class RulerEdge {
     required this.width,
     required this.holds,
   }) : _ruler = ruler,
-       _side = ruler.from(Offset(start.x, start.y)).dy < 0 ? -1 : 1 {
+       _side = ruler.from(Offset(start.x, start.y)).dy < 0 ? -1 : 1,
+       _hold = EdgeHold() {
     final away = _away(Offset(start.x, start.y)) / start.pixel;
-    final near = start.kind == PointerDeviceKind.touch ? _nearFinger : _near;
-    if (holds && away <= near) _hold = math.max(0, away) + _stray;
+    if (holds && away <= nearEdge(start)) _hold.start(away);
   }
 
   RulerEdge._goingOn(RulerEdge before, this._ruler)
     : width = before.width,
       holds = before.holds,
       _side = before._side,
-      _hold = before._hold,
+      _hold = EdgeHold.from(before._hold),
       _touched = before._touched {
     // A page beside another can be shown at another size.
     final scale = _ruler.halfThickness / before._ruler.halfThickness;
@@ -68,9 +75,9 @@ class RulerEdge {
     }
   }
 
-  /// The same edge where the ruler lies on the next page, for a line that
-  /// goes on there.
-  RulerEdge on(RulerOnPage ruler) => RulerEdge._goingOn(this, ruler);
+  @override
+  RulerEdge? on(ToolOnPage tool) =>
+      tool is RulerOnPage ? RulerEdge._goingOn(this, tool) : null;
 
   final RulerOnPage _ruler;
   final double width;
@@ -79,27 +86,12 @@ class RulerEdge {
   /// 1 below a level ruler, or -1 above it.
   final double _side;
 
-  /// How near the edge a line starts along it, in logical pixels: a finger
-  /// is less exact than a pen.
-  static const _near = 20.0;
-  static const _nearFinger = 32.0;
-
-  /// How far the hand can stray from the edge before the line leaves it, in
-  /// logical pixels: from just enough for a line that only touches it, to
-  /// far for one that follows it.
-  static const _stray = 12.0;
-  static const _mostStray = 48.0;
-
-  /// How much further that is for each pixel along the edge.
-  static const _strayMore = 0.3;
-
-  /// How far the hand can stray now; 0 while the line isn't on the edge.
-  double _hold = 0;
+  final EdgeHold _hold;
 
   /// How far along the ruler the line on the edge is.
   double? _along;
 
-  /// Whether the line has been on the edge.
+  @override
   bool get touched => _touched;
   bool _touched = false;
 
@@ -120,6 +112,19 @@ class RulerEdge {
 
   bool _isBeside(Offset at) => _away(at).abs() < 0.01;
 
+  @override
+  ToolMeasure? get drawn => switch (length) {
+    final length? => MeasuredLength(length),
+    null => null,
+  };
+
+  @override
+  ToolMeasure? between(Offset from, Offset to) =>
+      switch (lengthBetween(from, to)) {
+        final length? => MeasuredLength(length),
+        null => null,
+      };
+
   /// How far ink with its middle at [at] is from touching the edge, in page
   /// points; less than 0 on the ruler and beyond.
   double _away(Offset at) =>
@@ -128,7 +133,11 @@ class RulerEdge {
   /// Whether ink at [at] would be on the ruler or beyond it.
   bool isPast(Offset at) => _away(at) < -precisionErrorTolerance;
 
+  @override
+  bool blocks(Offset from, Offset to) => isPast(from) || isPast(to);
+
   /// [pointer] as near to where it is as the ruler lets it draw.
+  @override
   InkPointer follow(InkPointer pointer) {
     final at = Offset(pointer.x, pointer.y);
     final away = _away(at);
@@ -152,24 +161,17 @@ class RulerEdge {
   /// that's [away] from it and [along] the ruler. A logical pixel is
   /// [pixel] big.
   double _held(double away, double along, double pixel) {
-    if (_hold == 0) {
+    if (!_hold.isOn) {
       if (away > 0) return away;
-      _hold = _stray;
+      _hold.start();
     }
-    final hold = _hold * pixel;
-    if (away <= hold) {
-      if (_along case final before?) {
-        final further = (along - before).abs() / pixel;
-        _hold = math.min(_mostStray, _hold + further * _strayMore);
-      }
-      _along = along;
-      return 0;
+    final drawn = _hold.drawn(away / pixel) * pixel;
+    if (drawn > 0) {
+      _along = null;
+      return _hold.isOn ? drawn : away;
     }
-    _along = null;
-    // It leaves without a jump: the ink catches up with the hand.
-    final drawn = 2 * (away - hold);
-    if (drawn < away) return drawn;
-    _hold = 0;
-    return away;
+    if (_along case final before?) _hold.grow((along - before).abs() / pixel);
+    _along = along;
+    return 0;
   }
 }

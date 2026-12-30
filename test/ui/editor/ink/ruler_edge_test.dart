@@ -198,7 +198,7 @@ void main() {
     // There the same ruler lies higher up.
     final next = edge.on(
       const RulerOnPage(center: Offset(200, 40), angle: 0, halfThickness: 20),
-    );
+    )!;
     expect(next.touched, isTrue);
     expect(next.follow(_at(const Offset(100, 240))).y, 19);
   });
@@ -273,7 +273,7 @@ void main() {
       // Twice as many points to a pixel.
       final next = edge.on(
         const RulerOnPage(center: Offset(400, 50), angle: 0, halfThickness: 40),
-      );
+      )!;
       expect(next.length, 80);
       next.follow(_at(const Offset(500, 91)));
       expect(next.length, 100);

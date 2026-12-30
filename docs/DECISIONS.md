@@ -560,6 +560,14 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 - **Its length shows by the pen, not on the ruler**, since that's where people look while they draw. The marks alone would do on paper, but a hand covers them on a phone.
 - **Inches only where the phone's clock and language both say it's in the United States.** Phones all over the world are set to American English, so the language alone would give most people the wrong one.
 
+## A protractor and a compass (2026-12-30)
+- **The protractor draws angles too, with an arm that lines run along.** With one that can only be read, as on paper, people have to mark a dot, move it away and find the dot with a ruler.
+- **The compass is a circle to draw along, with the pen that's picked.** So all three tools work the same way, and a part of a circle is as easy as a whole one.
+- **It holds only lines that start near its circle.** Much is drawn inside circles, and the protractor and ruler are there for what mustn't be crossed.
+- **Lines to draw along are grooves**, two thin lines with room between them, so that the ink shows in them at once.
+- **No set square.** The ruler turns to every angle one has, and a fourth tool only makes the list longer.
+- **Lines round the compass aren't steadied**: that takes the middle of points near each other, which makes circles smaller.
+
 ## Adding tools from the toolbar itself (2026-12-30)
 - **A + at the end of the toolbar** is where drawing apps have it, and where people look when a tool is missing from the bar. ⋮ is for what's used seldom.
 - **It opens a sheet with all the tools, not a list to search**: a picture and a name each, as with the apps of a phone. A tap adds or takes off right away, so there's nothing to save.

@@ -171,10 +171,11 @@ void main() {
     const other = 'On the other toolbar';
     expect(tile('Pencil'), isSemantics(isSelected: true, hint: ''));
     expect(tile('Pen'), isSemantics(isSelected: false, hint: other));
-    expect(tile('Ruler'), isSemantics(isSelected: false, hint: other));
     expect(tile('Eraser'), isSemantics(isSelected: false, hint: ''));
-    expect(find.text('1'), findsNWidgets(2));
+    expect(find.text('1'), findsOne);
     expect(find.text('2'), findsOne);
+    await showInToolBarSheet(tester, find.text('Ruler'));
+    expect(tile('Ruler'), isSemantics(isSelected: false, hint: other));
 
     await tapInToolBarSheet(tester, find.text('Ruler'));
     expect(tile('Ruler'), isSemantics(isSelected: true, hint: ''));

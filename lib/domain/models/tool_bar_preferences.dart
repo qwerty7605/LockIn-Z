@@ -50,6 +50,11 @@ enum ToolBarShortcut {
 
   /// Opens the pages saved as designs.
   pageDesigns,
+
+  /// Like the ruler, for angles and circles. Only one of them is out at a
+  /// time.
+  protractor,
+  compass,
 }
 
 /// One of the tool bar's buttons: a tool, a shortcut, or a favorite pen.
