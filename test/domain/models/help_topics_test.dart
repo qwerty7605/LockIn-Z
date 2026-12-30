@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/domain/models/help_topic.dart';
 import 'package:lockin_z/domain/models/help_topics.dart';
 import 'package:lockin_z/ui/editor/widgets/editor_menu.dart';
+import 'package:lockin_z/ui/notebooks/practice_notebook.dart';
 
 final _topics = [for (final group in helpGroups) ...group.topics];
 
@@ -87,7 +88,11 @@ void main() {
     ].join();
 
     for (final place in HelpPlace.values) {
-      expect(menu, contains("'${place.label}'"));
+      if (place == HelpPlace.practice) {
+        expect(place.label, PracticeNotebook.title);
+      } else {
+        expect(menu, contains("'${place.label}'"));
+      }
       expect(
         _topics.where((topic) => topic.opens == place),
         isNotEmpty,

@@ -558,6 +558,7 @@ Asked for by the owner. Branch `feature/practice-notebook`.
 1. New people find "Getting started" in their list instead of nothing, after the first questions (`PracticeNotebook`). It has three pages: writing and a list to tick, five tools to try on something, and where things are.
 2. It comes once, and only if nothing came back from a backup. People who had the app before don't get it, and deleted it stays away.
 3. Until something is written in it, it doesn't count for the backups on the phone, so nobody is asked to bring back only that.
+4. Help opens it under "Try things out first", and makes a new one if it was deleted.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

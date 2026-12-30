@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +14,7 @@ import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../../core/sheet.dart';
 import '../../core/try_or_tell.dart';
+import '../../notebooks/practice_notebook.dart';
 import '../view_models/help_view_model.dart';
 
 /// How to do things in the app, by subject or by what the user looks for,
@@ -212,12 +215,23 @@ class _About extends StatelessWidget {
 Future<void> showHelpTopic(BuildContext context, HelpTopic topic) {
   closeKeyboard();
   final router = GoRouter.of(context);
+  final screen = context;
   return showSheet<void>(
     context,
     builder: (context) {
       void open(String path) {
         Navigator.pop(context);
         router.push(path);
+      }
+
+      Future<void> openPractice() async {
+        Navigator.pop(context);
+        final id = await tryOrTell(
+          screen,
+          screen.read<PracticeNotebook>().idToOpen,
+          "Couldn't make the notebook.",
+        );
+        if (id != null) unawaited(router.push(Routes.notebook(id)));
       }
 
       return SingleChildScrollView(
@@ -242,7 +256,10 @@ Future<void> showHelpTopic(BuildContext context, HelpTopic topic) {
               children: [
                 if (topic.opens case final place?)
                   FilledButton.tonal(
-                    onPressed: () => open(_pathOf(place)),
+                    onPressed: switch (_pathOf(place)) {
+                      final path? => () => open(path),
+                      null => openPractice,
+                    },
                     child: Text('Open ${place.label}'),
                   ),
                 OutlinedButton(
@@ -258,7 +275,8 @@ Future<void> showHelpTopic(BuildContext context, HelpTopic topic) {
   );
 }
 
-String _pathOf(HelpPlace place) => switch (place) {
+/// Null for the notebook to try things in, which may have to be made first.
+String? _pathOf(HelpPlace place) => switch (place) {
   HelpPlace.planner => Routes.plannerPath,
   HelpPlace.schedule => Routes.schedulePath,
   HelpPlace.flashcards => Routes.flashcardsPath,
@@ -268,6 +286,7 @@ String _pathOf(HelpPlace place) => switch (place) {
   HelpPlace.look => Routes.lookPath,
   HelpPlace.backup => Routes.backupPath,
   HelpPlace.storage => Routes.storagePath,
+  HelpPlace.practice => null,
 };
 
 /// A paragraph of help, with the names between stars in bold.

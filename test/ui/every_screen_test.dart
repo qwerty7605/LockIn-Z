@@ -1455,6 +1455,23 @@ class _Walk {
     await back();
     await tester.enterText(find.byType(TextField), 'qwxz');
     await see('help, nothing found');
+    await tester.enterText(find.byType(TextField), 'practice');
+    await settle();
+    await tap(find.text('Try things out first'));
+    await see('help, practice');
+    await tap(find.text('Open Getting started'));
+    await see('practice notebook');
+    final practice = _router.state.pathParameters['id']!;
+    for (final (i, page) in const ['tools', 'places'].indexed) {
+      await go(Routes.notebooks);
+      await go(Routes.notebookAt(practice, i + 1));
+      await see('practice notebook, $page');
+    }
+    await go(Routes.notebooks);
+    final notebooks = tester
+        .element(find.byType(Scaffold).first)
+        .read<NotebookRepository>();
+    await whileAppRuns(tester, () => notebooks.deleteNotebook(practice));
 
     await go(Routes.reportPath);
     await see('report');

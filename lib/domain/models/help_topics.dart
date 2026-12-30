@@ -8,6 +8,18 @@ const helpGroups = [
     'Notebooks',
     'Making them, PDFs, scanning, folders, finding things',
     [
+      HelpTopic(
+        'Try things out first',
+        [
+          '*Getting started* is a notebook to practice in, with something to '
+              'try on each page. You can write in it, change it or delete it.',
+          'If you deleted it, the button below makes a new one.',
+        ],
+        opens: HelpPlace.practice,
+        also:
+            'practice tutorial sample example demo learn begin beginner new '
+            'start guide tour',
+      ),
       HelpTopic('Make a notebook', [
         'Tap + on the home screen, then *New notebook*. Pick its name, page '
             'size and paper, then tap *Create*.',

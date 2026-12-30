@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
+import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/domain/models/help_topics.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
+import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/help/widgets/help_screen.dart';
 import 'package:lockin_z/ui/help/widgets/report_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -115,6 +117,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(HelpStep), findsNothing);
     expect(find.byType(HelpScreen), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('opens the notebook to try things in, also when it '
+      'was deleted', (tester, db) async {
+    final notebooks = NotebookRepository(db);
+    Future<String> openIt() async {
+      await open(tester, db);
+      await search(tester, 'practice');
+      await tap(tester, find.text('Try things out first'));
+      await tap(tester, find.text('Open Getting started'));
+      expect(find.widgetWithText(AppBar, 'Getting started'), findsOneWidget);
+      expect(find.byType(PageCanvas), findsWidgets);
+      final id = GoRouter.of(tester.element(find.byType(PageCanvas).first))
+          .state
+          .pathParameters['id']!;
+      // Back leads to where it was opened.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(HelpScreen), findsOneWidget);
+      return id;
+    }
+
+    final first = await openIt();
+    expect(await openIt(), first);
+    await notebooks.moveToBin(first);
+    expect(await openIt(), isNot(first));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
   });
 
   testWidgetsWithDatabase('a search finds topics, and says if there are none', (
