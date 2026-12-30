@@ -82,31 +82,31 @@ import 'package:lockin_z/ui/straighten/widgets/straighten_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../helpers/ai.dart';
-import '../helpers/alarms.dart';
-import '../helpers/app_files.dart';
-import '../helpers/database.dart';
-import '../helpers/drive.dart';
-import '../helpers/editor.dart' show inToolBarSheet;
-import '../helpers/files.dart';
-import '../helpers/fonts.dart';
-import '../helpers/friends.dart';
-import '../helpers/handwriting.dart';
-import '../helpers/home_screen_widget.dart';
-import '../helpers/images.dart';
-import '../helpers/opened_files.dart';
-import '../helpers/pdf.dart';
-import '../helpers/phone_backups.dart';
-import '../helpers/phone_calendar.dart';
-import '../helpers/phone_region.dart';
-import '../helpers/phone_folder.dart';
-import '../helpers/phone_lock.dart';
-import '../helpers/photos.dart';
-import '../helpers/problems.dart';
-import '../helpers/recording.dart';
-import '../helpers/reminders.dart';
-import '../helpers/study_sounds.dart';
-import '../helpers/wallpapers.dart';
+import '../../helpers/ai.dart';
+import '../../helpers/alarms.dart';
+import '../../helpers/app_files.dart';
+import '../../helpers/database.dart';
+import '../../helpers/drive.dart';
+import '../../helpers/editor.dart' show inToolBarSheet;
+import '../../helpers/files.dart';
+import '../../helpers/fonts.dart';
+import '../../helpers/friends.dart';
+import '../../helpers/handwriting.dart';
+import '../../helpers/home_screen_widget.dart';
+import '../../helpers/images.dart';
+import '../../helpers/opened_files.dart';
+import '../../helpers/pdf.dart';
+import '../../helpers/phone_backups.dart';
+import '../../helpers/phone_calendar.dart';
+import '../../helpers/phone_region.dart';
+import '../../helpers/phone_folder.dart';
+import '../../helpers/phone_lock.dart';
+import '../../helpers/photos.dart';
+import '../../helpers/problems.dart';
+import '../../helpers/recording.dart';
+import '../../helpers/reminders.dart';
+import '../../helpers/study_sounds.dart';
+import '../../helpers/wallpapers.dart';
 
 /// Where to save a picture of every screen, in every look, to go through by
 /// eye: the folder named in build/every_screen.txt. None are saved without
@@ -137,31 +137,32 @@ final _looks = {
   'dark with big words': const AppLook(dark: DarkLook.always, wordSize: 1.3),
 };
 
-void main() {
+/// Goes through every screen of the app in one of the sizes of [_screens],
+/// and fails if something doesn't fit there. That takes long, so each size
+/// has a file of its own: files run side by side.
+void testEveryScreen(String screen) {
   setUpAll(loadRealFonts);
 
-  for (final MapEntry(key: screen, value: size) in _screens.entries) {
-    for (final MapEntry(key: look, value: appLook) in _looks.entries) {
-      testWidgetsWithDatabase('every screen fits a $screen, $look', (
-        tester,
-        db,
-      ) async {
-        final walk = _Walk(tester, size, '$screen $look');
-        // Kept to the end, so one problem doesn't hide the rest.
-        final handler = FlutterError.onError;
-        FlutterError.onError = walk.note;
-        debugDisableShadows = false;
-        try {
-          await walk.start(db, appLook);
-          await walk.everything();
-        } finally {
-          debugDisableShadows = true;
-          FlutterError.onError = handler;
-        }
-        final problems = walk.problems.toSet();
-        expect(problems, isEmpty, reason: problems.join('\n'));
-      });
-    }
+  for (final MapEntry(key: look, value: appLook) in _looks.entries) {
+    testWidgetsWithDatabase('every screen fits a $screen, $look', (
+      tester,
+      db,
+    ) async {
+      final walk = _Walk(tester, _screens[screen]!, '$screen $look');
+      // Kept to the end, so one problem doesn't hide the rest.
+      final handler = FlutterError.onError;
+      FlutterError.onError = walk.note;
+      debugDisableShadows = false;
+      try {
+        await walk.start(db, appLook);
+        await walk.everything();
+      } finally {
+        debugDisableShadows = true;
+        FlutterError.onError = handler;
+      }
+      final problems = walk.problems.toSet();
+      expect(problems, isEmpty, reason: problems.join('\n'));
+    });
   }
 }
 
