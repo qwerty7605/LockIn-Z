@@ -28,7 +28,7 @@ enum EditorMenuItem {
   webSearch('Web search', LucideIcons.globe),
   bookmarks('Bookmarks', LucideIcons.bookmark),
   find('Find in notebook', LucideIcons.search),
-  openAnother('Open another notebook', LucideIcons.columns2),
+  openAnother('Split screen', LucideIcons.columns2),
   showOther('Show the other notebook', LucideIcons.squareStack),
   swapSides('Swap places', LucideIcons.arrowLeftRight),
   turnSides('Put one above the other', LucideIcons.rows2),
@@ -62,7 +62,7 @@ enum EditorMenuItem {
   goToPage('Go to page', LucideIcons.fileDigit, EditorMenuPart.pages),
   addPage('Add page', LucideIcons.filePlus, EditorMenuPart.pages),
   scanPages('Scan pages', LucideIcons.scanText, EditorMenuPart.pages),
-  pageDesigns('Page designs', LucideIcons.layoutTemplate, EditorMenuPart.pages),
+  pageDesigns('Templates', LucideIcons.layoutTemplate, EditorMenuPart.pages),
   contents('Contents page', LucideIcons.tableOfContents, EditorMenuPart.pages),
   paper('Paper', LucideIcons.notebookText, EditorMenuPart.pages),
   twoPages(

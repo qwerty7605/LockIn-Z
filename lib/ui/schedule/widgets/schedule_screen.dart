@@ -873,7 +873,7 @@ class _PlannerSheetState extends State<_PlannerSheet> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Add them to my subjects'),
-            subtitle: const Text('For the study timer and Time studied'),
+            subtitle: const Text('For the study timer and Statistics'),
             value: _makeSubjects,
             onChanged: (value) => setState(() => _makeSubjects = value),
           ),

@@ -99,8 +99,8 @@ const helpGroups = [
       HelpTopic(
         'Change how the app looks',
         [
-          'Tap ☰ → *Settings* → *Appearance*: the main color, light or dark, '
-              'and how big the words are.',
+          'Tap ☰ → *Settings* → *Appearance*: the theme color, light or dark, '
+              'and the text size.',
         ],
         opens: HelpPlace.look,
         also: 'dark mode night theme letters font size bigger',
@@ -122,7 +122,7 @@ const helpGroups = [
         "Change a pen's color, size or kind",
         [
           'Tap the tool to pick it, then tap it again. Its options open '
-              'beside it: colors, sizes, kinds of pen, and *Stability* for '
+              'beside it: colors, sizes, kinds of pen, and *Stabilization* for '
               'shaky lines.',
           'The star there keeps the pen as it is, as a button of its own at '
               'the end of the toolbar.',
@@ -132,15 +132,15 @@ const helpGroups = [
             'marker highlighter brush pencil favorite steady shaky',
       ),
       HelpTopic('Erase', [
-        'Pick the *Eraser* and rub. Tap it again for its options: *Erase '
-            'whole strokes* takes a whole line at once.',
+        'Pick the *Eraser* and rub. Tap it again for its options: *Stroke '
+            'eraser* takes a whole line at once.',
       ], also: 'delete remove rubber clean mistake'),
       HelpTopic('Undo and redo', [
         'Tap the arrows above the page. Or tap the page with two fingers '
             'to undo, and with three to redo.',
         'Undo still works after you close the notebook.',
         'What these touches do can be changed: + at the end of the toolbar, '
-            'then *Settings*, under *Quick touches*.',
+            'then *Settings*, under *Gestures*.',
       ], also: 'back mistake gesture fingers tap swipe'),
       HelpTopic('Draw straight lines and neat shapes', [
         'Draw a line, circle, box or triangle, and hold still at the end '
@@ -154,11 +154,11 @@ const helpGroups = [
             'more. After copying, you can paste it in other notebooks too.',
       ], also: 'select paste bigger smaller rotate drag duplicate'),
       HelpTopic('Write small on a phone', [
-        'Tap + at the end of the toolbar, then *Zoom box*. Its button is on '
-            'the toolbar now: tap that. What you write big in the box comes '
-            'out small and neat on the page.',
+        'Tap + at the end of the toolbar, then *Zoom window*. Its button is '
+            'on the toolbar now: tap that. What you write big in the window '
+            'comes out small and neat on the page.',
         'Drag the frame on the page to write somewhere else. When you '
-            'write in the shaded part at the end, the box moves on by '
+            'write in the shaded part at the end, the window moves on by '
             'itself.',
       ], also: 'tiny neat magnify zoom handwriting'),
       HelpTopic('Draw straight with the ruler', [
@@ -304,7 +304,7 @@ const helpGroups = [
       ], also: 'keyboard typing text box letters font'),
       HelpTopic('Turn handwriting into text', [
         'Draw around it with the *Lasso*, then tap *Convert to text*.',
-        'To have it done while you write, tap *Writing to text* in the '
+        'To have it done while you write, tap *Handwriting to text* in the '
             "pen's options: tap the pen, then tap it again.",
         "It needs internet once, for a download. Math isn't read.",
       ], also: 'convert recognize type language'),
@@ -368,11 +368,11 @@ const helpGroups = [
             'colors you like.',
         '*Use on all pages* changes the whole notebook.',
       ], also: 'lines background template squares music color ruled'),
-      HelpTopic('Use a page again as a design', [
-        'Tap the page number, such as 1 / 5, then *Page designs* and *Save '
-            'this page as a design*. From then on, a tap there adds a page '
+      HelpTopic('Use a page again as a template', [
+        'Tap the page number, such as 1 / 5, then *Templates* and *Save '
+            'this page as a template*. From then on, a tap there adds a page '
             'like it, in any notebook.',
-      ], also: 'template layout copy page'),
+      ], also: 'design layout copy page'),
       HelpTopic('Put a picture on a page', [
         'Tap ⋮ → *Add to page* → *Insert image* or *Take a photo*, or *Paste* '
             'for one you copied.',
@@ -394,14 +394,14 @@ const helpGroups = [
             'you marked.',
       ], also: 'bookmark bookmarks jump favorite'),
       HelpTopic('Open two notebooks at once', [
-        'In a notebook, tap ⋮ → *Open another notebook*. On a wide screen '
+        'In a notebook, tap ⋮ → *Split screen*. On a wide screen '
             'there is also a button for it above the page. Or hold one on '
             'the home screen, tap a second one, then tap *Open both*.',
         'To have the button on the toolbar, tap + at the end of the toolbar, '
-            'then *Open another notebook*.',
+            'then *Split screen*.',
         'Drag the line between them to give one more room. *Swap places* '
             'and *Close this notebook* are in ⋮.',
-      ], also: 'split screen side by side beside pdf compare'),
+      ], also: 'another side by side beside pdf compare'),
       HelpTopic('Look something up beside your notes', [
         'Tap the globe above the page. If there is no room for it, use ⋮ → '
             '*Web search*.',
@@ -423,10 +423,14 @@ const helpGroups = [
         'The AI reads your typing, handwriting, PDFs, scanned pages and '
             'photos of printed pages. It needs internet. For handwriting the '
             'app asks for a small download first, once.',
+        'For only a part, such as one chapter, type its pages under *From '
+            'page* and *To page*. Nothing else is sent, and it uses less of '
+            "your plan. Count as the app does, such as 500 / 755: a book's "
+            'printed page numbers can differ.',
         "Your notes' words are sent to OpenAI for this. Photos themselves are "
             'never sent.',
         'It can make mistakes, so check what matters in your notes.',
-      ], also: 'ai chatgpt exam test reviewer questions make generate'),
+      ], also: 'ai chatgpt exam test reviewer questions make generate range'),
       HelpTopic('Get, change or end a plan', [
         'Making summaries, flashcards and quizzes with AI needs a plan. '
             'Everything else in the app is free.',
@@ -467,14 +471,15 @@ const helpGroups = [
       ], also: 'calculator math sum percent sin cos tan square root floating'),
       HelpTopic('Focus with the study timer', [
         'Tap ☰ → *Study timer*. It starts with 25 minutes of focus and a '
-            'short break. Change both under *Times and rounds*.',
+            'short break. Change both under *Timer settings*.',
         'It keeps going while you use other notebooks or close the app.',
-        '*Focus view* shows only the time left. Calm sounds are there too.',
+        '*Full screen* shows only the time left. *Background sound* there '
+            'plays rain, waves and more while you focus.',
       ], also: 'pomodoro clock concentrate break music rain'),
       HelpTopic(
         'See how long you studied',
         [
-          'Tap ☰ → *Time studied*: by week, month or year, and by subject.',
+          'Tap ☰ → *Statistics*: by week, month or year, and by subject.',
           'It counts the focus of the study timer. Add your subjects there.',
         ],
         opens: HelpPlace.studyTime,
@@ -611,7 +616,7 @@ const helpGroups = [
             'face or PIN that unlocks your {device}.',
       ], also: 'password pin privacy private secret fingerprint security'),
       HelpTopic(
-        'Make room on your {device}',
+        'Free up space on your {device}',
         [
           'Tap ☰ → *Settings* → *Storage*. It shows what takes up room, and '
               'what can go without losing any notes.',

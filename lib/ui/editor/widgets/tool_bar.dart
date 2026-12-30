@@ -77,8 +77,8 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.exportPdf => 'Export PDF',
     ToolBarShortcut.sharePage => 'Share page as image',
     ToolBarShortcut.scanPages => 'Scan pages',
-    ToolBarShortcut.zoomBox => 'Zoom box',
-    ToolBarShortcut.openAnother => 'Open another notebook',
+    ToolBarShortcut.zoomBox => 'Zoom window',
+    ToolBarShortcut.openAnother => 'Split screen',
     ToolBarShortcut.ruler => 'Ruler',
     ToolBarShortcut.readAloud => 'Read aloud',
     ToolBarShortcut.calculator => 'Calculator',
@@ -86,7 +86,7 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.note => 'Add a sticky note',
     ToolBarShortcut.table => 'Add a table',
     ToolBarShortcut.link => 'Add a link',
-    ToolBarShortcut.pageDesigns => 'Page designs',
+    ToolBarShortcut.pageDesigns => 'Templates',
     ToolBarShortcut.protractor => 'Protractor',
     ToolBarShortcut.compass => 'Compass',
   };
@@ -109,7 +109,6 @@ extension ToolBarShortcutLabels on ToolBarShortcut {
     ToolBarShortcut.note => 'Note',
     ToolBarShortcut.table => 'Table',
     ToolBarShortcut.link => 'Link',
-    ToolBarShortcut.pageDesigns => 'Designs',
     _ => label,
   };
 
@@ -1205,7 +1204,7 @@ class EraseWholeStrokesChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FilterChip(
-      label: const Text('Erase whole strokes'),
+      label: const Text('Stroke eraser'),
       selected: viewModel.eraseWholeStrokes,
       onSelected: viewModel.setEraseWholeStrokes,
     );
@@ -1240,7 +1239,7 @@ class AutoTextChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FilterChip(
-    label: const Text('Writing to text'),
+    label: const Text('Handwriting to text'),
     selected: viewModel.textPreferences.auto,
     onSelected: (value) async {
       viewModel.setAutoText(value);
@@ -1546,14 +1545,14 @@ class ToolStabilitySlider extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text('Stability', style: text.bodyMedium),
+            Text('Stabilization', style: text.bodyMedium),
             Expanded(
               child: Slider(
                 value: amount,
                 divisions: 10,
                 label: describe(amount),
                 semanticFormatterCallback: (value) =>
-                    '${tool.label} stability ${describe(value)}',
+                    '${tool.label} stabilization ${describe(value)}',
                 onChanged: (value) => viewModel.setSteadinessOf(tool, value),
               ),
             ),

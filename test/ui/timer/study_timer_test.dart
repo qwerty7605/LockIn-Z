@@ -41,7 +41,7 @@ void main() {
       // How long each part is says it on one line, and folds open.
       expect(find.byTooltip('Less Focus'), findsNothing);
       expect(find.text('25 min focus, 5 min break'), findsOneWidget);
-      await tester.tap(find.text('Times and rounds'));
+      await tester.tap(find.text('Timer settings'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byTooltip('Less Focus'));
       await tester.tap(find.byTooltip('Less Focus'));
@@ -264,9 +264,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tapAndSave('Times and rounds');
-    await tapAndSave('Start the next part by itself');
-    await tapAndSave('Times and rounds');
+    await tapAndSave('Timer settings');
+    await tapAndSave('Auto-start next session');
+    await tapAndSave('Timer settings');
     expect(find.text("The tablet's sound"), findsOneWidget);
     await tapAndSave('Sounds');
     expect(find.byType(Slider), findsNothing);

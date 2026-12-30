@@ -108,7 +108,7 @@ class AlarmChoice extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Sound when a part ends', style: theme.textTheme.titleSmall),
+        Text('Sound when a session ends', style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -173,7 +173,7 @@ class _CalmSoundChoiceState extends State<CalmSoundChoice> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Calm sound while you focus',
+          'Background sound',
           style: widget.titleStyle ?? theme.textTheme.titleSmall,
         ),
         const SizedBox(height: 8),

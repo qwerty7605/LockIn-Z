@@ -303,14 +303,14 @@ void main() {
 
     await tester.tap(find.byTooltip('Study timer'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Focus view'));
+    await tester.ensureVisible(find.text('Full screen'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Focus view'));
+    await tester.tap(find.text('Full screen'));
     await tester.pumpAndSettle();
     expect(find.byType(FocusScreen), findsOneWidget);
     expect(find.text('25:00'), findsOneWidget);
 
-    await tester.tap(find.text('Calm sound'));
+    await tester.tap(find.text('Background sound'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rain'));
     await settle();
@@ -329,7 +329,7 @@ void main() {
     await tester.tap(find.text('Pause'));
     await settle();
     expect(sounds.events, ['play rain 0.5', 'stop']);
-    await tester.tap(find.byTooltip('Leave focus view'));
+    await tester.tap(find.byTooltip('Exit full screen'));
     await tester.pumpAndSettle();
     expect(find.byType(FocusScreen), findsNothing);
   });

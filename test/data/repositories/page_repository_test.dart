@@ -614,7 +614,9 @@ void main() {
   });
 
   test('counts strokes and big pictures without reading them', () async {
-    expect(await pages.countInk(notebook.id), (strokes: 0, photos: 0));
+    expect(await pages.countInk(notebook.id), {
+      pageId: (strokes: 0, photos: 0),
+    });
     await pages.insertPage(
       NotebookPage(id: 'second', notebookId: notebook.id, position: 1),
     );
@@ -662,7 +664,10 @@ void main() {
       ),
     );
 
-    expect(await pages.countInk(notebook.id), (strokes: 3, photos: 2));
+    expect(await pages.countInk(notebook.id), {
+      pageId: (strokes: 2, photos: 1),
+      'second': (strokes: 1, photos: 1),
+    });
   });
 
   test('pages keep their size', () async {

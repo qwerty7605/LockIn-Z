@@ -163,17 +163,17 @@ class _ZoomBar extends StatelessWidget {
                   ),
                   button(
                     LucideIcons.settings2,
-                    'Zoom box settings',
+                    'Zoom window settings',
                     () => showZoomBoxSettings(context, zoomBox),
                   ),
-                  button(LucideIcons.x, 'Close the zoom box', onClose),
+                  button(LucideIcons.x, 'Close the zoom window', onClose),
                 ],
               ),
               // Shows that the bar can be dragged.
               Semantics(
                 container: true,
                 slider: true,
-                label: 'Height of the zoom box',
+                label: 'Height of the zoom window',
                 value: '${(zoomBox.heightIn(room) / room * 100).round()}%',
                 increasedValue: 'higher',
                 decreasedValue: 'lower',
@@ -346,7 +346,8 @@ class _WritingAreaState extends State<_WritingArea>
           final zoomBox = widget.zoomBox..layOut(constraints.biggest);
           return Semantics(
             container: true,
-            label: 'Zoom box. What you write here comes out small on the page.',
+            label:
+                'Zoom window. What you write here comes out small on the page.',
             child: Listener(
               onPointerDown: _onPointerDown,
               onPointerMove: _quickTouches.move,

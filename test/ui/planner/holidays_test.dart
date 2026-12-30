@@ -298,7 +298,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.byTooltip('More'));
       await tester.pumpAndSettle();
-      expect(find.text('Kinds and colors'), findsOneWidget);
+      expect(find.text('Categories'), findsOneWidget);
     }
 
     await openMenu(here: false);

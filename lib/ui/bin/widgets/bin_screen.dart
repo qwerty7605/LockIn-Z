@@ -32,7 +32,9 @@ class BinScreen extends StatelessWidget {
         children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Text('Notebooks here are deleted for good after 30 days.'),
+            child: Text(
+              'Notebooks here are deleted permanently after 30 days.',
+            ),
           ),
           for (final notebook in viewModel.notebooks)
             _BinnedTile(viewModel: viewModel, notebook: notebook),
@@ -61,9 +63,9 @@ class BinScreen extends StatelessWidget {
       context,
       title: 'Empty Recently deleted?',
       text: count == 1
-          ? 'The notebook here will be deleted for good. This can\'t be '
+          ? 'The notebook here will be deleted permanently. This can\'t be '
                 'undone.'
-          : 'All $count notebooks here will be deleted for good. This '
+          : 'All $count notebooks here will be deleted permanently. This '
                 'can\'t be undone.',
       yes: 'Delete',
     );
@@ -87,7 +89,7 @@ class _BinnedTile extends StatelessWidget {
       leading: const Icon(LucideIcons.notebook),
       title: Text(title),
       subtitle: Text(
-        days == 1 ? 'Deleted for good tomorrow' : '$days days left',
+        days == 1 ? 'Deleted permanently tomorrow' : '$days days left',
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -110,12 +112,12 @@ class _BinnedTile extends StatelessWidget {
             },
           ),
           IconButton(
-            tooltip: 'Delete $title for good',
+            tooltip: 'Delete $title permanently',
             icon: const Icon(LucideIcons.trash2),
             onPressed: () async {
               final confirmed = await ask(
                 context,
-                title: 'Delete for good?',
+                title: 'Delete permanently?',
                 text:
                     '"$title" and all of its pages will be deleted. This '
                     'can\'t be undone.',

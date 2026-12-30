@@ -18,7 +18,7 @@ Also: the owner's colors on an always-light, mostly white look, and the app icon
 
 ## Next
 Every part above is built. What's left, in order:
-1. Everything above is in `main` since 2026-12-21, merged from `develop` at the owner's word. The owner keeps trying it on their phone and tablet; what they ask for gets a numbered section like 16, and goes into `main` again when they say so.
+1. `main` has everything up to section 76 and "Appearance" of 77, merged from `develop` on 2026-12-31 at the owner's word. The owner keeps trying it on their phone and tablet; what they ask for gets a numbered section like 16, and goes into `main` again when they say so.
 2. Google Drive: the Google Cloud setup is done and builds carry its client ID. Left: Google's Branding page and Publish app (`docs/GOOGLE_DRIVE.md`, section 6), then a test of sign-in, backup and restore on a phone.
 3. Before the app goes to more people, in work since 2026-12-28: trying the plans in Google Play (section 56), the closed test Google asks for and a Play Store listing (the privacy policy is on the website, branch `gh-pages`; the Play Console also asks what full-screen notifications and the service that plays the alarm are for: alarms for classes and reminders), a test on Android 10 or earlier, and one of a real pen in text boxes, such as Samsung's S Pen with Samsung's keyboard (section 31).
 4. iOS, later: it needs a Mac or a cloud Mac, and Apple's developer account ($99 a year).
@@ -583,8 +583,19 @@ The owner's wish. Branch `feature/startup-guide`.
 4. `showGuide` (`ui/core/guide.dart`) does it for any screen: things are marked with a `GuideSpot`, and what isn't there is left out. The words are in `home_guide.dart` and `editor_guide.dart`.
 
 ## 77. Names people know, 2026-12-30
-The owner wants things to be called what they're called in other apps. Branch `fix/appearance-name`.
-1. Settings: "Colors and words" is now "Appearance". Which other names to change is the owner's to say.
+The owner wants things to be called what they're called in other apps. Branches `fix/appearance-name` and `fix/standard-names`. Sections written before this one use the old names, and so does the code (`zoomBox`, `PageDesign`, `PlanKind`): only what people read changed.
+1. Settings: "Colors and words" is now "Appearance", under "General" instead of "How it looks". In it: "Theme color" (Main color), "System default" (Like the phone) and "Text size" (Word size).
+2. Backup: "Automatic backup" (Back up by itself) and "Restore notebooks" (Bring notebooks back). Storage: "Free up space" (Make room). Recently deleted: "Delete permanently" (Delete for good). Scanning: "Discard" (Throw away).
+3. ☰: "Statistics" (Time studied). Calendar: "Categories" (Kinds and colors). New notebook: "Landscape" (On its side). Plans: "Restore purchases" (Bring back my plan).
+4. Study timer: "Full screen" (Focus view), "Timer settings" (Times and rounds), "Auto-start next session" (Start the next part by itself) and "Background sound" (Calm sound).
+5. In a notebook: "Split screen" (Open another notebook), "Templates" (Page designs), "Zoom window" (Zoom box), "Stabilization" (Stability), "Stroke eraser" (Erase whole strokes), "Gestures" (Quick touches) and "Handwriting to text" (Writing to text).
+
+## 78. The AI for only some pages, 2026-12-31
+The owner wants a summary of pages 500 to 550 of a book with 755, without paying for the rest. Until now it always read from page 1 up to 300,000 letters (`NotebookTextRepository.maxLength`), which is 100 to 175 pages of a book, so it never even got to page 500. Branch `feature/page-range`.
+1. The sheet before a summary, flashcards or a quiz has "From page" and "To page" (`focus_sheet.dart`). They start with all pages, or with last time's while the Study screen is open. Pages that don't exist can't be asked for, and a notebook of one page doesn't ask.
+2. Only those pages are read, scanned and sent (`PageRange` in `notebook_text.dart`), under their own numbers, and what the sheet says it uses of a plan is for them (`NotesSize.tokens`).
+3. When there's more than the AI reads at once, the sheet says at about which page it would stop, and after making it, at which one it did.
+4. A new summary or quiz still takes the place of the one before; the sheet says so now.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

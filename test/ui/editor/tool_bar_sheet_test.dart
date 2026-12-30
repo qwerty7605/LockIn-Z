@@ -169,7 +169,7 @@ void main() {
     }
     expect(sizes, hasLength(1));
     expect(find.byType(SideBySide), findsNothing);
-    expect(find.text('Open another notebook'), findsNothing);
+    expect(find.text('Split screen'), findsNothing);
   });
 
   testWidgetsWithDatabase("it says what a tap does where that isn't what the "
@@ -300,7 +300,7 @@ void main() {
       'Add a table',
       'Add a sticky note',
       'Add a link',
-      'Page designs',
+      'Templates',
     ]) {
       await tester.tap(find.byTooltip(label));
       await tester.pumpAndSettle();

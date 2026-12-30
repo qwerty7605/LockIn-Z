@@ -130,7 +130,7 @@ void main() {
         'Class schedule',
         'Flashcards',
         'Study timer',
-        'Time studied',
+        'Statistics',
         'Study with friends',
         'Calculator',
         'Recently deleted',

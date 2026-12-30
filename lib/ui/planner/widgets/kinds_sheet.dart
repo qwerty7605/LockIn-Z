@@ -63,17 +63,14 @@ class _KindsList extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    'Kinds and colors',
-                    style: theme.textTheme.titleLarge,
-                  ),
+                  child: Text('Categories', style: theme.textTheme.titleLarge),
                 ),
                 TextButton.icon(
                   onPressed: kinds.length < PlanKind.maxKinds
                       ? () => _edit(context, null)
                       : null,
                   icon: const Icon(LucideIcons.plus),
-                  label: const Text('New kind'),
+                  label: const Text('New category'),
                 ),
               ],
             ),
@@ -81,8 +78,8 @@ class _KindsList extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
-              'Tap one to rename it or change what it does. Hidden kinds '
-              "aren't offered for new entries. Drag to reorder.",
+              'Tap one to rename it or change what it does. Hidden '
+              "categories aren't offered for new entries. Drag to reorder.",
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -235,7 +232,7 @@ class _KindDialogState extends State<_KindDialog> {
   Widget build(BuildContext context) {
     final kind = widget.kind;
     return AlertDialog(
-      title: Text(kind == null ? 'New kind' : 'Edit kind'),
+      title: Text(kind == null ? 'New category' : 'Edit category'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

@@ -90,7 +90,7 @@ class _SideBySideScreenState extends State<SideBySideScreen> {
     if (others == null || !mounted) return;
     final picked = await pickNotebookOrNew(
       context,
-      title: 'Open another notebook',
+      title: 'Open in split screen',
       newOne: 'To take notes beside this one',
       notebooks: others.notebooks,
       library: others.library,

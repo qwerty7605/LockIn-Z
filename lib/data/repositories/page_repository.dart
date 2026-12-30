@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../domain/models/notebook_page.dart';
+import '../../domain/models/notebook_text.dart';
 import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_change.dart';
 import '../../domain/models/page_image.dart';
@@ -317,22 +318,31 @@ class PageRepository {
     texts: await getTexts(pageId),
   );
 
-  /// How many strokes there are on all the notebook's pages, and how many
-  /// pictures that take up a quarter of their page or more, such as photos of
-  /// handouts, without reading any.
-  Future<({int strokes, int photos})> countInk(String notebookId) async {
-    final row = await _db
+  /// How many strokes there are on each of the notebook's pages, and how many
+  /// pictures that take up a quarter of it or more, such as photos of
+  /// handouts, by page ID, without reading any.
+  Future<Map<String, ({int strokes, int photos})>> countInk(
+    String notebookId,
+  ) async {
+    final rows = await _db
         .customSelect(
-          'SELECT (SELECT COUNT(*) FROM strokes s '
-          'JOIN pages p ON p.id = s.page_id WHERE p.notebook_id = ?1) '
-          'AS strokes, (SELECT COUNT(*) FROM page_images i '
-          'JOIN pages p ON p.id = i.page_id WHERE p.notebook_id = ?1 '
-          'AND i.width * i.height * 4 >= p.width * p.height) AS photos',
+          'SELECT p.id, '
+          '(SELECT COUNT(*) FROM strokes s WHERE s.page_id = p.id) '
+          'AS strokes, '
+          '(SELECT COUNT(*) FROM page_images i WHERE i.page_id = p.id '
+          'AND i.width * i.height * 4 >= p.width * p.height) AS photos '
+          'FROM pages p WHERE p.notebook_id = ?1',
           variables: [Variable.withString(notebookId)],
           readsFrom: {_db.pages, _db.strokes, _db.pageImages},
         )
-        .getSingle();
-    return (strokes: row.read<int>('strokes'), photos: row.read<int>('photos'));
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('id'): (
+          strokes: row.read<int>('strokes'),
+          photos: row.read<int>('photos'),
+        ),
+    };
   }
 
   /// Whether anything on the notebook's pages was drawn with one of [tools],
@@ -348,10 +358,15 @@ class PageRepository {
     return await query.getSingleOrNull() != null;
   }
 
-  /// The notebook's pages, in order, each with what's on it. They're read
-  /// one by one, as all of a big notebook's at once would fill the memory.
-  Stream<(NotebookPage, PageContent)> readNotebook(String notebookId) async* {
+  /// The notebook's pages, or those of [range], in order, each with what's on
+  /// it. They're read one by one, as all of a big notebook's at once would
+  /// fill the memory.
+  Stream<(NotebookPage, PageContent)> readNotebook(
+    String notebookId, {
+    PageRange? range,
+  }) async* {
     for (final page in await getPages(notebookId)) {
+      if (range != null && !range.has(page.position + 1)) continue;
       yield (page, await getContent(page.id));
     }
   }

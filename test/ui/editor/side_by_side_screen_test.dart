@@ -203,7 +203,8 @@ void main() {
       final page = before.currentPage;
       expect(page, greaterThan(0));
 
-      await _menu(tester, 'Biology', 'Open another notebook');
+      await _menu(tester, 'Biology', 'Split screen');
+      expect(find.text('Open in split screen'), findsOneWidget);
       // Not the one that's open.
       expect(find.widgetWithText(ListTile, 'Biology'), findsNothing);
       await tester.tap(find.widgetWithText(ListTile, 'Chemistry'));
@@ -214,7 +215,7 @@ void main() {
       expect(before.currentPage, closeTo(page, 1));
       expect(_place(tester, 'Biology').width, 630);
       expect(_place(tester, 'Chemistry').left, 650);
-      expect(find.text('Open another notebook'), findsNothing);
+      expect(find.text('Open in split screen'), findsNothing);
       await _end(tester);
     });
 
@@ -224,7 +225,7 @@ void main() {
     ) async {
       final (biology, _) = await _start(tester, db);
       await _open(tester, biology.id);
-      final button = find.byTooltip('Open another notebook');
+      final button = find.byTooltip('Split screen');
       await tester.tap(button);
       await tester.pumpAndSettle();
       await readFiles(tester);
@@ -255,7 +256,7 @@ void main() {
       final (biology, _) = await _start(tester, db, size: _phone);
       await _open(tester, biology.id);
       // Not above the page too, where a phone has little room.
-      final button = find.byTooltip('Open another notebook');
+      final button = find.byTooltip('Split screen');
       expect(button, findsOneWidget);
       expect(
         find.descendant(of: find.byType(CompactToolBar), matching: button),
@@ -278,8 +279,7 @@ void main() {
       expect(strengths(), [lessThan(0.5), lessThan(0.5)]);
       final buttons = tester.widgetList<IconButton>(
         find.byWidgetPredicate(
-          (widget) =>
-              widget is IconButton && widget.tooltip == 'Open another notebook',
+          (widget) => widget is IconButton && widget.tooltip == 'Split screen',
         ),
       );
       expect(buttons, hasLength(2));
@@ -301,7 +301,7 @@ void main() {
       );
       await _open(tester, biology.id);
 
-      await _menu(tester, 'Biology', 'Open another notebook');
+      await _menu(tester, 'Biology', 'Split screen');
       await tester.tap(find.text('New notebook'));
       await readFiles(tester);
       await _settle(tester);

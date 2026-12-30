@@ -41,12 +41,13 @@ class _ZoomBoxSettings extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SheetTitle('Zoom box'),
+            const SheetTitle('Zoom window'),
             SwitchListTile(
               title: const Text('Move on by itself'),
               subtitle: const Text(
-                'Once you write in the shaded part at the end, the box moves '
-                'along the line, and at the end of the line to the next one.',
+                'Once you write in the shaded part at the end, the window '
+                'moves along the line, and at the end of the line to the '
+                'next one.',
               ),
               value: settings.movesOn,
               onChanged: zoomBox.setMovesOn,
