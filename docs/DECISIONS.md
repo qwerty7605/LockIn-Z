@@ -568,6 +568,13 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 - **No set square.** The ruler turns to every angle one has, and a fourth tool only makes the list longer.
 - **Lines round the compass aren't steadied**: that takes the middle of points near each other, which makes circles smaller.
 
+## A notebook to try things in (2026-12-30)
+- **A real notebook, not slides or arrows over the screen.** People skip those, and forget what they said by the time they need it. In a notebook they do it once themselves, when they like.
+- **It isn't opened by itself.** Whoever knows what they want makes their own notebook right away.
+- **It's drawn by the app, not kept as a file**, so its words and the names of the buttons in it are checked with the rest of the app.
+- **Its lines and pictures are shapes, not pen strokes.** The app would take those for handwriting, and ask to download a language to read them.
+- **It's in English, like the app**, in short sentences and with few words that need looking up.
+
 ## What a new user trips over (2026-12-30)
 - **A button below the last page, not a page that adds itself.** Scrolling past the end to look for something would leave empty pages behind.
 - **Back closes one thing at a time, the arrow leaves.** That's what Android's Back does everywhere, while the arrow says where it goes.

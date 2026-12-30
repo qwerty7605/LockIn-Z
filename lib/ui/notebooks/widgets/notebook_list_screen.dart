@@ -97,13 +97,15 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
 
   /// The first time the app opens, asks for what it uses on the device, then
   /// whether to bring back a backup from before it was installed, and about
-  /// Google Drive backup. Waits for the next time if a notebook from a file
-  /// opened over the list.
+  /// Google Drive backup. If there's nothing in the list then, a notebook to
+  /// try things in goes there. Waits for the next time if a notebook from a
+  /// file opened over the list.
   Future<void> _askFirstQuestions() async {
     if (!mounted) return;
     final router = GoRouter.of(context);
     bool isOnTop() => router.state.uri.path == Routes.notebooks;
     if (isOnTop() && await _viewModel.needsPermissions()) {
+      await _viewModel.appIsNew();
       await router.push<void>(Routes.permissionsPath);
       // It may keep files in the phone's folder now.
       unawaited(_viewModel.updatePhoneFolder());
@@ -115,19 +117,40 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         if (!isOnTop()) return;
         if (bringBack) {
           // Going back leads here, not to a screen that wasn't opened.
-          return unawaited(
-            router.push(
-              earlier.canRead
-                  ? Routes.phoneRestorePath
-                  : Routes.phoneRestorePickPath,
-            ),
+          await _visit(
+            router,
+            earlier.canRead
+                ? Routes.phoneRestorePath
+                : Routes.phoneRestorePickPath,
           );
+          return _viewModel.addPracticeNotebook();
         }
       }
     }
     if (isOnTop() && await _viewModel.takeDriveQuestion()) {
-      unawaited(router.push(Routes.driveBackupPath));
+      await _visit(router, Routes.driveBackupPath);
     }
+    if (isOnTop()) await _viewModel.addPracticeNotebook();
+  }
+
+  /// Opens [path] over the list, and waits until the list is in front again.
+  /// Waiting for [GoRouter.push] isn't enough: it never ends for pages left
+  /// with [GoRouter.go], such as the question about Google Drive.
+  static Future<void> _visit(GoRouter router, String path) async {
+    final back = Completer<void>();
+    var isAway = false;
+    void look() {
+      if (router.state.uri.path != Routes.notebooks) {
+        isAway = true;
+      } else if (isAway && !back.isCompleted) {
+        back.complete();
+      }
+    }
+
+    router.routerDelegate.addListener(look);
+    unawaited(router.push(path));
+    await back.future;
+    router.routerDelegate.removeListener(look);
   }
 
   @override

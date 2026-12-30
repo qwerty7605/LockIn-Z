@@ -10,11 +10,14 @@ enum HelpPlace {
   recentlyDeleted('Recently deleted'),
   look('Colors and words'),
   backup('Backup'),
-  storage('Storage');
+  storage('Storage'),
+
+  /// The notebook to try things in.
+  practice('Getting started');
 
   const HelpPlace(this.label);
 
-  /// Its name in the app's menu.
+  /// Its name in the app's menu, or the notebook's.
   final String label;
 }
 

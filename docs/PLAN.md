@@ -553,6 +553,13 @@ Asked for by the owner: going through the app from its first opening, and fixing
 5. *Share* on a notebook's card asks what to share it as: a PDF for anyone, or a file to go on writing in with this app.
 6. Notebooks without a name are numbered. Stickers opens on the app's own ones while there are none of the user's. "Study time" is called "Time studied", since it was next to "Study timer", and says where its times come from while there are none. No word breaks in two under + any more.
 
+## 73. A notebook to try things in, 2026-12-30
+Asked for by the owner. Branch `feature/practice-notebook`.
+1. New people find "Getting started" in their list instead of nothing, after the first questions (`PracticeNotebook`). It has three pages: writing and a list to tick, five tools to try on something, and where things are.
+2. It comes once, and only if nothing came back from a backup. People who had the app before don't get it, and deleted it stays away.
+3. Until something is written in it, it doesn't count for the backups on the phone, so nobody is asked to bring back only that.
+4. Help opens it under "Try things out first", and makes a new one if it was deleted.
+
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
 1. Page sizes: every page keeps its own size, so PDF pages keep theirs. Branch `feature/page-sizes`. Done (2026-12-16)

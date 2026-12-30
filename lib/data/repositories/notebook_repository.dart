@@ -5,6 +5,7 @@ import '../../domain/models/binned_notebook.dart';
 import '../../domain/models/notebook.dart';
 import '../../domain/models/notebook_page.dart';
 import '../../domain/models/notebook_start.dart';
+import '../../domain/models/page_change.dart';
 import '../../domain/models/page_design.dart';
 import 'page_repository.dart';
 import '../database/app_database.dart';
@@ -38,6 +39,12 @@ class NotebookRepository {
     return await query.getSingleOrNull() != null;
   }
 
+  /// Whether there are any notebooks, also in Recently deleted.
+  Future<bool> hasAny() async {
+    final query = _db.select(_db.notebooks)..limit(1);
+    return await query.getSingleOrNull() != null;
+  }
+
   /// The ID of the last page of notebook [id]; null if it has none.
   Future<String?> lastPageOf(String id) async {
     final query = _db.select(_db.pages)
@@ -60,11 +67,12 @@ class NotebookRepository {
     );
   }
 
-  /// Makes a notebook called [title] with one page as [start] says, or
+  /// Makes a notebook called [title] with [pages] pages as [start] says, or
   /// with [design]'s paper and size, or for a planner, a blank A4 page for
   /// each of [planner]. What's on the design is put there apart.
   Future<Notebook> createNotebook(
     String title, {
+    int pages = 1,
     List<PlannerTemplate> planner = const [],
     NotebookStart start = const NotebookStart(),
     PageDesign? design,
@@ -89,7 +97,10 @@ class NotebookRepository {
       await _db.batch(
         (batch) => batch.insertAll(_db.pages, [
           for (final (position, template)
-              in (planner.isEmpty ? const [null] : planner).indexed)
+              in (planner.isEmpty
+                      ? List<PlannerTemplate?>.filled(pages, null)
+                      : planner)
+                  .indexed)
             PageRow(
               id: _uuid.v7(),
               notebookId: notebook.id,
@@ -176,6 +187,26 @@ class NotebookRepository {
     }
     return ids;
   }
+
+  /// Makes a notebook called [title] with [pages] blank A4 pages and what
+  /// [contentOf] puts on them, by their IDs: all of it, or nothing. It counts
+  /// as never edited, as a new one does.
+  Future<Notebook> createFilledNotebook(
+    String title, {
+    required int pages,
+    required PageChange Function(List<String> pageIds) contentOf,
+  }) => _db.transaction(() async {
+    final notebook = await createNotebook(title, pages: pages);
+    final repository = PageRepository(_db, clock: _clock);
+    await repository.applyChange(
+      contentOf([
+        for (final page in await repository.getPages(notebook.id)) page.id,
+      ]),
+    );
+    await (_db.update(_db.notebooks)..where((n) => n.id.equals(notebook.id)))
+        .write(NotebooksCompanion(updatedAt: Value(notebook.updatedAt)));
+    return notebook;
+  });
 
   /// What a notebook without a name is called: with a number after the first
   /// one, so they can be told apart.

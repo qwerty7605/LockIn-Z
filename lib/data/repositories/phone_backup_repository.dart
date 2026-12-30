@@ -19,6 +19,7 @@ import '../services/staging_folder.dart';
 import 'notebook_file_repository.dart';
 import 'phone_folder_repository.dart';
 import 'schedule_repository.dart';
+import 'settings_repository.dart';
 
 /// Backs up every notebook on this device by itself, in the `LockIn Z`
 /// folder in Documents, and brings them back from there. It's for when the
@@ -272,9 +273,19 @@ class PhoneBackupRepository {
     return true;
   }
 
-  /// Whether there's nothing yet that a backup could bring back.
+  /// Whether there's nothing yet that a backup could bring back. The notebook
+  /// to try things in is nothing either until something is written in it.
   Future<bool> _hasNothing() async {
-    for (final table in [_db.notebooks, _db.stickers, _db.planItems]) {
+    final practice = (await SettingsRepository(_db).practice()).notebookId;
+    final notebooks = _db.select(_db.notebooks)
+      ..where(
+        (n) =>
+            n.id.equals(practice ?? '').not() |
+            n.updatedAt.equalsExp(n.createdAt).not(),
+      )
+      ..limit(1);
+    if (await notebooks.getSingleOrNull() != null) return false;
+    for (final table in [_db.stickers, _db.planItems]) {
       final first = await (_db.select(
         table as TableInfo<Table, Object?>,
       )..limit(1)).getSingleOrNull();

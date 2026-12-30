@@ -23,9 +23,11 @@ import 'helpers/ai.dart';
 import 'helpers/app.dart';
 import 'helpers/database.dart';
 import 'helpers/drive.dart';
+import 'helpers/files.dart';
 import 'helpers/hostile_notebook.dart';
 import 'helpers/phone_lock.dart';
 import 'helpers/photos.dart';
+import 'helpers/recording.dart';
 import 'helpers/reminders.dart';
 import 'helpers/study.dart';
 import 'helpers/study_sounds.dart';
@@ -498,6 +500,39 @@ void main() {
     expect(find.text('What it uses on your tablet'), findsOneWidget);
     expect(find.text('Continue'), findsOneWidget);
   });
+
+  for (final (how, leaveDrive)
+      in <(String, Future<void> Function(WidgetTester))>[
+        ('says Not now', (tester) => tester.tap(find.text('Not now'))),
+        ('goes back', (tester) => tester.binding.handlePopRoute()),
+      ]) {
+    testWidgetsWithDatabase('has something to try things in once a new user '
+        '$how about Google Drive', (tester, db) async {
+      final notebooks = NotebookRepository(db);
+      await pumpApp(
+        tester,
+        db,
+        isFirstTime: true,
+        recordings: FakeRecordingParts().repository(db),
+        googleAccount: FakeGoogleAccount(),
+      );
+      await tester.tap(find.text('Continue'));
+      final question = find.text('Agree and sign in');
+      await readFilesUntil(tester, () async => question.evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(await notebooks.hasAny(), isFalse);
+      await leaveDrive(tester);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Getting started'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Getting started'), findsOneWidget);
+      expect(find.byTooltip('Pages'), findsOneWidget);
+      expect(find.textContaining('1 / 3'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+  }
 
   testWidgetsWithDatabase('asks about Google Drive first, then signs in', (
     tester,

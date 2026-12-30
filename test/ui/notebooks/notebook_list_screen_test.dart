@@ -42,6 +42,7 @@ import 'package:lockin_z/ui/calculator/view_models/calculator_view_model.dart';
 import 'package:lockin_z/ui/calculator/widgets/calculator_window.dart';
 import 'package:lockin_z/ui/core/color_labels.dart';
 import 'package:lockin_z/ui/editor/notebook_pdf.dart';
+import 'package:lockin_z/ui/notebooks/practice_notebook.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
 import 'package:lockin_z/ui/notebooks/widgets/drag_to_folder.dart';
 import 'package:lockin_z/ui/notebooks/widgets/folder_widgets.dart';
@@ -162,6 +163,10 @@ Future<void> _pumpScreen(
             coverRepository: CoverRepository(coverStore ?? MemoryImageStore()),
             clock: clock,
             designRepository: PageDesignRepository(db),
+            practiceNotebook: PracticeNotebook(
+              NotebookRepository(db),
+              SettingsRepository(db),
+            ),
             notebookPdf: pdfWriter == null
                 ? null
                 : NotebookPdf(
@@ -221,7 +226,10 @@ Future<void> _pumpScreen(
             routes: [
               GoRoute(
                 path: Routes.driveBackup,
-                builder: (context, state) => const Text('Drive backup screen'),
+                builder: (context, state) => TextButton(
+                  onPressed: () => context.go(Routes.notebooks),
+                  child: const Text('Drive backup screen'),
+                ),
               ),
               GoRoute(
                 path: Routes.phoneRestore,
@@ -1321,6 +1329,58 @@ void main() {
 
     expect(phoneFolder.files, {'Week 1/Week 1.pdf'});
     expect(find.text('Drive backup screen'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('has something to try things in for new people, '
+      'after the questions', (tester, db) async {
+    final backups = DriveBackupRepository(
+      db,
+      MemoryPdfStore(),
+      MemoryRecordingStore(),
+      fontStore: MemoryFontStore(),
+      account: FakeGoogleAccount(),
+      network: FakeNetworkStatus(),
+    );
+    await _pumpScreen(tester, db, isFirstTime: true, backups: backups);
+    await tester.tap(find.text('Permissions screen'));
+    await tester.pumpAndSettle();
+    // Notebooks may still come back from Google Drive there.
+    expect(find.text('Drive backup screen'), findsOneWidget);
+    expect(await NotebookRepository(db).hasAny(), isFalse);
+    await tester.tap(find.text('Drive backup screen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Getting started'), findsOneWidget);
+    expect(find.text('No notebooks yet'), findsNothing);
+
+    // Once it's deleted it stays away.
+    await _chooseFromMenu(tester, 'Delete');
+    await _pumpScreen(tester, db, backups: backups);
+    expect(find.text('Getting started'), findsNothing);
+    expect(find.text('No notebooks yet'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('has it the next time when the app was closed '
+      'meanwhile', (tester, db) async {
+    await _pumpScreen(tester, db, isFirstTime: true);
+    expect(find.text('Permissions screen'), findsOneWidget);
+    expect(await NotebookRepository(db).hasAny(), isFalse);
+
+    // Its page asks once, however it's left.
+    await _pumpScreen(tester, db);
+    expect(find.text('Getting started'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('works without it when it cannot be made', (
+    tester,
+    db,
+  ) async {
+    await db.customStatement('ALTER TABLE page_texts RENAME TO elsewhere');
+    await _pumpScreen(tester, db, isFirstTime: true);
+    await tester.tap(find.text('Permissions screen'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNotNull);
+    expect(find.text('No notebooks yet'), findsOneWidget);
   });
 
   testWidgetsWithDatabase('asks about Google Drive backup the first time it '

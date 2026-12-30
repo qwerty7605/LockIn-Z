@@ -34,6 +34,7 @@ import '../../../domain/models/phone_backup.dart';
 import '../../../domain/models/picture_place.dart';
 import '../../core/scan_reading.dart';
 import '../../editor/notebook_pdf.dart';
+import '../practice_notebook.dart';
 
 /// The folder each of some notebooks and folders is in, by their IDs; null
 /// for the home screen.
@@ -64,6 +65,7 @@ class NotebookListViewModel extends ChangeNotifier {
     this._scanRepository,
     this._designRepository,
     this._notebookPdf,
+    this._practiceNotebook,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
@@ -146,6 +148,9 @@ class NotebookListViewModel extends ChangeNotifier {
 
   /// Makes PDFs to share; none in some tests.
   final NotebookPdf? _notebookPdf;
+
+  /// The notebook new people try things in; none in some tests.
+  final PracticeNotebook? _practiceNotebook;
   final PageDesignRepository? _designRepository;
 
   /// Where each cover picture is kept, by picture ID, once known.
@@ -919,6 +924,28 @@ class NotebookListViewModel extends ChangeNotifier {
     } catch (error, stackTrace) {
       _report(error, stackTrace);
       return false;
+    }
+  }
+
+  /// The app was opened for the first time. Once the first questions are
+  /// over, [addPracticeNotebook] puts something in the list.
+  Future<void> appIsNew() async => _tryPractice((it) => it.appIsNew());
+
+  /// Puts the notebook to try things in in the list, if the app is new and
+  /// the list is empty.
+  Future<void> addPracticeNotebook() async =>
+      _tryPractice((it) => it.addIfNew());
+
+  /// The app works as well without it.
+  Future<void> _tryPractice(
+    Future<void> Function(PracticeNotebook practice) act,
+  ) async {
+    final practice = _practiceNotebook;
+    if (practice == null) return;
+    try {
+      await act(practice);
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
     }
   }
 

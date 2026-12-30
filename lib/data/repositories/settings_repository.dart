@@ -14,6 +14,7 @@ import '../../domain/models/library.dart';
 import '../../domain/models/notebook_start.dart';
 import '../../domain/models/outside_values.dart';
 import '../../domain/models/page_look.dart';
+import '../../domain/models/practice_state.dart';
 import '../../domain/models/reading_preferences.dart';
 import '../../domain/models/reminder_preferences.dart';
 import '../../domain/models/search_engine.dart';
@@ -53,6 +54,7 @@ class SettingsRepository {
   static const _penDetected = 'pen_detected';
   static const _askedForPermissions = 'asked_for_permissions';
   static const _askedAboutDrive = 'asked_about_drive';
+  static const _practice = 'practice_notebook';
   static const _spacedReview = 'spaced_review';
   static const _reading = 'reading_aloud';
   static const _flashcardReminder = 'flashcard_reminder';
@@ -255,6 +257,14 @@ class SettingsRepository {
       (await _read(_askedAboutDrive)) as bool? ?? false;
 
   Future<void> setAskedAboutDrive() => _write(_askedAboutDrive, true);
+
+  /// The notebook to try things in. It's for this device only, so backups
+  /// don't have it.
+  Future<PracticeState> practice() async =>
+      PracticeState.fromJson(await _read(_practice));
+
+  Future<void> setPractice(PracticeState value) =>
+      _write(_practice, value.toJson());
 
   /// The picked tool and the size and color of each tool.
   Future<ToolPreferences> toolPreferences() async =>
