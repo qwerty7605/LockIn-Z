@@ -154,9 +154,9 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               icon: LucideIcons.searchX,
               title: 'Nothing found',
               subtitle: viewModel.handwritingUnread
-                  ? "Some handwriting isn't searched yet: download its "
-                        'language in a notebook, under More options → '
-                        'Writing to text.'
+                  ? "Some handwriting isn't searched yet. To download its "
+                        'language, open a notebook, tap + on the toolbar, '
+                        'then Settings.'
                   : null,
             )
           : _LibraryGrid(
@@ -932,8 +932,8 @@ List<Widget> _noteMatchSlivers(
         padding: EdgeInsets.fromLTRB(side, 8, side, 0),
         sliver: SliverToBoxAdapter(
           child: Text(
-            "Some handwriting isn't searched yet: download its language in "
-            'a notebook, under More options → Writing to text.',
+            "Some handwriting isn't searched yet. To download its language, "
+            'open a notebook, tap + on the toolbar, then Settings.',
             style: theme.textTheme.bodySmall,
           ),
         ),

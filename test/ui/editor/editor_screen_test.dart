@@ -917,20 +917,6 @@ void main() {
     expect(await _strokeCount(db), 1);
   });
 
-  testWidgetsWithDatabase('the menu turns finger drawing off', (
-    tester,
-    db,
-  ) async {
-    final notebook = await NotebookRepository(db).createNotebook('Biology');
-    await pumpEditor(tester, db, notebook.id);
-
-    await pickInMenu(tester, 'Draw with finger');
-    await tester.dragFrom(_onPage(tester), const Offset(80, 40));
-    await tester.pumpAndSettle();
-
-    expect(await _strokeCount(db), 0);
-  });
-
   testWidgetsWithDatabase('the hand switches one finger between drawing and '
       'scrolling', (tester, db) async {
     final notebook = await NotebookRepository(db).createNotebook('Biology');

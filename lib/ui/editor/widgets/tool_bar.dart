@@ -870,8 +870,8 @@ class HandButton extends StatelessWidget {
   }
 }
 
-/// Does something otherwise in the ⋮ menu, or undoes or redoes. It's picked
-/// while what it switches on is on.
+/// Does one thing with a tap, such as adding a page or showing the ruler.
+/// It's picked while what it switches on is on.
 class ShortcutButton extends StatelessWidget {
   const ShortcutButton({
     super.key,

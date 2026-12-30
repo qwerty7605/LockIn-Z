@@ -561,9 +561,14 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 ## Adding tools from the toolbar itself (2026-12-30)
 - **A + at the end of the toolbar** is where drawing apps have it, and where people look when a tool is missing from the bar. ⋮ is for what's used seldom.
 - **It opens a sheet with all the tools, not a list to search**: a picture and a name each, as with the apps of a phone. A tap adds or takes off right away, so there's nothing to save.
-- **It isn't for using a tool once.** A tile that did that and also stayed on the toolbar would do two things with one tap. Everything can still be used from ⋮ without having it on the toolbar.
+- **It isn't for using a tool once.** A tile that did that and also stayed on the toolbar would do two things with one tap. A tool's button is put there first, and a tap on that uses it.
 
 ## Two toolbars (2026-12-30)
 - **A second bar rather than folders of tools, or pages of them, on the one there is**: everything stays one tap away. Few apps have one, so it's off until it's asked for.
 - **It starts empty**, with a + that says "Add tools". Moving half of the first one there by ourselves would only be a guess at what someone wants where.
 - **A tool is on one of them, not on both.** The same button twice takes room, and that was what the second one is for.
+
+## Three places instead of one long menu (2026-12-30)
+- **Each thing is where it's looked for**: tools at the toolbar's +, pages at the page number, and the notebook itself in ⋮. The same thing isn't in two menus, so there's one place to learn.
+- **The page number has an arrow**, since a number alone doesn't look like something to tap.
+- **How the tools write and draw is beside adding and arranging them**, not in the app's own settings: it's changed while writing, to try it out at once.

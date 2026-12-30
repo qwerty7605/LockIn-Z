@@ -211,9 +211,9 @@ class _NoCards extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Open a notebook, tap ⋮ and then Study guide. The AI can make cards '
-          'from your notes, or you can write your own. The ones to review '
-          'show here.',
+          'Open a notebook, tap ⋮, then Study tools and Study guide. The AI '
+          'can make cards from your notes, or you can write your own. The '
+          'ones to review show here.',
           textAlign: TextAlign.center,
         ),
       ],

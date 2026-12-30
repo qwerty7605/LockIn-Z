@@ -44,15 +44,19 @@ void main() {
     expect(missing, isEmpty);
   });
 
-  test("says which part of a notebook's menu something is in", () {
+  test("says which of a notebook's menus something is in, and where", () {
     final parts = {
       for (final item in EditorMenuItem.values) item.label: item.part?.label,
     };
-    final names = {for (final part in EditorMenuPart.values) part.label};
+    final names = {
+      for (final part in EditorMenuPart.values)
+        if (part != EditorMenuPart.pages) part.label,
+    };
     bool isThere(String? first, String? second) => names.contains(first)
         ? parts[second] == first
         // Other menus have a ⋮ too, without parts.
         : parts[first] == null && parts[second] == null;
+    const ofPages = r'page number[^*]*\*([^*]+)\*';
     final wrong = [
       for (final topic in _topics)
         for (final step in topic.steps)
@@ -60,13 +64,17 @@ void main() {
             r'⋮ → \*([^*]+)\*(?: → \*([^*]+)\*)?',
           ).allMatches(step))
             if (!isThere(path[1], path[2])) path[0],
+      for (final topic in _topics)
+        for (final step in topic.steps)
+          for (final path in RegExp(ofPages).allMatches(step))
+            if (parts[path[1]] != EditorMenuPart.pages.label) path[0],
     ];
 
     expect(wrong, isEmpty);
-    expect(
-      _topics.expand((topic) => topic.steps).join(),
-      contains('⋮ → *Pages* → *Paper*'),
-    );
+    // The checks themselves work.
+    final all = _topics.expand((topic) => topic.steps).join('\n');
+    expect(all, contains('⋮ → *Study tools* → *Study guide*'));
+    expect(RegExp(ofPages).allMatches(all).length, greaterThan(4));
   });
 
   test('calls the parts it opens what the menu and Settings call them', () {

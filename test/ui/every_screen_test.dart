@@ -977,15 +977,30 @@ class _Walk {
     );
   }
 
-  /// Opens [label] from the ⋮ menu of the notebook showing.
+  /// Opens [label] from the ⋮ menu of the notebook showing, or from the one
+  /// of its page number.
   Future<bool> more(String label) async {
-    if (!await tap(find.byTooltip('More options'))) return false;
-    for (final item in EditorMenuItem.values) {
-      if (item.label == label && item.part != null) {
-        await choose(item.part!.label);
-      }
+    final part = [
+      for (final item in EditorMenuItem.values)
+        if (item.label == label) item.part,
+    ].single;
+    if (part == EditorMenuPart.pages) {
+      return await tap(find.byTooltip(part!.label)) && await choose(label);
     }
+    if (!await tap(find.byTooltip('More options'))) return false;
+    if (part != null) await choose(part.label);
     return choose(label);
+  }
+
+  /// Taps the button of [tool] on the toolbar, put there with + if it's not.
+  Future<bool> useTool(String tool) async {
+    if (find.byTooltip(tool).evaluate().isEmpty) {
+      await tap(find.byTooltip('Add tools'));
+      await downTo(find.text(tool), last: true);
+      await tap(find.text(tool));
+      await back();
+    }
+    return tap(find.byTooltip(tool));
   }
 
   /// Taps [label] in the menu on top, scrolled to first if it's not in view.
@@ -1574,6 +1589,7 @@ class _Walk {
     await toEnd();
     await see('notebook menu, end');
     for (final part in EditorMenuPart.values) {
+      if (part == EditorMenuPart.pages) continue;
       await choose(part.label);
       await see('notebook menu, ${part.label}');
       await toEnd();
@@ -1593,8 +1609,12 @@ class _Walk {
       await settle();
     }
     await tap(find.byTooltip('Pen'));
+    await tap(find.byTooltip('Pages'));
+    await see('menu of the pages');
+    await toEnd();
+    await see('menu of the pages, end');
+    await back();
     for (final label in [
-      'Drawing settings',
       'Paper',
       'Page designs',
       'Add a table',
@@ -1627,6 +1647,10 @@ class _Walk {
     await see('arrange the toolbar');
     await toEnd();
     await see('arrange the toolbar, end');
+    await tap(find.text('Settings').last);
+    await see('drawing settings');
+    await toEnd();
+    await see('drawing settings, end');
     await back();
     // With a second one, first empty and then with tools.
     final second = find.widgetWithText(SwitchListTile, 'Second toolbar');
@@ -1655,14 +1679,14 @@ class _Walk {
     await tap(find.byTooltip('Bookmarks'));
     await see('bookmarks');
     await back();
-    if (await more('Ruler')) {
+    if (await useTool('Ruler')) {
       await see('ruler');
       await tap(find.byTooltip('Set the angle'));
       await tap(find.bySemanticsLabel('One degree more'));
       await see('ruler, its angle');
       await tap(find.byTooltip('Put the ruler away'));
     }
-    if (await more('Zoom box')) {
+    if (await useTool('Zoom box')) {
       await see('Zoom box');
       final box = tester.getRect(find.byType(ZoomBox));
       await tester.dragFrom(box.center, const Offset(60, 10));
@@ -1830,7 +1854,8 @@ class _Walk {
       await see('two notebooks, listening in the $which');
       await tap(find.byTooltip('Close player'));
     }
-    if (await more('Zoom box')) {
+    // Its button stayed on the toolbar.
+    if (await tap(find.byTooltip('Zoom box'))) {
       await wait();
       await see('two notebooks, zoom box');
       await tap(find.byTooltip('Close the zoom box'));
@@ -1915,9 +1940,14 @@ class _Walk {
       await see('$label, end');
       await back();
     }
-    await tap(find.byTooltip('More options'));
-    await see('planner notebook menu');
-    await back();
+    await tap(find.byTooltip('Pages'));
+    await see('planner notebook, menu of the pages');
+    await choose('Go to page');
+    await see('go to page');
+    await tester.enterText(find.byType(TextField), '12');
+    await settle();
+    await see('go to page, typed');
+    await tap(find.text('Go'));
   }
 
   Future<void> _study() async {

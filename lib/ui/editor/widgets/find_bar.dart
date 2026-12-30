@@ -154,8 +154,8 @@ class _FindBarState extends State<FindBar> {
                         ? Padding(
                             padding: const EdgeInsets.fromLTRB(32, 0, 12, 8),
                             child: Text(
-                              "Some handwriting isn't searched: download its language "
-                              'under More options → Writing to text.',
+                              "Some handwriting isn't searched. To download its "
+                              'language, tap + on the toolbar, then Settings.',
                               style: theme.textTheme.bodySmall,
                             ),
                           )

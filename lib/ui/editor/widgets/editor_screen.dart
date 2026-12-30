@@ -55,9 +55,9 @@ import '../view_models/ruler_view_model.dart';
 import '../view_models/zoom_box_view_model.dart';
 import 'auto_text_sheet.dart';
 import 'day_pages_sheet.dart';
+import 'drawing_settings.dart';
 import 'own_tabs_sheet.dart';
 import 'bookmarks_sheet.dart';
-import 'drawing_settings_sheet.dart';
 import 'editor_menu.dart';
 import 'floating_tool_bar.dart';
 import 'options_card.dart';
@@ -66,6 +66,7 @@ import 'page_canvas.dart';
 import 'paste_bar.dart';
 import 'pen_watch.dart';
 import 'find_bar.dart';
+import 'go_to_page_dialog.dart';
 import 'page_designs_sheet.dart';
 import 'link_picker.dart';
 import 'page_overview.dart';
@@ -624,7 +625,66 @@ class _EditorScreenState extends State<EditorScreen> {
     goTo: (index) => _scroller.currentState?.showPage(index),
   );
 
-  /// Does what the ⋮ menu's [item] does.
+  /// What's in the notebook's menus, and what each thing there does. Without
+  /// [canEdit] there are no pages. What has no room in the top bar is in ⋮.
+  EditorMenuActions _menuActions(
+    EditorViewModel viewModel, {
+    bool canEdit = true,
+    bool searchInMenu = false,
+    bool bookmarksInMenu = false,
+  }) {
+    final shared = _shared;
+    return EditorMenuActions(
+      isThere: (item) => switch (item) {
+        EditorMenuItem.webSearch => canEdit && searchInMenu,
+        EditorMenuItem.bookmarks => bookmarksInMenu,
+        EditorMenuItem.openAnother =>
+          SideBySide.maybeOf(context)?.onOpenAnother != null,
+        EditorMenuItem.showOther => shared?.onShowOther != null,
+        EditorMenuItem.swapSides =>
+          shared != null && shared.onShowOther == null,
+        EditorMenuItem.turnSides => shared?.onTurn != null,
+        EditorMenuItem.closeSide => shared != null,
+        EditorMenuItem.readAloud => _canRead(context),
+        EditorMenuItem.twoPages => _isWide(context),
+        EditorMenuItem.dayPages => viewModel.plannerIsDated,
+        EditorMenuItem.ownTabs => viewModel.plannerHasTabs,
+        _ => true,
+      },
+      canPick: (item) => switch (item) {
+        EditorMenuItem.webSearch ||
+        EditorMenuItem.bookmarks ||
+        EditorMenuItem.openAnother ||
+        EditorMenuItem.showOther ||
+        EditorMenuItem.swapSides ||
+        EditorMenuItem.turnSides ||
+        EditorMenuItem.closeSide ||
+        EditorMenuItem.study ||
+        EditorMenuItem.studyTimer ||
+        EditorMenuItem.calculator ||
+        EditorMenuItem.feedback ||
+        EditorMenuItem.twoPages => true,
+        EditorMenuItem.find =>
+          canEdit && context.read<SearchRepository?>() != null,
+        EditorMenuItem.recordings =>
+          canEdit && viewModel.recordings.isNotEmpty && !viewModel.isRecording,
+        EditorMenuItem.exportPdf ||
+        EditorMenuItem.sharePageImage => canEdit && !viewModel.isExporting,
+        EditorMenuItem.goToPage ||
+        EditorMenuItem.deletePage => canEdit && viewModel.pages.length > 1,
+        _ => canEdit,
+      },
+      isOn: (item) => switch (item) {
+        EditorMenuItem.twoPages => viewModel.twoPages,
+        EditorMenuItem.readAloud => _reading != null,
+        _ => null,
+      },
+      isStacked: shared?.isStacked ?? false,
+      onPicked: (item) => _onMenuItem(item, viewModel),
+    );
+  }
+
+  /// Does what [item] in one of the notebook's menus does.
   void _onMenuItem(EditorMenuItem item, EditorViewModel viewModel) =>
       switch (item) {
         EditorMenuItem.study => unawaited(
@@ -644,25 +704,15 @@ class _EditorScreenState extends State<EditorScreen> {
         EditorMenuItem.pages => _openPageOverview(),
         EditorMenuItem.twoPages => viewModel.setTwoPages(!viewModel.twoPages),
         EditorMenuItem.find => _openFind(),
-        EditorMenuItem.zoomBox => _toggleZoomBox(viewModel),
         EditorMenuItem.readAloud => _toggleReading(viewModel),
         EditorMenuItem.calculator => _openCalculator(),
-        EditorMenuItem.ruler => _toggleRuler(),
-        EditorMenuItem.laser => viewModel.switchTool(EditorTool.laser),
-        EditorMenuItem.drawWithFinger => viewModel.setDrawWithFinger(
-          !viewModel.drawWithFinger,
-        ),
+        EditorMenuItem.goToPage => unawaited(_goToPage(viewModel)),
         EditorMenuItem.addPage => _addPage(viewModel),
         EditorMenuItem.pageDesigns => _openPageDesigns(viewModel),
         EditorMenuItem.deletePage => _deletePage(viewModel),
         EditorMenuItem.paper => showPaperSheet(context, viewModel),
         EditorMenuItem.dayPages => _editDayPages(viewModel),
         EditorMenuItem.ownTabs => showOwnTabsSheet(context, viewModel),
-        EditorMenuItem.autoText => showAutoTextSheet(context, viewModel),
-        EditorMenuItem.drawingSettings => showDrawingSettings(
-          context,
-          viewModel,
-        ),
         EditorMenuItem.takePhoto => _takePhoto(viewModel),
         EditorMenuItem.scanPages => _scanPages(viewModel),
         EditorMenuItem.insertImage => _insertImages(viewModel),
@@ -678,8 +728,16 @@ class _EditorScreenState extends State<EditorScreen> {
         EditorMenuItem.feedback => unawaited(context.push(Routes.reportPath)),
       };
 
-  /// Does what the tool bar's [shortcut] does: undoes, redoes, or what
-  /// the same thing in the ⋮ menu does.
+  /// Shows the page the user types the number of.
+  Future<void> _goToPage(EditorViewModel viewModel) async {
+    final index = await showGoToPage(
+      context,
+      pageCount: viewModel.pages.length,
+    );
+    if (index != null) _scroller.currentState?.showPage(index);
+  }
+
+  /// Does what the tool bar's [shortcut] does.
   void _runShortcut(ToolBarShortcut shortcut, EditorViewModel viewModel) =>
       switch (shortcut) {
         ToolBarShortcut.undo => viewModel.undo(),
@@ -1778,6 +1836,8 @@ class _EditorScreenState extends State<EditorScreen> {
                 onQuickTouch: (touch) => _onQuickTouch(touch, viewModel),
                 onCurrentPageChanged: viewModel.setCurrentPage,
                 coveredTop: _findBarHeight,
+                // The page number's, which would hide a corner for good.
+                cornerRoom: kMinInteractiveDimension,
                 pageBuilder: (context, index) =>
                     _pageCanvas(viewModel, pages[index]),
                 overlayBuilder: _zoomBox == null && _ruler == null
@@ -1825,7 +1885,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
           if (viewModel.isRecording)
             Positioned(
-              top: 8,
+              top: 12,
               left: 12,
               child: IgnorePointer(
                 child: _RecordingTime(
@@ -1839,7 +1899,7 @@ class _EditorScreenState extends State<EditorScreen> {
           // page number keeps out of their way at the bottom.
           Positioned(
             top: viewModel.plannerHasTabs ? null : 0,
-            right: viewModel.plannerHasTabs ? null : 4,
+            right: viewModel.plannerHasTabs ? null : 12,
             bottom: viewModel.plannerHasTabs ? 0 : null,
             left: viewModel.plannerHasTabs ? 4 : null,
             child: Row(
@@ -1848,16 +1908,10 @@ class _EditorScreenState extends State<EditorScreen> {
                 // A phone's top bar has no room for it.
                 if (isPhone && _shared?.side != NotebookSide.second)
                   const StudyTimerButton(onlyWhenActive: true, floating: true),
-                IgnorePointer(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: FloatingPill(
-                      text: '${viewModel.currentPage + 1} / ${pages.length}',
-                      spoken:
-                          'Page ${viewModel.currentPage + 1} of '
-                          '${pages.length}',
-                    ),
-                  ),
+                PageNumber(
+                  page: viewModel.currentPage + 1,
+                  pageCount: pages.length,
+                  actions: _menuActions(viewModel),
                 ),
               ],
             ),
@@ -2455,60 +2509,12 @@ class _EditorScreenState extends State<EditorScreen> {
           onPressed: viewModel.canRedo ? viewModel.redo : null,
         ),
         EditorMenu(
-          isThere: (item) => switch (item) {
-            EditorMenuItem.webSearch => canEdit && searchInMenu,
-            EditorMenuItem.bookmarks => bookmarksInMenu,
-            EditorMenuItem.openAnother =>
-              SideBySide.maybeOf(context)?.onOpenAnother != null,
-            EditorMenuItem.showOther => shared?.onShowOther != null,
-            EditorMenuItem.swapSides =>
-              shared != null && shared.onShowOther == null,
-            EditorMenuItem.turnSides => shared?.onTurn != null,
-            EditorMenuItem.closeSide => shared != null,
-            EditorMenuItem.twoPages => _isWide(context),
-            EditorMenuItem.dayPages => viewModel.plannerIsDated,
-            EditorMenuItem.ownTabs => viewModel.plannerHasTabs,
-            EditorMenuItem.readAloud => _canRead(context),
-            _ => true,
-          },
-          canPick: (item) => switch (item) {
-            EditorMenuItem.study ||
-            EditorMenuItem.studyTimer ||
-            EditorMenuItem.webSearch ||
-            EditorMenuItem.bookmarks ||
-            EditorMenuItem.openAnother ||
-            EditorMenuItem.showOther ||
-            EditorMenuItem.swapSides ||
-            EditorMenuItem.turnSides ||
-            EditorMenuItem.closeSide ||
-            EditorMenuItem.twoPages ||
-            EditorMenuItem.drawWithFinger ||
-            EditorMenuItem.drawingSettings ||
-            EditorMenuItem.calculator ||
-            EditorMenuItem.feedback => true,
-            EditorMenuItem.find =>
-              canEdit && context.read<SearchRepository?>() != null,
-            EditorMenuItem.deletePage => canEdit && viewModel.pages.length > 1,
-            EditorMenuItem.recordings =>
-              canEdit &&
-                  viewModel.recordings.isNotEmpty &&
-                  !viewModel.isRecording,
-            EditorMenuItem.exportPdf ||
-            EditorMenuItem.sharePageImage => canEdit && !viewModel.isExporting,
-            _ => canEdit,
-          },
-          isOn: (item) => switch (item) {
-            EditorMenuItem.twoPages => viewModel.twoPages,
-            EditorMenuItem.drawWithFinger => viewModel.drawWithFinger,
-            EditorMenuItem.autoText => viewModel.textPreferences.auto,
-            EditorMenuItem.zoomBox => _zoomBox != null,
-            EditorMenuItem.ruler => _ruler != null,
-            EditorMenuItem.laser => viewModel.tool == EditorTool.laser,
-            EditorMenuItem.readAloud => _reading != null,
-            _ => null,
-          },
-          isStacked: shared?.isStacked ?? false,
-          onPicked: (item) => _onMenuItem(item, viewModel),
+          actions: _menuActions(
+            viewModel,
+            canEdit: canEdit,
+            searchInMenu: searchInMenu,
+            bookmarksInMenu: bookmarksInMenu,
+          ),
         ),
       ],
       bottom: above.isEmpty

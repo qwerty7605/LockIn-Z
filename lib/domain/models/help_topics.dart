@@ -32,8 +32,8 @@ const helpGroups = [
             'have them all.',
         'Each photo is cut out and made straight and white, and becomes a '
             'page you can write on.',
-        'To add pages to a notebook you have, open it, then ⋮ → *Pages* → '
-            '*Scan pages*.',
+        'To add pages to a notebook you have, open it, tap the page number, '
+            'such as 1 / 5, then *Scan pages*.',
       ], also: 'camera picture handout book whiteboard blackboard scanner'),
       HelpTopic('Put notebooks in folders', [
         'Tap + on the home screen, then *New folder*.',
@@ -46,9 +46,9 @@ const helpGroups = [
             'scanned pages and handwriting.',
         'In an open notebook, use ⋮ → *Find in notebook*. What it finds is '
             'marked in yellow, and the arrows go from one to the next.',
-        'Handwriting needs a download, once: in a notebook, tap ⋮ → *Writing '
-            'and drawing* → *Writing to text* and turn it on. You can turn it '
-            'off again afterwards.',
+        'Handwriting needs a download, once: in a notebook, tap + at the end '
+            'of the toolbar, then *Settings* → *Writing to text*, and turn it '
+            'on. You can turn it off again afterwards.',
       ], also: 'search look words lost missing'),
       HelpTopic('Give a notebook a label, a cover or a pin', [
         'Tap ⋮ on its card, then *Labels*, *Change cover* or *Pin to '
@@ -92,8 +92,8 @@ const helpGroups = [
       HelpTopic('Write with a pen or with a finger', [
         'Pick a tool in the toolbar and write. Two fingers scroll and zoom.',
         "Once you've used a pen, fingers only scroll, so your hand can rest on "
-            'the page. To write with a finger again: ⋮ → *Writing and drawing* '
-            '→ *Draw with finger*.',
+            'the page. To write with a finger again, tap the hand on the '
+            'toolbar, which is *Scroll with finger*.',
       ], also: 'stylus palm hand touch draw scroll zoom'),
       HelpTopic(
         "Change a pen's color, size or kind",
@@ -116,8 +116,8 @@ const helpGroups = [
         'Tap the arrows above the page. Or tap the page with two fingers '
             'to undo, and with three to redo.',
         'Undo still works after you close the notebook.',
-        'What these touches do can be changed: ⋮ → *Writing and drawing* → '
-            '*Drawing settings*, under *Quick touches*.',
+        'What these touches do can be changed: + at the end of the toolbar, '
+            'then *Settings*, under *Quick touches*.',
       ], also: 'back mistake gesture fingers tap swipe'),
       HelpTopic('Draw straight lines and neat shapes', [
         'Draw a line, circle, box or triangle, and hold still at the end '
@@ -131,23 +131,24 @@ const helpGroups = [
             'more. After copying, you can paste it in other notebooks too.',
       ], also: 'select paste bigger smaller rotate drag duplicate'),
       HelpTopic('Write small on a phone', [
-        'Tap ⋮ → *Writing and drawing* → *Zoom box*. What you write big in the '
-            'box comes out small and neat on the page.',
+        'Tap + at the end of the toolbar, then *Zoom box*. Its button is on '
+            'the toolbar now: tap that. What you write big in the box comes '
+            'out small and neat on the page.',
         'Drag the frame on the page to write somewhere else. When you '
             'write in the shaded part at the end, the box moves on by '
             'itself.',
       ], also: 'tiny neat magnify zoom handwriting'),
       HelpTopic('Draw straight with the ruler', [
-        'Tap ⋮ → *Writing and drawing* → *Ruler*. Nothing you draw goes '
-            'through it: lines that come to it run straight along its edge. '
-            'The marks are centimeters on the page.',
+        'Tap + at the end of the toolbar, then *Ruler*. Its button is on the '
+            'toolbar now: tap that to show the ruler, and again to put it '
+            'away.',
+        'Nothing you draw goes through it: lines that come to it run straight '
+            'along its edge. The marks are centimeters on the page.',
         'Drag the ruler with one finger to move it, and turn it with two, to '
             'any degree. For an exact angle, tap the number on it and slide '
             'the dial, one degree at a time.',
         'If you draw with your finger, start beside the ruler or on its '
             'marks. A finger on its middle moves it.',
-        'Tap the × on it to put it away. To have its button on the toolbar, '
-            'tap + at the end of the toolbar, then *Ruler*.',
       ], also: 'straight line measure angle degrees centimeters protractor'),
       HelpTopic(
         'Make words bold, or lists with checkboxes',
@@ -179,9 +180,9 @@ const helpGroups = [
         'In an exported PDF, a tap on it opens the note in most PDF apps.',
       ], also: 'comment annotation annotate pdf remark post-it memo'),
       HelpTopic('Make a contents page', [
-        'Tap ⋮ → *Pages* → *Contents page*. It lists your bookmarks, and the '
-            'titles and headings you typed, on a page at the start. A tap on '
-            'one goes to its page.',
+        'Tap the page number, such as 1 / 5, then *Contents page*. It lists '
+            'your bookmarks, and the titles and headings you typed, on a page '
+            'at the start. A tap on one goes to its page.',
         'Tap it again after you add or move pages, and the list is made '
             'anew. What you wrote on that page yourself stays.',
       ], also: 'table of contents index headings chapters list toc outline'),
@@ -211,9 +212,9 @@ const helpGroups = [
             'instead: *Open link* and *Remove link* are in the bar then.',
       ], also: 'jump hyperlink connect index table of contents go to page'),
       HelpTopic('Have your notes read aloud', [
-        'In a notebook, tap ⋮ → *Read aloud*. It reads from the page in view '
-            "on: PDFs, typed text, handwriting and the words in pictures. A "
-            'summary has *Read aloud* at its top.',
+        'In a notebook, tap ⋮ → *Study tools* → *Read aloud*. It reads from '
+            'the page in view on: PDFs, typed text, handwriting and the words '
+            'in pictures. A summary has *Read aloud* at its top.',
         'The bar at the bottom pauses, goes back or on a sentence, and changes '
             'the speed and the voice. The × stops it. It goes on with the '
             'screen off, with Pause and Stop in the notification.',
@@ -239,12 +240,11 @@ const helpGroups = [
         'The AI can make mistakes. Check what matters against your notes.',
       ], also: 'mistake false offensive flag complain wrong answer'),
       HelpTopic('Point something out with the laser', [
-        'Tap ⋮ → *Writing and drawing* → *Laser pointer* and draw on the page. '
-            'The lines fade by themselves and are never saved, so you can '
-            'explain something to classmates without marking your notes.',
-        'Pick another tool, or tap ⋮ → *Writing and drawing* → *Laser pointer* '
-            'again, to go on writing. + at the end of the toolbar puts it on '
-            'the toolbar for good.',
+        'Tap + at the end of the toolbar, then *Laser pointer*. Its button is '
+            'on the toolbar now: tap that and draw on the page.',
+        'The lines fade by themselves and are never saved, so you can '
+            'explain something to classmates without marking your notes. Pick '
+            'another tool to go on writing.',
       ], also: 'present presentation show teach red light fade'),
       HelpTopic('Type instead of writing', [
         'Pick *Text* in the toolbar and tap the page. To change it later, '
@@ -252,8 +252,8 @@ const helpGroups = [
       ], also: 'keyboard typing text box letters font'),
       HelpTopic('Turn handwriting into text', [
         'Draw around it with the *Lasso*, then tap *Convert to text*.',
-        'To have it done while you write, tap ⋮ → *Writing and drawing* → '
-            '*Writing to text*.',
+        'To have it done while you write, tap *Writing to text* in the '
+            "pen's options: tap the pen, then tap it again.",
         "It needs internet once, for a download. Math isn't read.",
       ], also: 'convert recognize type language'),
       HelpTopic('Hide answers to learn them by heart', [
@@ -281,8 +281,8 @@ const helpGroups = [
             'the second go back to the first.',
       ], also: 'split more tools room another bar'),
       HelpTopic('Use the button on your pen', [
-        'Tap ⋮ → *Writing and drawing* → *Drawing settings*, then *Pen '
-            'button*: pick the tool you get while you hold it.',
+        'Tap + at the end of the toolbar, then *Settings*. Under *Pen button*, '
+            'pick the tool you get while you hold it.',
       ], also: 'stylus side s pen'),
     ],
   ),
@@ -292,18 +292,22 @@ const helpGroups = [
     'Adding pages, paper, photos, stickers, two notebooks at once',
     [
       HelpTopic('Add, move or delete pages', [
-        "⋮ → *Pages* → *Add page* puts one after the page you're on.",
-        '⋮ → *Pages* → *All pages* shows them all. Hold a page and drag it to '
-            'move it, or tap *Pick pages* to delete some.',
-      ], also: 'new reorder order remove overview'),
+        'Tap the page number at the top right, such as 1 / 5. *Add page* puts '
+            "one after the page you're on.",
+        '*All pages* there shows them all. Hold a page and drag it to move '
+            'it, or tap *Pick pages* to delete some.',
+        '*Go to page* takes you to the page you type the number of.',
+      ], also: 'new reorder order remove overview jump number'),
       HelpTopic('Change the paper', [
-        'Tap ⋮ → *Pages* → *Paper*: lined, grid, dotted, Cornell notes, '
-            'checklists and more, with the spacing and colors you like.',
+        'Tap the page number, such as 1 / 5, then *Paper*: lined, grid, '
+            'dotted, Cornell notes, checklists and more, with the spacing and '
+            'colors you like.',
         '*Use on all pages* changes the whole notebook.',
       ], also: 'lines background template squares music color ruled'),
       HelpTopic('Use a page again as a design', [
-        'Tap ⋮ → *Pages* → *Page designs*, then *Save this page as a design*. '
-            'From then on, a tap there adds a page like it, in any notebook.',
+        'Tap the page number, such as 1 / 5, then *Page designs* and *Save '
+            'this page as a design*. From then on, a tap there adds a page '
+            'like it, in any notebook.',
       ], also: 'template layout copy page'),
       HelpTopic('Put a picture on a page', [
         'Tap ⋮ → *Add to page* → *Insert image* or *Take a photo*, or *Paste* '
@@ -351,7 +355,7 @@ const helpGroups = [
     'Summaries, flashcards, quizzes, recording, the timer, friends',
     [
       HelpTopic('Get a summary, flashcards or a quiz from your notes', [
-        'Open the notebook, then tap ⋮ → *Study guide*.',
+        'Open the notebook, then tap ⋮ → *Study tools* → *Study guide*.',
         'The AI reads your typing, handwriting, PDFs, scanned pages and '
             'photos of printed pages. It needs internet.',
         "Your notes' words are sent to OpenAI for this. Photos themselves are "
@@ -388,8 +392,9 @@ const helpGroups = [
         'Listen to it with ⋮ → *Recordings*.',
       ], also: 'voice audio lecture sound listen play microphone recorder'),
       HelpTopic('Work something out', [
-        'Tap ⋮ in a notebook, or ☰, then *Calculator*. *More* has roots, '
-            'angles and logarithms.',
+        'In a notebook, tap ⋮ → *Study tools* → *Calculator*. Anywhere else, '
+            'tap ☰, then *Calculator*. *More* has roots, angles and '
+            'logarithms.',
         'It stays over your notes while you write. Drag it by its top, and '
             'make it bigger or smaller at its bottom right corner.',
         'In a notebook, the button with a page puts the sum and its result '
@@ -569,8 +574,8 @@ const helpGroups = [
       ),
       HelpTopic('My finger only scrolls, and no longer writes', [
         'That is so your hand can rest on the page while a pen writes. To '
-            'write with a finger again, tap ⋮ → *Writing and drawing* → *Draw '
-            'with finger*.',
+            'write with a finger again, tap the hand on the toolbar, which is '
+            '*Scroll with finger*.',
       ], also: 'draw touch stuck cant'),
       HelpTopic('A recording has no sound', [
         'Another app was using the microphone, such as a video call. Only '

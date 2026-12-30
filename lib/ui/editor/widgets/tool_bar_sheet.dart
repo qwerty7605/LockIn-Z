@@ -12,6 +12,7 @@ import '../../core/layout/window_size.dart';
 import '../../core/readable_color.dart';
 import '../../core/sheet.dart';
 import '../view_models/editor_view_model.dart';
+import 'drawing_settings.dart';
 import 'tool_bar.dart';
 
 extension on ToolBarPlace {
@@ -79,15 +80,24 @@ const _groups = <String, List<ToolBarButton>>{
   ],
 };
 
-/// The two pages of the sheet.
-enum _Page { add, arrange }
+/// The pages of the sheet.
+enum _Page {
+  add('Add tools'),
+  arrange('Arrange'),
+  settings('Settings');
+
+  const _Page(this.label);
+
+  final String label;
+}
 
 /// Opens what can go on the tool bar [which], to put there or take off with a
 /// tap. Its second page has where the bar is, the order of what's on it, and
-/// whether there's a second bar. The first one is at [usualPlace] until the
-/// user picks another. [wideBar] is whether the screen has room for a long
-/// bar along its top or bottom, as tablets do, and [canAdd] whether a
-/// shortcut works on this device. Changes show at once.
+/// whether there's a second bar, and its last one how the tools write and
+/// draw. The first bar is at [usualPlace] until the user picks another.
+/// [wideBar] is whether the screen has room for a long bar along its top or
+/// bottom, as tablets do, and [canAdd] whether a shortcut works on this
+/// device. Changes show at once.
 Future<void> showToolBarSheet(
   BuildContext context,
   EditorViewModel viewModel, {
@@ -175,7 +185,7 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    // As high for both pages, so what's under the finger stays there.
+    // As high for all pages, so what's under the finger stays there.
     height: math.min(
       _mostHeight,
       MediaQuery.sizeOf(context).height * _mostOfScreen,
@@ -192,7 +202,7 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
         Padding(
           padding: const EdgeInsets.fromLTRB(sheetMargin, 4, sheetMargin, 8),
           child: ChoiceBar(
-            choices: const {_Page.add: 'Add tools', _Page.arrange: 'Arrange'},
+            choices: {for (final page in _Page.values) page: page.label},
             picked: _page,
             onPicked: (page) => setState(() => _page = page),
           ),
@@ -201,6 +211,7 @@ class _ToolBarSheetState extends State<_ToolBarSheet> {
           child: switch (_page) {
             _Page.add => _addPage(context),
             _Page.arrange => _arrangePage(context),
+            _Page.settings => DrawingSettings(viewModel: widget.viewModel),
           },
         ),
       ],

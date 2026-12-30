@@ -38,6 +38,7 @@ class PageScroller extends StatefulWidget {
     this.pens,
     this.overlayBuilder,
     this.coveredTop = 0,
+    this.cornerRoom = 0,
   });
 
   /// Each page's width over its height.
@@ -87,6 +88,10 @@ class PageScroller extends StatefulWidget {
   /// How much of the view's top something lies over, such as the find bar.
   /// The first page can be scrolled down below it.
   final double coveredTop;
+
+  /// How much further the first page can be pulled down and the last one up,
+  /// to get their corners out from under what floats in one of the view's.
+  final double cornerRoom;
 
   @override
   State<PageScroller> createState() => PageScrollerState();
@@ -474,7 +479,10 @@ class PageScrollerState extends State<PageScroller>
           : offset.dx.clamp(0.0, width - _viewport.width),
       height <= room
           ? (height - room) / 2 - _covered
-          : offset.dy.clamp(-_covered, height - _viewport.height),
+          : offset.dy.clamp(
+              -math.max(_covered, widget.cornerRoom),
+              height - _viewport.height + widget.cornerRoom,
+            ),
     );
   }
 
