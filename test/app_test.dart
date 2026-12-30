@@ -24,6 +24,7 @@ import 'helpers/app.dart';
 import 'helpers/database.dart';
 import 'helpers/drive.dart';
 import 'helpers/files.dart';
+import 'helpers/guide.dart';
 import 'helpers/hostile_notebook.dart';
 import 'helpers/phone_lock.dart';
 import 'helpers/photos.dart';
@@ -521,9 +522,14 @@ void main() {
       await readFilesUntil(tester, () async => question.evaluate().isNotEmpty);
       await tester.pumpAndSettle();
       expect(await notebooks.hasAny(), isFalse);
+      expect(litByGuide(tester), isNull);
       await leaveDrive(tester);
       await tester.pumpAndSettle();
 
+      // Only now is the user shown around.
+      expect(litByGuide(tester), isNotNull);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Getting started'));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, 'Getting started'), findsOneWidget);

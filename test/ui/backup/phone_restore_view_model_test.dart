@@ -8,6 +8,7 @@ import 'package:lockin_z/data/repositories/pdf_repository.dart';
 import 'package:lockin_z/data/repositories/planner_repository.dart';
 import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/reminder_repository.dart';
+import 'package:lockin_z/domain/models/guide_part.dart';
 import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/search_engine.dart';
@@ -102,6 +103,7 @@ void main() {
     await before.backUp();
 
     final after = install();
+    await after.settings.startGuide();
     final viewModel = await open(after);
     expect(viewModel.problem, isNull);
     expect(viewModel.backups, hasLength(1));
@@ -123,6 +125,8 @@ void main() {
     expect(await after.settings.searchEngine(), SearchEngine.bing);
     // Alarms ring without opening the planner first.
     expect(alarms.ringing.single.title, 'Class: Biology');
+    // Whoever has a backup needs nobody to show them around.
+    expect(await after.settings.takeGuidePart(GuidePart.home), isFalse);
   });
 
   test('goes back to another day', () async {

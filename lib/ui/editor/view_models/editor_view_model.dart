@@ -40,6 +40,7 @@ import '../../../data/services/phone_region.dart';
 import '../../../data/services/voice_player.dart';
 import '../../../domain/models/color_preferences.dart';
 import '../../../domain/models/image_drop.dart';
+import '../../../domain/models/guide_part.dart';
 import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_page.dart';
@@ -359,6 +360,17 @@ class EditorViewModel extends ChangeNotifier {
   /// The notebooks a planner entry can be linked to.
   Future<List<Notebook>> notebooksToLink() =>
       _notebookRepository.watchNotebooks().first;
+
+  /// Whether to show the user around a notebook's screen now, as when it's
+  /// the first one they open. True once.
+  Future<bool> takeGuide() async {
+    try {
+      return await _settings.takeGuidePart(GuidePart.notebook);
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return false;
+    }
+  }
 
   /// Whether new reminders ring, as the user wants and this device can.
   Future<bool> newRemindersRing() async => switch (_reminderRepository) {

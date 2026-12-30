@@ -289,8 +289,10 @@ GoRouter createRouter() => GoRouter(
         GoRoute(
           path: Routes.help,
           builder: (context, state) => ChangeNotifierProvider(
-            create: (context) =>
-                HelpViewModel(problemRepository: context.read()),
+            create: (context) => HelpViewModel(
+              settingsRepository: context.read(),
+              problemRepository: context.read(),
+            ),
             child: const HelpScreen(),
           ),
         ),

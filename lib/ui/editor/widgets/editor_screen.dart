@@ -30,6 +30,7 @@ import '../../core/ask.dart';
 import '../../core/clock_text.dart';
 import '../../core/floating_pill.dart';
 import '../../core/floating_window.dart';
+import '../../core/guide.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/measured.dart';
 import '../../core/picture_files.dart';
@@ -66,6 +67,7 @@ import 'drawing_tool_parts.dart';
 import 'drawn_along_label.dart';
 import 'own_tabs_sheet.dart';
 import 'bookmarks_sheet.dart';
+import 'editor_guide.dart';
 import 'editor_menu.dart';
 import 'floating_tool_bar.dart';
 import 'options_card.dart';
@@ -184,6 +186,9 @@ class _EditorScreenState extends State<EditorScreen> {
   bool get _browserCovers =>
       _shared != null || WindowSize.of(context) == WindowSize.compact;
 
+  /// Where the things are that the guide lights.
+  final _spots = GuideSpots();
+
   /// Whether [EditorScreen.initialPage] still needs showing.
   late bool _initialPageWaiting = widget.initialPage != null;
 
@@ -237,6 +242,7 @@ class _EditorScreenState extends State<EditorScreen> {
       viewModel.ready.then((_) {
         if (viewModel.leavesOutPdf) unawaited(_offerLeftOutPdf(viewModel));
         unawaited(_continueScan(viewModel));
+        unawaited(_showAround(viewModel));
         return _addLostPhoto(viewModel);
       }),
     );
@@ -255,6 +261,21 @@ class _EditorScreenState extends State<EditorScreen> {
   static int _roomForMore(BuildContext context, EditorViewModel viewModel) =>
       (_topWidth(context) - kToolbarHeight) ~/ kMinInteractiveDimension -
       (viewModel.isRecording ? 5 : 4);
+
+  /// Shows the user around, if this is the first notebook they open or Help
+  /// was asked to.
+  Future<void> _showAround(EditorViewModel viewModel) async {
+    if (!mounted || _shared != null) return;
+    await showGuide(
+      context,
+      spots: _spots,
+      steps: editorGuide(
+        isPlanner: viewModel.isPlanner,
+        webIsInMenu: _roomForMore(context, viewModel) < 2,
+      ),
+      take: viewModel.takeGuide,
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -1979,10 +2000,13 @@ class _EditorScreenState extends State<EditorScreen> {
                 // A phone's top bar has no room for it.
                 if (isPhone && _shared?.side != NotebookSide.second)
                   const StudyTimerButton(onlyWhenActive: true, floating: true),
-                PageNumber(
-                  page: viewModel.currentPage + 1,
-                  pageCount: pages.length,
-                  actions: _menuActions(viewModel),
+                GuideSpot(
+                  EditorSpot.pageNumber,
+                  child: PageNumber(
+                    page: viewModel.currentPage + 1,
+                    pageCount: pages.length,
+                    actions: _menuActions(viewModel),
+                  ),
                 ),
               ],
             ),
@@ -2586,77 +2610,85 @@ class _EditorScreenState extends State<EditorScreen> {
       actions: [
         if (!isPhone && shared?.side != NotebookSide.second)
           const StudyTimerButton(onlyWhenActive: true),
-        if (canEdit && !searchInMenu)
-          NamedButton(
-            label: showBrowser ? 'Close web search' : 'Web search',
-            name: 'Web',
-            picked: showBrowser,
-            icon: const Icon(LucideIcons.globe),
-            onPressed: _toggleBrowser,
-          ),
-        // On phones it's in the menu, and can go on the tool bar.
-        if (!isPhone)
-          if (SideBySide.maybeOf(context)?.onOpenAnother case final open?)
-            NamedButton(
-              label: ToolBarShortcut.openAnother.label,
-              name: ToolBarShortcut.openAnother.shortLabel,
-              icon: const Icon(LucideIcons.columns2),
-              onPressed: open,
-            ),
-        if (canEdit && viewModel.isRecording) ...[
-          viewModel.isRecordingPaused
-              ? NamedButton(
-                  label: 'Resume recording',
-                  name: 'Resume',
-                  icon: const Icon(LucideIcons.mic),
-                  onPressed: () => _resumeRecording(viewModel),
-                )
-              : NamedButton(
-                  label: 'Pause recording',
-                  name: 'Pause',
-                  icon: const Icon(Icons.pause),
-                  onPressed: () => _pauseRecording(viewModel),
+        GuideSpot(
+          EditorSpot.top,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (canEdit && !searchInMenu)
+                NamedButton(
+                  label: showBrowser ? 'Close web search' : 'Web search',
+                  name: 'Web',
+                  picked: showBrowser,
+                  icon: const Icon(LucideIcons.globe),
+                  onPressed: _toggleBrowser,
                 ),
-          NamedButton(
-            label: 'Stop recording',
-            name: 'Stop',
-            icon: Icon(
-              Icons.stop_circle,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: () => _stopRecording(viewModel),
-          ),
-        ] else if (canEdit)
-          NamedButton(
-            label: 'Record',
-            icon: const Icon(LucideIcons.mic),
-            onPressed: () => _startRecording(viewModel),
-          ),
-        if (!bookmarksInMenu)
-          NamedButton(
-            label: 'Bookmarks',
-            name: 'Bookmark',
-            picked: viewModel.bookmarkOf(viewModel.currentPage) != null,
-            icon: const Icon(LucideIcons.bookmark),
-            pickedIcon: const Icon(LucideIcons.bookmarkCheck),
-            onPressed: () => _showBookmarks(viewModel),
-          ),
-        NamedButton(
-          label: 'Undo',
-          icon: const Icon(LucideIcons.undo2),
-          onPressed: viewModel.canUndo ? viewModel.undo : null,
-        ),
-        NamedButton(
-          label: 'Redo',
-          icon: const Icon(LucideIcons.redo2),
-          onPressed: viewModel.canRedo ? viewModel.redo : null,
-        ),
-        EditorMenu(
-          actions: _menuActions(
-            viewModel,
-            canEdit: canEdit,
-            searchInMenu: searchInMenu,
-            bookmarksInMenu: bookmarksInMenu,
+              // On phones it's in the menu, and can go on the tool bar.
+              if (!isPhone)
+                if (SideBySide.maybeOf(context)?.onOpenAnother case final open?)
+                  NamedButton(
+                    label: ToolBarShortcut.openAnother.label,
+                    name: ToolBarShortcut.openAnother.shortLabel,
+                    icon: const Icon(LucideIcons.columns2),
+                    onPressed: open,
+                  ),
+              if (canEdit && viewModel.isRecording) ...[
+                viewModel.isRecordingPaused
+                    ? NamedButton(
+                        label: 'Resume recording',
+                        name: 'Resume',
+                        icon: const Icon(LucideIcons.mic),
+                        onPressed: () => _resumeRecording(viewModel),
+                      )
+                    : NamedButton(
+                        label: 'Pause recording',
+                        name: 'Pause',
+                        icon: const Icon(Icons.pause),
+                        onPressed: () => _pauseRecording(viewModel),
+                      ),
+                NamedButton(
+                  label: 'Stop recording',
+                  name: 'Stop',
+                  icon: Icon(
+                    Icons.stop_circle,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  onPressed: () => _stopRecording(viewModel),
+                ),
+              ] else if (canEdit)
+                NamedButton(
+                  label: 'Record',
+                  icon: const Icon(LucideIcons.mic),
+                  onPressed: () => _startRecording(viewModel),
+                ),
+              if (!bookmarksInMenu)
+                NamedButton(
+                  label: 'Bookmarks',
+                  name: 'Bookmark',
+                  picked: viewModel.bookmarkOf(viewModel.currentPage) != null,
+                  icon: const Icon(LucideIcons.bookmark),
+                  pickedIcon: const Icon(LucideIcons.bookmarkCheck),
+                  onPressed: () => _showBookmarks(viewModel),
+                ),
+              NamedButton(
+                label: 'Undo',
+                icon: const Icon(LucideIcons.undo2),
+                onPressed: viewModel.canUndo ? viewModel.undo : null,
+              ),
+              NamedButton(
+                label: 'Redo',
+                icon: const Icon(LucideIcons.redo2),
+                onPressed: viewModel.canRedo ? viewModel.redo : null,
+              ),
+              EditorMenu(
+                actions: _menuActions(
+                  viewModel,
+                  canEdit: canEdit,
+                  searchInMenu: searchInMenu,
+                  bookmarksInMenu: bookmarksInMenu,
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -2734,14 +2766,17 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
             ),
     );
-    return IconNames(
-      areShown: viewModel.iconNames,
-      // For the top bar, with the longest name there can be in it, so that
-      // recording doesn't change the others. Toolbars have their own.
-      child: EvenNames(
-        names: const ['Bookmark'],
-        width: NamedButton.size,
-        child: screen,
+    return GuideScope(
+      spots: _spots,
+      child: IconNames(
+        areShown: viewModel.iconNames,
+        // For the top bar, with the longest name there can be in it, so that
+        // recording doesn't change the others. Toolbars have their own.
+        child: EvenNames(
+          names: const ['Bookmark'],
+          width: NamedButton.size,
+          child: screen,
+        ),
       ),
     );
   }

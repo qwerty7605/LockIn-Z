@@ -1,12 +1,16 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/problem_repository.dart';
+import '../../../data/repositories/settings_repository.dart';
 import '../../../domain/models/help_topic.dart';
 import '../../../domain/models/help_topics.dart';
 
 /// Finds the help on what the user looks for.
 class HelpViewModel extends ChangeNotifier {
-  HelpViewModel({required ProblemRepository problemRepository}) {
+  HelpViewModel({
+    required this._settingsRepository,
+    required ProblemRepository problemRepository,
+  }) {
     problemRepository.appVersion().then((version) {
       if (_isDisposed) return;
       _appVersion = version;
@@ -14,6 +18,7 @@ class HelpViewModel extends ChangeNotifier {
     });
   }
 
+  final SettingsRepository _settingsRepository;
   String _query = '';
   List<HelpTopic> _found = const [];
   String? _appVersion;
@@ -34,6 +39,10 @@ class HelpViewModel extends ChangeNotifier {
     _found = findHelp(helpGroups, query);
     notifyListeners();
   }
+
+  /// Has the guide that new people see show again, once the home screen is
+  /// in front, and in the next notebook that opens.
+  Future<void> startGuide() => _settingsRepository.startGuide();
 
   @override
   void dispose() {

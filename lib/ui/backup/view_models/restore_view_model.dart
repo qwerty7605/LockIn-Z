@@ -207,6 +207,8 @@ abstract class RestoreViewModel<P extends Object> extends ChangeNotifier {
         );
         _reminderRepository.moveOn(_plannerRepository, restored: true);
       }
+      // Whoever made this knows the app.
+      await _settingsRepository.endGuide();
       return restored;
     } finally {
       // Replaced notebooks leave their files behind.

@@ -45,9 +45,18 @@ class HelpScreen extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: _SearchBox(onChanged: viewModel.search),
                 ),
-                if (!viewModel.isSearching)
-                  for (final group in helpGroups) _Group(group)
-                else if (viewModel.found.isEmpty)
+                if (!viewModel.isSearching) ...[
+                  ListTile(
+                    leading: const Icon(LucideIcons.lightbulb),
+                    title: const Text('Show me around'),
+                    subtitle: const Text(
+                      'What the buttons on the home screen and in a notebook '
+                      'are for',
+                    ),
+                    onTap: () => _showAround(context),
+                  ),
+                  for (final group in helpGroups) _Group(group),
+                ] else if (viewModel.found.isEmpty)
                   const ListTile(
                     title: Text('Nothing found'),
                     subtitle: Text('Try another word, such as "alarm".'),
@@ -234,6 +243,11 @@ Future<void> showHelpTopic(BuildContext context, HelpTopic topic) {
         if (id != null) unawaited(router.push(Routes.notebook(id)));
       }
 
+      void openGuide() {
+        Navigator.pop(context);
+        unawaited(_showAround(screen));
+      }
+
       return SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(24, 0, 24, 16 + coveredBottom(context)),
         child: Column(
@@ -258,6 +272,7 @@ Future<void> showHelpTopic(BuildContext context, HelpTopic topic) {
                   FilledButton.tonal(
                     onPressed: switch (_pathOf(place)) {
                       final path? => () => open(path),
+                      null when place == HelpPlace.guide => openGuide,
                       null => openPractice,
                     },
                     child: Text('Open ${place.label}'),
@@ -275,7 +290,19 @@ Future<void> showHelpTopic(BuildContext context, HelpTopic topic) {
   );
 }
 
-/// Null for the notebook to try things in, which may have to be made first.
+/// Leaves help for the home screen, where the guide starts.
+Future<void> _showAround(BuildContext context) async {
+  closeKeyboard();
+  final router = GoRouter.of(context);
+  final viewModel = context.read<HelpViewModel>();
+  await tryOrTell(context, () async {
+    await viewModel.startGuide();
+    router.go(Routes.notebooks);
+  }, "Couldn't start the guide.");
+}
+
+/// Null for what isn't a page: the notebook to try things in, which may have
+/// to be made first, and the guide.
 String? _pathOf(HelpPlace place) => switch (place) {
   HelpPlace.planner => Routes.plannerPath,
   HelpPlace.schedule => Routes.schedulePath,
@@ -286,7 +313,7 @@ String? _pathOf(HelpPlace place) => switch (place) {
   HelpPlace.look => Routes.lookPath,
   HelpPlace.backup => Routes.backupPath,
   HelpPlace.storage => Routes.storagePath,
-  HelpPlace.practice => null,
+  HelpPlace.practice || HelpPlace.guide => null,
 };
 
 /// A paragraph of help, with the names between stars in bold.

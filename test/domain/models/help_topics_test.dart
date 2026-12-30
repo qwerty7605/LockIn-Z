@@ -90,6 +90,8 @@ void main() {
     for (final place in HelpPlace.values) {
       if (place == HelpPlace.practice) {
         expect(place.label, PracticeNotebook.title);
+      } else if (place == HelpPlace.guide) {
+        expect(place.label, 'the guide');
       } else {
         expect(menu, contains("'${place.label}'"));
       }

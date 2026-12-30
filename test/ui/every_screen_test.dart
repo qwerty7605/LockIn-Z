@@ -75,6 +75,7 @@ import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/editor/widgets/page_scroller.dart';
 import 'package:lockin_z/ui/editor/widgets/zoom_box.dart';
 import 'package:lockin_z/ui/editor/widgets/zoom_frame.dart';
+import 'package:lockin_z/ui/notebooks/widgets/notebook_card.dart';
 import 'package:lockin_z/ui/schedule/view_models/schedule_view_model.dart';
 import 'package:lockin_z/ui/schedule/widgets/picture_tab.dart';
 import 'package:lockin_z/ui/straighten/widgets/straighten_screen.dart';
@@ -1453,6 +1454,17 @@ class _Walk {
     await wait();
   }
 
+  /// Everything the guide shows, to the one that starts with [until].
+  Future<void> _guide(String what, {required String until}) async {
+    for (var i = 1; ; i++) {
+      await see('$what $i');
+      if (find.text('Done').evaluate().isNotEmpty) break;
+      await tap(find.text('Next'));
+    }
+    expect(find.textContaining(until), findsOneWidget);
+    await tap(find.text('Done'));
+  }
+
   /// Help, and a report with all there can be in it.
   Future<void> _help() async {
     await go(Routes.helpPath);
@@ -1494,6 +1506,11 @@ class _Walk {
         .read<NotebookRepository>();
     await whileAppRuns(tester, () => notebooks.deleteNotebook(practice));
 
+    await go(Routes.helpPath);
+    await tap(find.text('Show me around'));
+    await _guide('guide', until: 'Your notebooks are here');
+    await tap(find.byType(NotebookCard).first);
+    await _guide('guide, notebook', until: 'The three dots');
     await go(Routes.reportPath);
     await see('report');
     await go(Routes.notebooks);

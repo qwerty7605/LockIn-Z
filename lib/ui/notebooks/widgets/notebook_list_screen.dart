@@ -11,6 +11,7 @@ import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/notebook_file.dart';
 import '../../../routing/routes.dart';
+import '../../core/guide.dart';
 import '../../core/keyboard.dart';
 import '../../core/scan_reading_progress.dart';
 import '../../core/screen_title.dart';
@@ -28,6 +29,7 @@ import 'app_menu.dart';
 import 'cover_sheet.dart';
 import 'drag_to_folder.dart';
 import 'folder_widgets.dart';
+import 'home_guide.dart';
 import 'import_files.dart';
 import 'new_notebook_sheet.dart';
 import 'notebook_card.dart';
@@ -59,14 +61,26 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   final _scaffold = GlobalKey<ScaffoldState>();
   bool _isMenuOpen = false;
 
+  /// Where the things are that the guide lights, and whether it has to wait:
+  /// for the first questions, or because it shows already.
+  final _spots = GuideSpots();
+  bool _guideWaits = true;
+
   @override
   void initState() {
     super.initState();
-    _viewModel.addListener(_openWaitingFiles);
+    _viewModel
+      ..addListener(_openWaitingFiles)
+      ..addListener(_showAround);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      // The app may have been opened with a file.
-      await _openWaitingFiles();
-      await _askFirstQuestions();
+      try {
+        // The app may have been opened with a file.
+        await _openWaitingFiles();
+        await _askFirstQuestions();
+      } finally {
+        _guideWaits = false;
+      }
+      await _showAround();
     });
     _lifecycle = AppLifecycleListener(onPause: _viewModel.appPaused);
   }
@@ -75,7 +89,9 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   void dispose() {
     _lifecycle.dispose();
     _search.dispose();
-    _viewModel.removeListener(_openWaitingFiles);
+    _viewModel
+      ..removeListener(_openWaitingFiles)
+      ..removeListener(_showAround);
     super.dispose();
   }
 
@@ -133,6 +149,36 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
     if (isOnTop()) await _viewModel.addPracticeNotebook();
   }
 
+  /// Shows the user around when the app is new, or when Help was asked to,
+  /// once there's nothing in front of the list.
+  Future<void> _showAround() async {
+    if (_guideWaits || !_viewModel.isGuideDue || !mounted) return;
+    if (_isMenuOpen || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    _guideWaits = true;
+    try {
+      final practice = await _viewModel.practiceNotebookId();
+      if (!mounted) return;
+      Notebook? lit() => _viewModel.shownNotebooks.firstOrNull;
+      final sawAll = await showGuide(
+        context,
+        spots: _spots,
+        steps: homeGuide(
+          // It may not be in the list yet.
+          isPractice: practice != null && (lit()?.id ?? practice) == practice,
+          openNotebook: () {
+            if (lit() case final notebook? when mounted) {
+              _open(context, Routes.notebook(notebook.id));
+            }
+          },
+        ),
+        take: _viewModel.takeGuide,
+      );
+      if (sawAll == false) await _viewModel.skipGuide();
+    } finally {
+      _guideWaits = false;
+    }
+  }
+
   /// Opens [path] over the list, and waits until the list is in front again.
   /// Waiting for [GoRouter.push] isn't enough: it never ends for pages left
   /// with [GoRouter.go], such as the question about Google Drive.
@@ -154,7 +200,14 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => WhileOnScreen(
+    onChanged: (isOnScreen) {
+      if (isOnScreen) unawaited(_showAround());
+    },
+    child: GuideScope(spots: _spots, child: _screen(context)),
+  );
+
+  Widget _screen(BuildContext context) {
     final viewModel = context.watch<NotebookListViewModel>();
     final isPhone = WindowSize.of(context) == WindowSize.compact;
     final folder = viewModel.folder;
@@ -263,12 +316,17 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                         icon: const Icon(LucideIcons.arrowLeft),
                       )
                     : Builder(
-                        builder: (context) => IconButton(
-                          tooltip: 'Menu',
-                          icon: const Icon(LucideIcons.menu),
-                          onPressed: viewModel.isImporting
-                              ? null
-                              : Scaffold.of(context).openDrawer,
+                        builder: (context) => Center(
+                          child: GuideSpot(
+                            HomeSpot.menu,
+                            child: IconButton(
+                              tooltip: 'Menu',
+                              icon: const Icon(LucideIcons.menu),
+                              onPressed: viewModel.isImporting
+                                  ? null
+                                  : Scaffold.of(context).openDrawer,
+                            ),
+                          ),
                         ),
                       ),
                 title: _searching
@@ -377,20 +435,23 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         // would cover what's found.
         floatingActionButton: selecting || _searching
             ? null
-            : isPhone
-            ? FloatingActionButton(
-                tooltip: 'Create',
-                onPressed: viewModel.isImporting
-                    ? null
-                    : () => _showCreateMenu(context),
-                child: const Icon(LucideIcons.plus),
-              )
-            : FloatingActionButton.extended(
-                onPressed: viewModel.isImporting
-                    ? null
-                    : () => _showCreateMenu(context),
-                icon: const Icon(LucideIcons.plus),
-                label: const Text('Create'),
+            : GuideSpot(
+                HomeSpot.create,
+                child: isPhone
+                    ? FloatingActionButton(
+                        tooltip: 'Create',
+                        onPressed: viewModel.isImporting
+                            ? null
+                            : () => _showCreateMenu(context),
+                        child: const Icon(LucideIcons.plus),
+                      )
+                    : FloatingActionButton.extended(
+                        onPressed: viewModel.isImporting
+                            ? null
+                            : () => _showCreateMenu(context),
+                        icon: const Icon(LucideIcons.plus),
+                        label: const Text('Create'),
+                      ),
               ),
       ),
     );
@@ -776,45 +837,50 @@ class _LibraryGridState extends State<_LibraryGrid> {
                 }
                 final notebook = notebooks[index - folders.length];
                 final selected = viewModel.isNotebookSelected(notebook.id);
+                Widget lit(Widget card) => index == folders.length
+                    ? GuideSpot(HomeSpot.notebook, child: card)
+                    : card;
                 return _draggable(
                   key: ValueKey(notebook.id),
                   canDrag: canDrag,
                   selected: selected,
                   onHeld: () => viewModel.pickNotebook(notebook.id),
                   pile: DragPile(viewModel: viewModel, notebook: notebook),
-                  card: NotebookCard(
-                    notebook: notebook,
-                    pinned: library.isPinned(notebook.id),
-                    onOpen: selecting
-                        ? () => viewModel.toggleNotebook(notebook.id)
-                        : () => _open(context, Routes.notebook(notebook.id)),
-                    onSelect: () => viewModel.toggleNotebook(notebook.id),
-                    canDrag: canDrag,
-                    selecting: selecting,
-                    selected: selected,
-                    onShare: (origin) =>
-                        _shareNotebook(context, notebook, origin),
-                    onRename: () => _renameNotebook(context, notebook),
-                    onMove: () => _moveNotebook(context, notebook),
-                    onPin: () => tryOrTell(
-                      context,
-                      () => viewModel.setPinned(
-                        notebook.id,
-                        !library.isPinned(notebook.id),
+                  card: lit(
+                    NotebookCard(
+                      notebook: notebook,
+                      pinned: library.isPinned(notebook.id),
+                      onOpen: selecting
+                          ? () => viewModel.toggleNotebook(notebook.id)
+                          : () => _open(context, Routes.notebook(notebook.id)),
+                      onSelect: () => viewModel.toggleNotebook(notebook.id),
+                      canDrag: canDrag,
+                      selecting: selecting,
+                      selected: selected,
+                      onShare: (origin) =>
+                          _shareNotebook(context, notebook, origin),
+                      onRename: () => _renameNotebook(context, notebook),
+                      onMove: () => _moveNotebook(context, notebook),
+                      onPin: () => tryOrTell(
+                        context,
+                        () => viewModel.setPinned(
+                          notebook.id,
+                          !library.isPinned(notebook.id),
+                        ),
+                        "Couldn't pin the notebook.",
                       ),
-                      "Couldn't pin the notebook.",
+                      onDelete: () => _deleteNotebook(context, notebook),
+                      onLabels: () => showNotebookLabels(context, notebook),
+                      onCover: () => showCoverSheet(context, notebook),
+                      labels: library.labelsOf(notebook.id),
+                      cover: library.coverOf(notebook.id),
+                      coverPicturePath: switch (library
+                          .coverOf(notebook.id)
+                          .pictureId) {
+                        final id? => viewModel.coverPath(id),
+                        null => null,
+                      },
                     ),
-                    onDelete: () => _deleteNotebook(context, notebook),
-                    onLabels: () => showNotebookLabels(context, notebook),
-                    onCover: () => showCoverSheet(context, notebook),
-                    labels: library.labelsOf(notebook.id),
-                    cover: library.coverOf(notebook.id),
-                    coverPicturePath: switch (library
-                        .coverOf(notebook.id)
-                        .pictureId) {
-                      final id? => viewModel.coverPath(id),
-                      null => null,
-                    },
                   ),
                 );
               },
