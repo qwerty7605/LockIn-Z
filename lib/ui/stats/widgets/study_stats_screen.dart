@@ -7,6 +7,7 @@ import '../../../routing/routes.dart';
 import '../../core/choice_bar.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
+import '../../timer/widgets/study_timer.dart';
 import '../view_models/study_stats_view_model.dart';
 
 /// How much the user focused with the study timer, by week, month and
@@ -20,7 +21,7 @@ class StudyStatsScreen extends StatelessWidget {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const ScreenTitle('Study time'),
+        title: const ScreenTitle('Time studied'),
         actions: [
           TextButton.icon(
             onPressed: () => context.push(Routes.friendsPath),
@@ -31,6 +32,8 @@ class StudyStatsScreen extends StatelessWidget {
       ),
       body: viewModel.isLoading
           ? const Center(child: CircularProgressIndicator())
+          : viewModel.hasNoTime
+          ? const _NoTime()
           : ListView(
               padding:
                   const EdgeInsets.symmetric(vertical: 16) +
@@ -100,6 +103,42 @@ class StudyStatsScreen extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Says where the times come from, as there are none yet.
+class _NoTime extends StatelessWidget {
+  const _NoTime();
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.symmetric(vertical: 32) + columnMargins(context),
+    children: [
+      Icon(
+        LucideIcons.chartColumn,
+        size: 48,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+      const SizedBox(height: 16),
+      Text(
+        'No time studied yet',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'Focus with the study timer. Your time is added up here by day, week, '
+        'month and subject.',
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: 16),
+      Center(
+        child: FilledButton(
+          onPressed: () => showStudyTimer(context),
+          child: const Text('Study timer'),
+        ),
+      ),
+    ],
+  );
 }
 
 /// A subject and its time, over a bar as long as its share of [of], the most.

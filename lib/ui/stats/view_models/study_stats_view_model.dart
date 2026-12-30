@@ -63,6 +63,10 @@ class StudyStatsViewModel extends ChangeNotifier {
   static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   bool get isLoading => _isLoading;
+
+  /// Whether the study timer never counted any focus.
+  bool get hasNoTime => _stats.totalSeconds == 0;
+
   StatsPeriod get period => _period;
   StudyStats get stats => _stats;
 

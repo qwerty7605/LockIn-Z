@@ -94,7 +94,7 @@ class _NameFieldsState extends State<NameFields> {
     super.dispose();
   }
 
-  /// A # ends the name, so `Mia#PH1` can be typed there, or pasted as the
+  /// A # ends the name, so `Mia#K27` can be typed there, or pasted as the
   /// friend copied it.
   void _splitCode(String text) {
     final at = text.indexOf('#');

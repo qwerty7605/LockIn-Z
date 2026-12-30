@@ -47,8 +47,17 @@ class _StickerSheetState extends State<StickerSheet> {
   /// hidden behind the sheet.
   String? _problem;
 
-  /// The pack shown, or null for the user's own stickers.
+  /// The pack picked, or null for the user's own stickers.
   StickerPack? _pack;
+
+  /// Whether the user picked what's shown. Until then it's their own
+  /// stickers, or a pack while they have none.
+  bool _hasPicked = false;
+
+  void _show(StickerPack? pack) => setState(() {
+    _pack = pack;
+    _hasPicked = true;
+  });
 
   StickersViewModel get _viewModel => context.read<StickersViewModel>();
 
@@ -68,7 +77,7 @@ class _StickerSheetState extends State<StickerSheet> {
     if (files.isEmpty || !mounted) return;
     await _add([for (final file in files) (path: file.path, name: file.name)]);
     // Where the new ones are.
-    if (mounted) setState(() => _pack = null);
+    if (mounted) _show(null);
   }
 
   Future<void> _paste() async {
@@ -86,7 +95,7 @@ class _StickerSheetState extends State<StickerSheet> {
       return;
     }
     await _add([file]);
-    if (mounted) setState(() => _pack = null);
+    if (mounted) _show(null);
   }
 
   Future<void> _add(List<({String path, String name})> files) async {
@@ -120,7 +129,9 @@ class _StickerSheetState extends State<StickerSheet> {
       text: 'Copies of it already on pages stay.',
       yes: 'Delete',
     );
-    if (!delete) return;
+    if (!delete || !mounted) return;
+    // Stays here, also without any left.
+    _show(null);
     try {
       await viewModel.delete(sticker);
       _say(null);
@@ -144,6 +155,11 @@ class _StickerSheetState extends State<StickerSheet> {
   Widget build(BuildContext context) {
     final viewModel = context.watch<StickersViewModel>();
     final stickers = viewModel.stickers;
+    final shown = !_hasPicked && stickers != null && stickers.isEmpty
+        ? StickerPack.all.first
+        : _pack;
+    // Nothing looks picked before it's known what's shown.
+    final isKnown = _hasPicked || stickers != null || viewModel.failed;
     final theme = Theme.of(context);
     Widget note(String text, {Color? color}) => Padding(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
@@ -196,14 +212,14 @@ class _StickerSheetState extends State<StickerSheet> {
               children: [
                 ChoiceChip(
                   label: const Text('My stickers'),
-                  selected: _pack == null,
-                  onSelected: (_) => setState(() => _pack = null),
+                  selected: isKnown && shown == null,
+                  onSelected: (_) => _show(null),
                 ),
                 for (final pack in StickerPack.all)
                   ChoiceChip(
                     label: Text(pack.name),
-                    selected: _pack == pack,
-                    onSelected: (_) => setState(() => _pack = pack),
+                    selected: shown == pack,
+                    onSelected: (_) => _show(pack),
                   ),
               ],
             ),
@@ -219,7 +235,7 @@ class _StickerSheetState extends State<StickerSheet> {
                       child: ProblemText(problem, isPage: true),
                     ),
                   ),
-                if (_pack case final pack?) ...[
+                if (shown case final pack?) ...[
                   SliverToBoxAdapter(
                     child: note(
                       'Tap a sticker to put it on the page.',

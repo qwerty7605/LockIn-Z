@@ -391,7 +391,7 @@ void main() {
   ) async {
     await _pumpScreen(tester, db);
     // A phone keeps the parts of the app in the menu.
-    expect(find.text('Study time'), findsNothing);
+    expect(find.text('Time studied'), findsNothing);
 
     await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
@@ -400,7 +400,7 @@ void main() {
       'Calendar',
       'Study timer',
       'Calculator',
-      'Study time',
+      'Time studied',
       'Study with friends',
       'Recently deleted',
       'Settings',
@@ -434,7 +434,7 @@ void main() {
     await _pumpScreen(tester, db, size: _tablet);
 
     expect(find.widgetWithText(TextButton, 'Calendar'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Study time'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Time studied'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Friends'), findsOneWidget);
     expect(find.byTooltip('Menu'), findsOneWidget);
   });

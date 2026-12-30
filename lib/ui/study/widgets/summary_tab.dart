@@ -37,7 +37,7 @@ class SummaryTab extends StatelessWidget {
             icon: LucideIcons.fileText,
             text:
                 "The AI reads this notebook's notes and sums up the main "
-                'ideas, to revise from.',
+                'ideas, to study from.',
             action: 'Make summary',
             onPressed: viewModel.canMake ? make : null,
           ),

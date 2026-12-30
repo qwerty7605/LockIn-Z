@@ -96,6 +96,29 @@ void main() {
     expect(notebook.title, Notebook.defaultTitle);
   });
 
+  test('numbers the ones without a name, so they can be told apart', () async {
+    final titles = <String>[];
+    Future<Notebook> add(String title) async {
+      final notebook = await repository.createNotebook(title);
+      titles.add(notebook.title);
+      return notebook;
+    }
+
+    await add('');
+    final second = await add('');
+    await add(' ');
+    expect(titles, [
+      'Untitled notebook',
+      'Untitled notebook (2)',
+      'Untitled notebook (3)',
+    ]);
+    // A number that's free again, and a name the user typed stays as it is.
+    await repository.deleteNotebook(second.id);
+    await add('');
+    await add('Untitled notebook');
+    expect(titles.skip(3), ['Untitled notebook (2)', 'Untitled notebook']);
+  });
+
   test('lists notebooks most recently edited first', () async {
     final biology = await repository.createNotebook('Biology');
     now = now.add(const Duration(minutes: 1));

@@ -566,20 +566,37 @@ class _TileSize {
   ) {
     final scaler = MediaQuery.textScalerOf(context);
     double each(int across) => (width - (across - 1) * gap) / across;
+    final painters = [
+      for (final label in labels)
+        TextPainter(
+          text: TextSpan(text: label, style: _ToolTile.styleOf(context)),
+          textAlign: TextAlign.center,
+          textScaler: scaler,
+          textDirection: Directionality.of(context),
+        )..layout(),
+    ];
+    // Wide enough for the longest word, which would break in two otherwise.
+    final least = painters.fold(
+      scaler.scale(_least),
+      (least, painter) => math.max(
+        least,
+        painter.minIntrinsicWidth.ceilToDouble() + 2 * _ToolTile.side,
+      ),
+    );
     final across = const [
       8,
       4,
       3,
       2,
-    ].firstWhere((many) => each(many) >= scaler.scale(_least), orElse: () => 1);
+    ].firstWhere((many) => each(many).floor() >= least, orElse: () => 1);
     var highest = 0.0;
-    for (final label in labels) {
-      final painter = TextPainter(
-        text: TextSpan(text: label, style: _ToolTile.styleOf(context)),
-        textAlign: TextAlign.center,
-        textScaler: scaler,
-        textDirection: Directionality.of(context),
-      )..layout(maxWidth: math.max(0, each(across) - 2 * _ToolTile.side));
+    for (final painter in painters) {
+      painter.layout(
+        maxWidth: math.max(
+          0,
+          each(across).floorToDouble() - 2 * _ToolTile.side,
+        ),
+      );
       highest = math.max(highest, painter.height);
       painter.dispose();
     }
@@ -616,7 +633,7 @@ class _ToolTile extends StatelessWidget {
   final VoidCallback? onTap;
 
   /// Beside the words.
-  static const side = 4.0;
+  static const side = 2.0;
 
   /// What a tile has above, between and under its icon and words.
   static const aroundWords = _above + _iconSize + _between + _under;
@@ -625,8 +642,9 @@ class _ToolTile extends StatelessWidget {
   static const _between = 6.0;
   static const _under = 10.0;
 
+  /// Set close, so that the longest words fit beside each other on a phone.
   static TextStyle? styleOf(BuildContext context) =>
-      Theme.of(context).textTheme.bodySmall;
+      Theme.of(context).textTheme.bodySmall?.copyWith(letterSpacing: 0);
 
   @override
   Widget build(BuildContext context) {

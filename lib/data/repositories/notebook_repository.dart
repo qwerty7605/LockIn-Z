@@ -8,6 +8,7 @@ import '../../domain/models/notebook_start.dart';
 import '../../domain/models/page_design.dart';
 import 'page_repository.dart';
 import '../database/app_database.dart';
+import '../database/notebook_data.dart';
 
 /// Reads and writes notebooks. The only code that touches their tables.
 class NotebookRepository {
@@ -77,13 +78,13 @@ class NotebookRepository {
         ? (design.width, design.height)
         : (start.width, start.height);
     final now = _clock();
-    final notebook = NotebookRow(
-      id: _uuid.v7(),
-      title: _cleanTitle(title),
-      createdAt: now,
-      updatedAt: now,
-    );
     return _db.transaction(() async {
+      final notebook = NotebookRow(
+        id: _uuid.v7(),
+        title: title.trim().isEmpty ? await _untitled() : _cleanTitle(title),
+        createdAt: now,
+        updatedAt: now,
+      );
       await _db.into(_db.notebooks).insert(notebook);
       await _db.batch(
         (batch) => batch.insertAll(_db.pages, [
@@ -174,6 +175,17 @@ class NotebookRepository {
       await deleteNotebook(id);
     }
     return ids;
+  }
+
+  /// What a notebook without a name is called: with a number after the first
+  /// one, so they can be told apart.
+  Future<String> _untitled() async {
+    final titles = {
+      for (final row in await _db.select(_db.notebooks).get()) row.title,
+    };
+    return titles.contains(Notebook.defaultTitle)
+        ? NotebookData.copyTitle(Notebook.defaultTitle, titles)
+        : Notebook.defaultTitle;
   }
 
   String _cleanTitle(String title) {

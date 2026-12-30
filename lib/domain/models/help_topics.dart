@@ -445,7 +445,7 @@ const helpGroups = [
       HelpTopic(
         'See how long you studied',
         [
-          'Tap ☰ → *Study time*: by week, month or year, and by subject.',
+          'Tap ☰ → *Time studied*: by week, month or year, and by subject.',
           'It counts the focus of the study timer. Add your subjects there.',
         ],
         opens: HelpPlace.studyTime,

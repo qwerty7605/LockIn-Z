@@ -127,7 +127,7 @@ abstract final class Routes {
   static String plannerOn(DateTime day) =>
       '$plannerPath?day=${day.toIso8601String().substring(0, 10)}';
 
-  /// Study time, nested under [notebooks].
+  /// Time studied, nested under [notebooks].
   static const stats = 'stats';
 
   static const statsPath = '/stats';
