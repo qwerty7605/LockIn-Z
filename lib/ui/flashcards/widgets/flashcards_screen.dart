@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
+import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../../study/view_models/card_review.dart';
 import '../../study/widgets/review_screen.dart';
@@ -47,40 +48,25 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
       appBar: AppBar(title: const ScreenTitle('Flashcards')),
       body: viewModel.isLoading
           ? const Center(child: CircularProgressIndicator())
-          : SafeArea(
-              top: false,
-              bottom: false,
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 700),
-                  child: ListView(
-                    padding: EdgeInsets.only(
-                      bottom: 32 + MediaQuery.paddingOf(context).bottom,
-                    ),
-                    children: viewModel.notebooks.isEmpty
-                        ? const [_NoCards()]
-                        : [
-                            _Due(viewModel: viewModel),
-                            const Card(
-                              margin: EdgeInsets.fromLTRB(16, 8, 16, 8),
-                              clipBehavior: Clip.antiAlias,
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(vertical: 8),
-                                child: FlashcardReminderProvider(
-                                  child: FlashcardReminderFields(),
-                                ),
-                              ),
-                            ),
-                            for (final notebook in viewModel.notebooks)
-                              _Notebook(
-                                notebook,
-                                spaced: viewModel.spacedReview,
-                              ),
-                          ],
-                  ),
-                ),
-              ),
+          : ListView(
+              padding: const EdgeInsets.only(bottom: 32) + rowMargins(context),
+              children: viewModel.notebooks.isEmpty
+                  ? const [_NoCards()]
+                  : [
+                      _Due(viewModel: viewModel),
+                      const Card(
+                        margin: EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        clipBehavior: Clip.antiAlias,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: FlashcardReminderProvider(
+                            child: FlashcardReminderFields(),
+                          ),
+                        ),
+                      ),
+                      for (final notebook in viewModel.notebooks)
+                        _Notebook(notebook, spaced: viewModel.spacedReview),
+                    ],
             ),
     );
   }

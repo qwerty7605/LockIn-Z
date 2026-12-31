@@ -10,7 +10,9 @@ import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/services/open_ai.dart';
 import 'package:lockin_z/data/services/plan_server.dart';
+import 'package:lockin_z/ui/menu/app_part.dart';
 import 'package:lockin_z/ui/menu/widgets/app_menu.dart';
+import 'package:lockin_z/ui/menu/widgets/side_menu.dart';
 import 'package:lockin_z/ui/settings/widgets/settings_screen.dart';
 import 'package:provider/provider.dart';
 
@@ -97,12 +99,25 @@ Future<void> pumpApp(
   await tester.pumpAndSettle();
 }
 
-/// Opens the part of the app called [name] from the ☰ menu of the home screen.
+/// Opens the part of the app called [name] from the ☰ menu of the home screen,
+/// or from the menu that a tablet has at its side.
 Future<void> openPart(WidgetTester tester, String name) async {
+  final part = AppPart.values.singleWhere((part) => part.label == name);
+  if (find.byType(SideMenu).evaluate().isNotEmpty) {
+    await tester.tap(inSideMenu(part));
+    await tester.pumpAndSettle();
+    return;
+  }
   await tester.tap(find.byTooltip('Menu'));
   await tester.pumpAndSettle();
   await _tapRow(tester, find.byType(AppMenu), name);
 }
+
+/// [part] in the menu that a tablet has at its side.
+Finder inSideMenu(AppPart part) => find.descendant(
+  of: find.byType(SideMenu),
+  matching: find.text(part.shortLabel),
+);
 
 /// Opens [name] from Settings, starting from the home screen.
 Future<void> openSetting(WidgetTester tester, String name) async {

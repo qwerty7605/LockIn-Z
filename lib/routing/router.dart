@@ -8,6 +8,7 @@ import '../ui/help/view_models/report_view_model.dart';
 import '../ui/help/widgets/help_screen.dart';
 import '../ui/help/widgets/report_screen.dart';
 import '../ui/look/widgets/look_screen.dart';
+import '../ui/menu/widgets/menu_page.dart';
 import '../ui/flashcards/view_models/flashcards_view_model.dart';
 import '../ui/flashcards/widgets/flashcards_screen.dart';
 import '../ui/friends/view_models/friends_view_model.dart';
@@ -109,7 +110,7 @@ Widget _editor(String notebookId, {int? page, String? find}) => MultiProvider(
 GoRouter createRouter() => GoRouter(
   initialLocation: Routes.notebooks,
   routes: [
-    GoRoute(
+    menuRoute(
       path: Routes.notebooks,
       builder: (context, state) => ChangeNotifierProvider(
         create: (context) => NotebookListViewModel(
@@ -215,7 +216,7 @@ GoRouter createRouter() => GoRouter(
             child: const ScanScreen(),
           ),
         ),
-        GoRoute(
+        menuRoute(
           path: Routes.bin,
           builder: (context, state) => ChangeNotifierProvider(
             create: (context) => BinViewModel(
@@ -228,7 +229,7 @@ GoRouter createRouter() => GoRouter(
             child: const BinScreen(),
           ),
         ),
-        GoRoute(
+        menuRoute(
           path: Routes.planner,
           builder: (context, state) => ChangeNotifierProvider(
             create: (context) => PlannerViewModel(
@@ -244,7 +245,7 @@ GoRouter createRouter() => GoRouter(
             child: const PlannerScreen(),
           ),
         ),
-        GoRoute(
+        menuRoute(
           path: Routes.friends,
           builder: (context, state) => ChangeNotifierProvider(
             create: (context) =>
@@ -252,7 +253,7 @@ GoRouter createRouter() => GoRouter(
             child: const FriendsScreen(),
           ),
         ),
-        GoRoute(
+        menuRoute(
           path: Routes.schedule,
           builder: (context, state) => ChangeNotifierProvider(
             create: (context) => ScheduleViewModel(
@@ -266,7 +267,7 @@ GoRouter createRouter() => GoRouter(
             child: const ScheduleScreen(),
           ),
         ),
-        GoRoute(
+        menuRoute(
           path: Routes.flashcards,
           builder: (context, state) => ChangeNotifierProvider(
             create: (context) => FlashcardsViewModel(
@@ -276,7 +277,7 @@ GoRouter createRouter() => GoRouter(
             child: const FlashcardsScreen(),
           ),
         ),
-        GoRoute(
+        menuRoute(
           path: Routes.stats,
           builder: (context, state) => ChangeNotifierProvider(
             create: (context) => StudyStatsViewModel(
@@ -286,7 +287,7 @@ GoRouter createRouter() => GoRouter(
             child: const StudyStatsScreen(),
           ),
         ),
-        GoRoute(
+        menuRoute(
           path: Routes.help,
           builder: (context, state) => ChangeNotifierProvider(
             create: (context) => HelpViewModel(
@@ -316,17 +317,17 @@ GoRouter createRouter() => GoRouter(
             child: const FocusScreen(),
           ),
         ),
-        GoRoute(
+        menuRoute(
           path: Routes.settings,
           // The view models of this one and the next are the whole app's, made
           // above the router.
           builder: (context, state) => const SettingsScreen(),
           routes: [
-            GoRoute(
+            menuRoute(
               path: Routes.look,
               builder: (context, state) => const LookScreen(),
             ),
-            GoRoute(
+            menuRoute(
               path: Routes.backup,
               builder: (context, state) => ChangeNotifierProvider(
                 create: (context) => BackupViewModel(
@@ -341,7 +342,7 @@ GoRouter createRouter() => GoRouter(
                 child: const BackupScreen(),
               ),
               routes: [
-                GoRoute(
+                menuRoute(
                   path: Routes.phoneRestore,
                   builder: (context, state) => ChangeNotifierProvider(
                     create: (context) => PhoneRestoreViewModel(
@@ -361,7 +362,7 @@ GoRouter createRouter() => GoRouter(
                     child: const PhoneRestoreScreen(),
                   ),
                 ),
-                GoRoute(
+                menuRoute(
                   path: Routes.driveBackup,
                   builder: (context, state) => ChangeNotifierProvider(
                     create: (context) => DriveBackupViewModel(
@@ -373,7 +374,7 @@ GoRouter createRouter() => GoRouter(
                     child: const DriveBackupScreen(),
                   ),
                   routes: [
-                    GoRoute(
+                    menuRoute(
                       path: Routes.driveRestore,
                       builder: (context, state) => ChangeNotifierProvider(
                         create: (context) => DriveRestoreViewModel(
@@ -394,7 +395,7 @@ GoRouter createRouter() => GoRouter(
                 ),
               ],
             ),
-            GoRoute(
+            menuRoute(
               path: Routes.storage,
               builder: (context, state) => ChangeNotifierProvider(
                 create: (context) => StorageViewModel(
@@ -407,7 +408,7 @@ GoRouter createRouter() => GoRouter(
                 child: const StorageScreen(),
               ),
             ),
-            GoRoute(
+            menuRoute(
               path: Routes.ai,
               // Nobody else needs to know what the AI costs.
               redirect: (context, state) =>
@@ -420,7 +421,7 @@ GoRouter createRouter() => GoRouter(
                 child: const AiUsageScreen(),
               ),
             ),
-            GoRoute(
+            menuRoute(
               path: Routes.plans,
               builder: (context, state) => ChangeNotifierProvider(
                 create: (context) =>

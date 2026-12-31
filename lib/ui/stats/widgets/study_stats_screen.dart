@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
 import '../../core/choice_bar.dart';
+import '../../core/layout/beside_menu.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../../timer/widgets/study_timer.dart';
@@ -23,11 +24,13 @@ class StudyStatsScreen extends StatelessWidget {
       appBar: AppBar(
         title: const ScreenTitle('Statistics'),
         actions: [
-          TextButton.icon(
-            onPressed: () => context.push(Routes.friendsPath),
-            icon: const Icon(LucideIcons.users),
-            label: const Text('Friends'),
-          ),
+          // The menu beside it has them too.
+          if (!BesideMenu.isShownTo(context))
+            TextButton.icon(
+              onPressed: () => context.push(Routes.friendsPath),
+              icon: const Icon(LucideIcons.users),
+              label: const Text('Friends'),
+            ),
         ],
       ),
       body: viewModel.isLoading

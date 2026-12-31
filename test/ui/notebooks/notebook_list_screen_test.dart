@@ -441,11 +441,9 @@ void main() {
     expect(find.byTooltip('Create').hitTestable(), findsOneWidget);
   });
 
-  testWidgetsWithDatabase('a tablet shows the parts of the app by name', (
-    tester,
-    db,
-  ) async {
-    await _pumpScreen(tester, db, size: _tablet);
+  testWidgetsWithDatabase('a phone on its side shows parts of the app by '
+      'name', (tester, db) async {
+    await _pumpScreen(tester, db, size: _phone.flipped);
 
     expect(find.widgetWithText(TextButton, 'Calendar'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Statistics'), findsOneWidget);

@@ -46,6 +46,9 @@ class GuideScope extends InheritedWidget {
 
   final GuideSpots spots;
 
+  static GuideSpots? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<GuideScope>()?.spots;
+
   @override
   bool updateShouldNotify(GuideScope oldWidget) => spots != oldWidget.spots;
 }
@@ -68,7 +71,7 @@ class _GuideSpotState extends State<GuideSpot> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _leave(widget.name);
-    _spots = context.dependOnInheritedWidgetOfExactType<GuideScope>()?.spots;
+    _spots = GuideScope.maybeOf(context);
     _spots?._places[widget.name] = context;
   }
 
@@ -111,6 +114,7 @@ Future<bool?> showGuide(
 }) async {
   final route = ModalRoute.of(context);
   if (route == null) return null;
+  final navigator = Navigator.of(context);
   bool isMoving() =>
       !(route.animation?.isCompleted ?? true) ||
       !(route.secondaryAnimation?.isDismissed ?? true);
@@ -118,8 +122,9 @@ Future<bool?> showGuide(
   do {
     await WidgetsBinding.instance.endOfFrame;
   } while (route.isCurrent && isMoving());
-  if (!context.mounted) return null;
-  final places = spots._of(steps, MediaQuery.sizeOf(context));
+  if (!navigator.mounted || !context.mounted) return null;
+  // In all of the window: the page has less room where the menu is beside it.
+  final places = spots._of(steps, MediaQuery.sizeOf(navigator.context));
   if (places.nonNulls.isEmpty || !route.isCurrent) return null;
   if (!await take() || !context.mounted || !route.isCurrent) return null;
   final sawAll = await showGeneralDialog<bool>(

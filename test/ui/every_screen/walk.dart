@@ -784,7 +784,8 @@ class _Walk {
         case Dialog() || BottomSheet():
           margin = sheetMargin;
         case Scaffold():
-          sides = columnMargins(parent).deflateRect(Offset.zero & size);
+          sides = columnMargins(parent)
+              .deflateRect(tester.getRect(_this(parent)));
           return false;
         default:
           return true;
@@ -1071,10 +1072,13 @@ class _Walk {
     await tap(find.widgetWithText(ActionChip, 'Edit'));
     await see('edit labels');
     await back();
-    await tap(find.byTooltip('Menu'));
-    await see('menu');
-    await toEnd();
-    await see('menu, end');
+    // Tablets always have it at their side.
+    if (size.shortestSide < 600) {
+      await tap(find.byTooltip('Menu'));
+      await see('menu');
+      await toEnd();
+      await see('menu, end');
+    }
     await choose('Settings');
     await see('settings');
     await toEnd();

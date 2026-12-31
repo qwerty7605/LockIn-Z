@@ -5,7 +5,8 @@ import 'package:provider/provider.dart';
 import '../../settings/view_models/settings_view_model.dart';
 import '../app_part.dart';
 
-/// The app's menu, opened with ☰ on the home screen.
+/// The app's menu on phones, opened with ☰ on the home screen. On tablets it's
+/// always there: `SideMenu`.
 class AppMenu extends StatelessWidget {
   const AppMenu({super.key, required this.screen});
 

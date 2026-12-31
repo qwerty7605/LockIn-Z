@@ -31,9 +31,10 @@ class ScheduleScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewModel = context.watch<ScheduleViewModel>();
     final schedule = viewModel.schedule;
-    // The classes and the picture at once where both fit, as on tablets.
+    // The classes and the picture at once where both fit, as on tablets, with
+    // the app's menu beside them too.
     final window = MediaQuery.sizeOf(context);
-    final wide = window.width >= 760 && window.height >= 600;
+    final wide = window.width >= 700 && window.height >= 600;
     final body = switch ((viewModel.isLoading, schedule)) {
       (true, _) => const Center(child: CircularProgressIndicator()),
       (false, null) => const _Start(),
@@ -70,6 +71,8 @@ class ScheduleScreen extends StatelessWidget {
     final tabs = schedule != null && !wide;
     final scaffold = Scaffold(
       appBar: AppBar(
+        // In line with the classes, which have this much.
+        titleSpacing: NavigationToolbar.kMiddleSpacing,
         title: const ScreenTitle('Class schedule'),
         actions: [if (schedule != null) _ScheduleMenu(viewModel: viewModel)],
         bottom: switch ((tabs, viewModel.isBusy)) {

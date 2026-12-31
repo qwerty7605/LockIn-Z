@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/menu/widgets/app_menu.dart';
+import 'package:lockin_z/ui/menu/widgets/side_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/app.dart';
@@ -14,7 +15,15 @@ void main() {
   // it. If not, Back leaves the app.
   late bool appWantsBack;
 
-  Future<void> openApp(WidgetTester tester, AppDatabase db) async {
+  Future<void> openApp(
+    WidgetTester tester,
+    AppDatabase db, {
+    Size size = const Size(412, 915),
+  }) async {
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     appWantsBack = false;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -61,48 +70,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AppMenu), findsOneWidget);
     expect(appWantsBack, isTrue);
-    await tester.tapAt(const Offset(780, 300));
+    await tester.tapAt(const Offset(400, 300));
     await tester.pumpAndSettle();
     expect(find.byType(AppMenu), findsNothing);
     expect(appWantsBack, isFalse);
   });
 
-  testWidgetsWithDatabase('Back leads from every part of the app to the list', (
-    tester,
-    db,
-  ) async {
-    await openApp(tester, db);
-    for (final part in [
-      'Calendar',
-      'Flashcards',
-      'Settings',
-      'Help and feedback',
-    ]) {
-      await tester.tap(find.byTooltip('Menu'));
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.descendant(of: find.byType(AppMenu), matching: find.text(part)),
-        100,
-        scrollable: find.descendant(
-          of: find.byType(AppMenu),
-          matching: find.byType(Scrollable),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(of: find.byType(AppMenu), matching: find.text(part)),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byType(AppMenu), findsNothing);
-      await goBack(tester);
+  for (final (device, size) in const [
+    ('phones', Size(412, 915)),
+    ('tablets', Size(800, 1280)),
+  ]) {
+    testWidgetsWithDatabase('Back leads from every part of the app to the '
+        'list, on $device', (tester, db) async {
+      await openApp(tester, db, size: size);
       expect(
-        GoRouter.of(tester.element(find.byType(Scaffold).first)).state.uri.path,
-        Routes.notebooks,
-        reason: 'after $part',
+        find.byType(SideMenu),
+        device == 'tablets' ? findsOneWidget : findsNothing,
       );
-      expect(appWantsBack, isFalse, reason: 'after $part');
-    }
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 1));
-  });
+      for (final part in [
+        'Calendar',
+        'Flashcards',
+        'Settings',
+        'Help and feedback',
+      ]) {
+        await openPart(tester, part);
+        expect(find.byType(AppMenu), findsNothing);
+        await goBack(tester);
+        expect(
+          GoRouter.of(tester.element(find.byType(Scaffold).first))
+              .state
+              .uri
+              .path,
+          Routes.notebooks,
+          reason: 'after $part',
+        );
+        expect(appWantsBack, isFalse, reason: 'after $part');
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
 }

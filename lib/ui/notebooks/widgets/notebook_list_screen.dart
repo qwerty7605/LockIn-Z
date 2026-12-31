@@ -19,6 +19,7 @@ import '../../core/themes/app_theme.dart';
 import '../../core/title_name.dart';
 import '../../core/try_or_tell.dart';
 import '../../core/while_on_screen.dart';
+import '../../core/layout/beside_menu.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/sheet.dart';
 import '../../backup/widgets/backup_questions.dart';
@@ -65,9 +66,12 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   final _scaffold = GlobalKey<ScaffoldState>();
   bool _isMenuOpen = false;
 
+  /// Tells of taps on "Notebooks" in the menu beside this screen.
+  Listenable? _tappedAgain;
+
   /// Where the things are that the guide lights, and whether it has to wait:
   /// for the first questions, or because it shows already.
-  final _spots = GuideSpots();
+  var _spots = GuideSpots();
   bool _guideWaits = true;
 
   @override
@@ -90,7 +94,22 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final menu = BesideMenu.maybeOf(context);
+    // The one that opens is gone then.
+    if (menu?.isShown ?? false) _isMenuOpen = false;
+    if (menu?.tappedAgain != _tappedAgain) {
+      _tappedAgain?.removeListener(_showAll);
+      _tappedAgain = menu?.tappedAgain?..addListener(_showAll);
+    }
+    // The guide lights the menu beside this screen too.
+    _spots = GuideScope.maybeOf(context) ?? _spots;
+  }
+
+  @override
   void dispose() {
+    _tappedAgain?.removeListener(_showAll);
     _lifecycle.dispose();
     _search.dispose();
     _viewModel
@@ -214,6 +233,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   Widget _screen(BuildContext context) {
     final viewModel = context.watch<NotebookListViewModel>();
     final isPhone = WindowSize.of(context) == WindowSize.compact;
+    final besideMenu = BesideMenu.isShownTo(context);
     final folder = viewModel.folder;
 
     final Widget body;
@@ -313,12 +333,17 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         appBar: selecting
             ? _selectionBar(context, viewModel, isPhone: isPhone)
             : AppBar(
+                titleSpacing: _searching || folder != null
+                    ? NavigationToolbar.kMiddleSpacing
+                    : null,
                 leading: _searching || folder != null
                     ? IconButton(
                         tooltip: 'Back',
                         onPressed: _searching ? _stopSearching : viewModel.goUp,
                         icon: const Icon(LucideIcons.arrowLeft),
                       )
+                    : besideMenu
+                    ? null
                     : Builder(
                         builder: (context) => Center(
                           child: GuideSpot(
@@ -356,30 +381,33 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                     : TitleName(folder.name),
                 actions: [
                   if (!_searching) const StudyTimerButton(),
-                  // Tablets have room to show the parts of the app by name; phones
-                  // keep them in the menu, all but the planner.
-                  if (!_searching && !isPhone) ...[
-                    _PlaceButton(
-                      icon: LucideIcons.calendarDays,
-                      label: 'Calendar',
-                      onPressed: () => context.go(Routes.plannerPath),
-                    ),
-                    _PlaceButton(
-                      icon: LucideIcons.chartColumn,
-                      label: 'Statistics',
-                      onPressed: () => context.go(Routes.statsPath),
-                    ),
-                    _PlaceButton(
-                      icon: LucideIcons.users,
-                      label: 'Friends',
-                      onPressed: () => context.go(Routes.friendsPath),
-                    ),
-                  ] else if (!_searching)
-                    IconButton(
-                      tooltip: 'Calendar',
-                      icon: const Icon(LucideIcons.calendarDays),
-                      onPressed: () => context.go(Routes.plannerPath),
-                    ),
+                  // Tablets have the parts of the app at their side. Phones have
+                  // them in the menu, and here the calendar, or some by name
+                  // where there's room, as on their side.
+                  if (!_searching && !besideMenu)
+                    if (isPhone)
+                      IconButton(
+                        tooltip: 'Calendar',
+                        icon: const Icon(LucideIcons.calendarDays),
+                        onPressed: () => context.go(Routes.plannerPath),
+                      )
+                    else ...[
+                      _PlaceButton(
+                        icon: LucideIcons.calendarDays,
+                        label: 'Calendar',
+                        onPressed: () => context.go(Routes.plannerPath),
+                      ),
+                      _PlaceButton(
+                        icon: LucideIcons.chartColumn,
+                        label: 'Statistics',
+                        onPressed: () => context.go(Routes.statsPath),
+                      ),
+                      _PlaceButton(
+                        icon: LucideIcons.users,
+                        label: 'Friends',
+                        onPressed: () => context.go(Routes.friendsPath),
+                      ),
+                    ],
                   if (!_searching)
                     IconButton(
                       tooltip: 'Search',
@@ -415,7 +443,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                       )
                     : null,
               ),
-        drawer: AppMenu(screen: context),
+        drawer: besideMenu ? null : AppMenu(screen: context),
         body: SafeArea(
           top: false,
           bottom: false,
@@ -462,6 +490,14 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
     _search.clear();
     _viewModel.setSearch('');
     setState(() => _searching = false);
+  }
+
+  /// Leaves a search, a label, a folder and what's picked, for all notebooks.
+  void _showAll() {
+    if (_searching) _stopSearching();
+    _viewModel
+      ..showLabel(null)
+      ..openFolder(null);
   }
 
   /// The top bar while notebooks and folders are picked: how many, and
@@ -538,7 +574,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   }
 }
 
-/// A part of the app, shown by name in a tablet's top bar.
+/// A part of the app, shown by name in the top bar of a phone on its side.
 class _PlaceButton extends StatelessWidget {
   const _PlaceButton({
     required this.icon,

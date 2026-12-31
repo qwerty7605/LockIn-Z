@@ -226,11 +226,11 @@ void _placesPage(_Page page) {
   sign(
     562,
     '*Calendar*, *Class schedule*, *Flashcards*, *Study timer* and '
-    '*Settings*.',
+    '*Settings*. On a tablet, they are always at the left.',
     lines,
   );
   sign(
-    648,
+    675,
     '*Help and feedback* is there too. It says how everything works.',
     (at) => letters('?', at),
   );
