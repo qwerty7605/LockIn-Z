@@ -43,7 +43,6 @@ import '../ui/permissions/view_models/permissions_view_model.dart';
 import '../ui/permissions/widgets/permissions_screen.dart';
 import '../ui/scan/view_models/scan_view_model.dart';
 import '../ui/scan/widgets/scan_screen.dart';
-import '../ui/settings/view_models/settings_view_model.dart';
 import '../ui/settings/widgets/settings_screen.dart';
 import '../ui/storage/view_models/storage_view_model.dart';
 import '../ui/storage/widgets/storage_screen.dart';
@@ -319,13 +318,10 @@ GoRouter createRouter() => GoRouter(
         ),
         GoRoute(
           path: Routes.settings,
-          builder: (context, state) => ChangeNotifierProvider(
-            create: (context) =>
-                SettingsViewModel(phoneBackupRepository: context.read()),
-            child: const SettingsScreen(),
-          ),
+          // The view models of this one and the next are the whole app's, made
+          // above the router.
+          builder: (context, state) => const SettingsScreen(),
           routes: [
-            // Its view model is the whole app's, made above the router.
             GoRoute(
               path: Routes.look,
               builder: (context, state) => const LookScreen(),

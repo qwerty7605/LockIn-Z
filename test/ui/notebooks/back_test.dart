@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/routing/routes.dart';
-import 'package:lockin_z/ui/notebooks/widgets/app_menu.dart';
+import 'package:lockin_z/ui/menu/widgets/app_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/app.dart';

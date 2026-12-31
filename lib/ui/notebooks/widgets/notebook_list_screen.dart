@@ -24,9 +24,9 @@ import '../../core/sheet.dart';
 import '../../backup/widgets/backup_questions.dart';
 import '../../backup/widgets/drive_backup_problem.dart';
 import '../../handwriting/widgets/handwriting_sheet.dart';
+import '../../menu/widgets/app_menu.dart';
 import '../../timer/widgets/study_timer.dart';
 import '../view_models/notebook_list_view_model.dart';
-import 'app_menu.dart';
 import 'card_grid.dart';
 import 'card_words.dart';
 import 'cover_sheet.dart';
@@ -415,10 +415,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                       )
                     : null,
               ),
-        drawer: AppMenu(
-          screen: context,
-          backupFails: viewModel.phoneBackupFails,
-        ),
+        drawer: AppMenu(screen: context),
         body: SafeArea(
           top: false,
           bottom: false,

@@ -4,7 +4,8 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/phone_backup_repository.dart';
 
-/// What the Settings page says about the settings it leads to.
+/// What the app's menu and the Settings page say about the settings that they
+/// lead to. One for the whole app.
 class SettingsViewModel extends ChangeNotifier {
   SettingsViewModel({required this._phoneBackupRepository}) {
     _changes = _phoneBackupRepository.changes.listen((_) => _load());

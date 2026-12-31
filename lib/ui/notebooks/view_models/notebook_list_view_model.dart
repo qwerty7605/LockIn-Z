@@ -116,10 +116,6 @@ class NotebookListViewModel extends ChangeNotifier {
       notifyListeners();
       unawaited(_checkBackup(mayBackUp: false));
     });
-    _phoneBackupSubscription = _phoneBackupRepository?.changes.listen(
-      (_) => _checkPhoneBackup(),
-    );
-    unawaited(_checkPhoneBackup());
   }
 
   /// How long an automatic backup waits after the last change, so it
@@ -190,12 +186,10 @@ class NotebookListViewModel extends ChangeNotifier {
   bool _handwritingUnread = false;
   late final StreamSubscription<void> _openedSubscription;
   late final StreamSubscription<void> _backupSubscription;
-  late final StreamSubscription<void>? _phoneBackupSubscription;
   Timer? _backupTimer;
   Timer? _folderTimer;
   Timer? _phoneBackupTimer;
   DateTime? _lastPhoneBackup;
-  bool _phoneBackupFails = false;
   bool _offersBackup = false;
   bool _backupOfferDismissed = false;
 
@@ -1042,22 +1036,6 @@ class NotebookListViewModel extends ChangeNotifier {
     await _checkBackup();
   }
 
-  /// Whether the last backup on this device failed, for the menu to show.
-  bool get phoneBackupFails => _phoneBackupFails;
-
-  Future<void> _checkPhoneBackup() async {
-    final backups = _phoneBackupRepository;
-    if (backups == null || !backups.isAvailable) return;
-    try {
-      final fails = (await backups.status()).fails;
-      if (_isDisposed || fails == _phoneBackupFails) return;
-      _phoneBackupFails = fails;
-      notifyListeners();
-    } catch (error, stackTrace) {
-      _report(error, stackTrace);
-    }
-  }
-
   /// The backup on this device from before the app was installed, to ask
   /// whether to bring it back: only once, and only while there's nothing in
   /// the app. Null if there's none.
@@ -1346,7 +1324,6 @@ class NotebookListViewModel extends ChangeNotifier {
     _guideSubscription.cancel();
     _openedSubscription.cancel();
     _backupSubscription.cancel();
-    _phoneBackupSubscription?.cancel();
     _backupTimer?.cancel();
     _folderTimer?.cancel();
     _phoneBackupTimer?.cancel();

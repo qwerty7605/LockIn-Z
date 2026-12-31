@@ -49,6 +49,7 @@ import 'package:lockin_z/ui/notebooks/widgets/folder_widgets.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_card.dart';
 import 'package:lockin_z/ui/notebooks/widgets/select_mark.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_list_screen.dart';
+import 'package:lockin_z/ui/settings/view_models/settings_view_model.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
@@ -281,6 +282,11 @@ Future<void> _pumpScreen(
         ),
         ChangeNotifierProvider(
           create: (context) => PlanRepository(context.read()),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => SettingsViewModel(
+            phoneBackupRepository: phoneBackups ?? FakePhoneBackups(),
+          ),
         ),
         ChangeNotifierProvider(
           create: (context) => AppLockViewModel(

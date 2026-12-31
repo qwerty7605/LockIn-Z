@@ -10,7 +10,7 @@ import 'package:lockin_z/domain/models/phone_backup.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/ai/widgets/ai_usage_screen.dart';
 import 'package:lockin_z/ui/app_lock/view_models/app_lock_view_model.dart';
-import 'package:lockin_z/ui/notebooks/widgets/app_menu.dart';
+import 'package:lockin_z/ui/menu/widgets/app_menu.dart';
 import 'package:lockin_z/ui/settings/view_models/settings_view_model.dart';
 import 'package:lockin_z/ui/settings/widgets/settings_screen.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';

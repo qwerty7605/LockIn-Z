@@ -10,7 +10,7 @@ import 'package:lockin_z/data/repositories/recording_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/services/open_ai.dart';
 import 'package:lockin_z/data/services/plan_server.dart';
-import 'package:lockin_z/ui/notebooks/widgets/app_menu.dart';
+import 'package:lockin_z/ui/menu/widgets/app_menu.dart';
 import 'package:lockin_z/ui/settings/widgets/settings_screen.dart';
 import 'package:provider/provider.dart';
 
