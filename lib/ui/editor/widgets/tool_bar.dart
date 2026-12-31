@@ -13,6 +13,7 @@ import '../../core/color_labels.dart';
 import '../../core/even.dart';
 import '../../core/guide.dart';
 import '../../core/readable_color.dart';
+import '../../core/room_to_tap.dart';
 import '../../core/side_scroll.dart';
 import '../view_models/editor_view_model.dart';
 import 'auto_text_sheet.dart';
@@ -905,7 +906,7 @@ class ToolColors extends StatelessWidget {
     final quick = quickColors(viewModel, tool).take(_quick);
     return EvenWrap(
       spacing: 0,
-      runSpacing: 4,
+      runSpacing: 0,
       children: [
         for (final option in quick)
           _ColorDot(
@@ -919,7 +920,7 @@ class ToolColors extends StatelessWidget {
             tooltip: 'Color',
             // As big as the colors beside it.
             style: IconButton.styleFrom(
-              minimumSize: const Size.square(36),
+              minimumSize: const Size(36, kMinInteractiveDimension),
               padding: EdgeInsets.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
@@ -958,13 +959,12 @@ class _ColorDot extends StatelessWidget {
       button: true,
       selected: picked,
       label: colorName(color),
-      child: InkResponse(
+      child: RoomToTap(
+        width: 36,
         onTap: onTap,
-        radius: 20,
         child: Container(
           width: 30,
           height: 30,
-          margin: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             color: Color(color),
             shape: BoxShape.circle,

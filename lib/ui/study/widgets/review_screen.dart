@@ -82,7 +82,7 @@ class ReviewScreen extends StatelessWidget {
                                         case final notebook?) ...[
                                       Text(
                                         notebook,
-                                        maxLines: 1,
+                                        maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: theme.textTheme.bodyMedium
                                             ?.copyWith(

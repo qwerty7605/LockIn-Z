@@ -590,6 +590,17 @@ The owner wants things to be called what they're called in other apps. Branches 
 4. Study timer: "Full screen" (Focus view), "Timer settings" (Times and rounds), "Auto-start next session" (Start the next part by itself) and "Background sound" (Calm sound).
 5. In a notebook: "Split screen" (Open another notebook), "Templates" (Page designs), "Zoom window" (Zoom box), "Stabilization" (Stability), "Stroke eraser" (Erase whole strokes), "Gestures" (Quick touches) and "Handwriting to text" (Writing to text).
 
+## 80. What a look at every screen brought up, 2026-12-31
+The owner asked for a check of the whole interface: phone and tablet, upright and on their sides, light and dark, with big letters. These are what they picked from it. Branch `fix/ui-polish`.
+1. A form's buttons stay in sight, above the keyboard, while the rest of it scrolls (`FormSheet`). In a long one, such as *Add to calendar*, nobody saw where to save.
+2. The label stickers, such as "Exam" and "Review", can be read in the dark look too. Each is a text with a box around it now, instead of words with highlighter behind them.
+3. "Coming up" in the calendar goes by time. The next alarm always came first.
+4. Names of notebooks and folders have two lines on cards, in lists and at the top of a notebook (`CardWords`, `TitleName`), and covers are still all one size.
+5. The sparkle on some covers is gone: it did nothing, and looked like the button for the AI.
+6. Circles of color look as before, but have as much room for a finger as other buttons (`RoomToTap`).
+7. Settings has *Writing and gestures*, with what an open notebook has under +, *Settings*. Both use `WritingSettings`, so each knows of what's changed in the other.
+8. *Share* asks the same in a notebook as on the home screen (`askWhatToShare`): as a PDF, as a notebook to go on writing in, or, in a notebook, the page in view as an image.
+
 ## 78. The AI for only some pages, 2026-12-31
 The owner wants a summary of pages 500 to 550 of a book with 755, without paying for the rest. Until now it always read from page 1 up to 300,000 letters (`NotebookTextRepository.maxLength`), which is 100 to 175 pages of a book, so it never even got to page 500. Branch `feature/page-range`.
 1. The sheet before a summary, flashcards or a quiz has "From page" and "To page" (`focus_sheet.dart`). They start with all pages, or with last time's while the Study screen is open. Pages that don't exist can't be asked for, and a notebook of one page doesn't ask.
@@ -608,7 +619,7 @@ Notes:
 - Import picks files with `file_selector` and keeps a copy in the app's own folder; the original is never modified. Ink lives in the database, on pages that point at their PDF page.
 - View: `PdfPageLayer` draws each PDF page with `pdfrx` under the ink: the whole page at up to 4 million pixels, and the part in view at full resolution once scrolling and zooming pause.
 - Export makes a new PDF with PDFium through `pdfium_dart`, run on pdfrx's PDFium worker (`compute`) so the two never use PDFium at once. Pages from PDFs are copied whole (`FPDF_ImportPagesByIndex`), so their text stays selectable; paper and ink are added as vector paths (`FPDFPageObj_CreateNewPath`, `FPDFPage_InsertObject`, `FPDFPage_GenerateContent`), the highlighter multiplied. Saved with `FPDF_SaveAsCopy`.
-- "Export PDF" in the editor's menu opens the share sheet (`share_plus`), which also saves to Files or Drive.
+- "Share", "As a PDF" in the editor's menu opens the share sheet (`share_plus`), which also saves to Files or Drive.
 
 ## 3. Voice
 Steps, each pushed as its own branches, stacked on Part 2's. The owner tests them together later.
@@ -641,13 +652,13 @@ Steps, each pushed as its own branches, stacked on Part 3's. The owner tests the
 
 Notes:
 - A notebook file is a ZIP made with `archive` (MIT): `manifest.json` (format `version`, `minReaderVersion`, and each notebook's ID, title and last change), `notebooks/<id>.json` (pages, ink, images, and the PDFs' and recordings' records; stroke points in the database's own format, as base64), and the PDFs, images and `.m4a` recordings, stored byte for byte. Images came in format version 2 (Part 8). `notebook_file_repository.dart` documents the format. Files are written on another isolate.
-- Share is in each notebook's menu in the list. Recordings cut off by a crash are finished first and go with it.
+- Share is in each notebook's menu in the list, and in the editor's. Recordings cut off by a crash are finished first and go with it.
 - Import: "Open notebook file" in the list's menu, or open a `.lockinz` file from another app (Files, Gmail, Drive, Quick Share), which `OpenedFiles.kt` copies into the app. Android doesn't know the extension, so the app offers to open ZIP and unknown files, and says so when it can't open one. PDFs and pictures come the same way (section 33).
 - Every ID in a file is checked as a UUID before it names a file, and the whole notebook is checked before anything is saved; a damaged file imports nothing. Files are copied out to a temporary folder first and moved in only once the database has their records, so a cleanup can't take them for leftovers.
 - "Keep both" gives the copy new IDs throughout and a number after its title, like "Biology (2)". "Replace" deletes the notebook here and saves the file's copy with the same IDs.
 - Backup: "Make a backup file" on the Backup screen shares `LockIn Z backup <date>.lockinz`, a notebook file holding every notebook and `settings.json` (the tool, size and color choices; finger drawing stays with the device). Opening it like any notebook file restores the notebooks and the settings.
 - Notebooks are written and imported one at a time, so a big backup needn't fit in memory. The import runs in one transaction: if any notebook is damaged, nothing changes.
-- Page image: "Share page as image" in the editor's menu shares the page being viewed as a PNG, such as `Biology page 3.png`. The page is written as a one-page PDF with the PDF export's code, then drawn by pdfrx at 2400 pixels on its longer side, so it looks just like the PDF.
+- Page image: "Share", "This page as an image" in the editor's menu shares the page being viewed as a PNG, such as `Biology page 3.png`. The page is written as a one-page PDF with the PDF export's code, then drawn by pdfrx at 2400 pixels on its longer side, so it looks just like the PDF.
 - Everything is saved on the device first and works offline: the database, PDFs, images and recordings are in the app's private folder, which only the app can open and which goes when it's uninstalled. Drive and the phone's folder only get copies.
 - Android's own backup of the app's data is off (`allowBackup="false"`; see DECISIONS.md), so after a reinstall the app starts empty until notebooks are restored from the phone's folder, Drive or a backup file.
 - The phone's folder: `Documents/LockIn Z/<notebook>/` holds copies of the notebook's PDFs, with `Images/` and `Recordings/` inside, like the folder in Drive. It's updated when the app opens, three seconds after the last change, and when the user leaves the app. Copies go when the app deletes their files, and move when a notebook is renamed. A copy the user deletes stays deleted, unless they delete the whole folder. Nothing is copied that would leave less than 500 MB on the device. Handwriting, stickers and the rest are in its `Backup` folder (section 27).

@@ -6,6 +6,7 @@ import 'package:lockin_z/data/repositories/reminder_repository.dart';
 import 'package:lockin_z/data/repositories/font_repository.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/image_repository.dart';
+import 'package:lockin_z/data/repositories/notebook_file_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_text_repository.dart';
 import 'package:lockin_z/data/repositories/page_clip_repository.dart';
@@ -30,6 +31,7 @@ import 'package:provider/provider.dart';
 import 'fonts.dart';
 import 'handwriting.dart';
 import 'images.dart';
+import 'notebook_file.dart';
 import 'pdf.dart';
 import 'photos.dart';
 import 'recording.dart';
@@ -63,6 +65,7 @@ Future<void> pumpEditor(
   FakeScannedPdf? scannedPdf,
   FakeVoice? voice,
   PhoneRegion? phoneRegion,
+  FakeNotebookArchive? archive,
   int? initialPage,
   String find = '',
 }) async {
@@ -181,6 +184,14 @@ Future<void> pumpEditor(
               reminderRepository: reminders,
               designRepository: PageDesignRepository(db),
               phoneRegion: phoneRegion,
+              notebookFileRepository: NotebookFileRepository(
+                db,
+                pdfStore ?? scannedPdf?.store ?? MemoryPdfStore(),
+                MemoryRecordingStore(),
+                imageStore: MemoryImageStore(),
+                fontStore: MemoryFontStore(),
+                archive: archive ?? FakeNotebookArchive(),
+              ),
               notebookId: notebookId,
             ),
             child: EditorScreen(initialPage: initialPage, find: find),

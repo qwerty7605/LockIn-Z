@@ -84,8 +84,8 @@ const helpGroups = [
             'open it and print it. With *As a notebook* they can go on '
             'writing in it: they open that file with LockIn Z, or with + → '
             '*Open notebook file*.',
-        'One page as a picture: open the notebook, then ⋮ → *Share* → *Share '
-            'page as image*.',
+        'One page as a picture: open the notebook, then ⋮ → *Share* → *This '
+            'page as an image*.',
       ], also: 'share export print classmate submit give file lockinz'),
       HelpTopic(
         'Bring back a deleted notebook',
@@ -139,8 +139,8 @@ const helpGroups = [
         'Tap the arrows above the page. Or tap the page with two fingers '
             'to undo, and with three to redo.',
         'Undo still works after you close the notebook.',
-        'What these touches do can be changed: + at the end of the toolbar, '
-            'then *Settings*, under *Gestures*.',
+        'What these touches do can be changed: tap ☰ → *Settings* → *Writing '
+            'and gestures*, under *Gestures*.',
       ], also: 'back mistake gesture fingers tap swipe'),
       HelpTopic('Draw straight lines and neat shapes', [
         'Draw a line, circle, box or triangle, and hold still at the end '

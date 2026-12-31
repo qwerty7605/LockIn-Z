@@ -267,7 +267,10 @@ class SelectionBar extends StatelessWidget {
                     for (final color in _quickColors)
                       IconButton(
                         tooltip: colorName(color),
-                        visualDensity: VisualDensity.compact,
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size(40, kMinInteractiveDimension),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
                         onPressed: () => viewModel.recolorSelection(color),
                         icon: Container(
                           width: 24,

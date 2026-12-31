@@ -6,6 +6,8 @@ import '../../../domain/models/page_design.dart';
 import '../../editor/widgets/design_picture.dart';
 import '../../editor/widgets/paper_painter.dart';
 import '../../editor/widgets/paper_sheet.dart';
+import '../../core/form_buttons.dart';
+import '../../core/form_sheet.dart';
 import '../../core/sheet.dart';
 
 /// What the New notebook sheet gives back: the notebook's name, and how its
@@ -91,163 +93,121 @@ class _NewNotebookSheetState extends State<_NewNotebookSheet> {
     final texts = Theme.of(context).textTheme;
     final square = _start.size == PageSize.square;
     final design = _designWith(_start.design);
-    return Padding(
-      // Above the keyboard while the name is typed.
-      padding: EdgeInsets.only(
-        left: sheetMargin,
-        right: sheetMargin,
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('New notebook', style: texts.titleLarge),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _name,
-            maxLength: 100,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Name',
-              hintText: Notebook.defaultTitle,
-            ),
-            onSubmitted: (_) => _create(),
+    return FormSheet(
+      fields: [
+        Text('New notebook', style: texts.titleLarge),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _name,
+          maxLength: 100,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Name',
+            hintText: Notebook.defaultTitle,
           ),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (widget.designs.isNotEmpty) ...[
-                    Text('Start with', style: texts.labelLarge),
+          onSubmitted: (_) => _create(),
+        ),
+        if (widget.designs.isNotEmpty) ...[
+          Text('Start with', style: texts.labelLarge),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('A plain page'),
+                selected: design == null,
+                onSelected: (_) =>
+                    setState(() => _start = _start.withDesign(null)),
+              ),
+              for (final design in widget.designs)
+                ChoiceChip(
+                  label: Text(design.name),
+                  selected: design.id == _start.design,
+                  onSelected: (_) =>
+                      setState(() => _start = _start.withDesign(design.id)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (design != null)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 110,
+                height: 150,
+                child: Center(
+                  child: DesignPicture(design: design, load: widget.loadDesign),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  'The first page is a copy of "${design.name}". '
+                  'Pages you add after it get its paper and size, '
+                  'empty.',
+                  style: texts.bodyMedium,
+                ),
+              ),
+            ],
+          )
+        else ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _PagePicture(start: _start),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Page size', style: texts.labelLarge),
                     const SizedBox(height: 4),
                     Wrap(
                       spacing: 8,
                       children: [
-                        ChoiceChip(
-                          label: const Text('A plain page'),
-                          selected: design == null,
-                          onSelected: (_) =>
-                              setState(() => _start = _start.withDesign(null)),
-                        ),
-                        for (final design in widget.designs)
+                        for (final size in PageSize.values)
                           ChoiceChip(
-                            label: Text(design.name),
-                            selected: design.id == _start.design,
+                            label: Text(size.label),
+                            selected: size == _start.size,
                             onSelected: (_) => setState(
-                              () => _start = _start.withDesign(design.id),
+                              () => _start = _start.copyWith(size: size),
                             ),
                           ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 4),
+                    Text(_start.size.measure, style: texts.bodySmall),
                   ],
-                  if (design != null)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: 110,
-                          height: 150,
-                          child: Center(
-                            child: DesignPicture(
-                              design: design,
-                              load: widget.loadDesign,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Text(
-                            'The first page is a copy of "${design.name}". '
-                            'Pages you add after it get its paper and size, '
-                            'empty.',
-                            style: texts.bodyMedium,
-                          ),
-                        ),
-                      ],
-                    )
-                  else ...[
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _PagePicture(start: _start),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Page size', style: texts.labelLarge),
-                              const SizedBox(height: 4),
-                              Wrap(
-                                spacing: 8,
-                                children: [
-                                  for (final size in PageSize.values)
-                                    ChoiceChip(
-                                      label: Text(size.label),
-                                      selected: size == _start.size,
-                                      onSelected: (_) => setState(
-                                        () => _start = _start.copyWith(
-                                          size: size,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(_start.size.measure, style: texts.bodySmall),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Landscape'),
-                      subtitle: const Text('Wider than it is tall'),
-                      value: _start.sideways && !square,
-                      onChanged: square
-                          ? null
-                          : (value) => setState(
-                              () => _start = _start.copyWith(sideways: value),
-                            ),
-                    ),
-                    Text('Paper', style: texts.labelLarge),
-                    const SizedBox(height: 8),
-                    // The lines as big as they'll be, which the small picture
-                    // is too small to show.
-                    PaperStrip(paper: _start.paper, pageWidth: _start.width),
-                    const SizedBox(height: 12),
-                    PaperChoices(
-                      paper: _start.paper,
-                      onChanged: (paper) => setState(
-                        () => _start = _start.copyWith(paper: paper),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          SafeArea(
-            top: false,
-            minimum: const EdgeInsets.only(bottom: 12),
-            child: OverflowBar(
-              alignment: MainAxisAlignment.end,
-              spacing: 8,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
                 ),
-                FilledButton(onPressed: _create, child: const Text('Create')),
-              ],
-            ),
+              ),
+            ],
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Landscape'),
+            subtitle: const Text('Wider than it is tall'),
+            value: _start.sideways && !square,
+            onChanged: square
+                ? null
+                : (value) =>
+                      setState(() => _start = _start.copyWith(sideways: value)),
+          ),
+          Text('Paper', style: texts.labelLarge),
+          const SizedBox(height: 8),
+          // The lines as big as they'll be, which the small picture
+          // is too small to show.
+          PaperStrip(paper: _start.paper, pageWidth: _start.width),
+          const SizedBox(height: 12),
+          PaperChoices(
+            paper: _start.paper,
+            onChanged: (paper) =>
+                setState(() => _start = _start.copyWith(paper: paper)),
           ),
         ],
-      ),
+      ],
+      buttons: FormButtons(saveLabel: 'Create', onSave: _create),
     );
   }
 }

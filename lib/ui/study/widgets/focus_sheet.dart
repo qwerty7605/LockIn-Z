@@ -13,7 +13,8 @@ import '../../../domain/models/study_plan.dart';
 import '../../../domain/models/summary.dart';
 import '../../core/choice_bar.dart';
 import '../../core/even.dart';
-import '../../core/layout/window_size.dart';
+import '../../core/form_buttons.dart';
+import '../../core/form_sheet.dart';
 import '../../core/plan_text.dart';
 import '../../core/problem_text.dart';
 import '../../core/sheet.dart';
@@ -293,119 +294,101 @@ class _FocusSheetState extends State<_FocusSheet> {
     );
     final amounts = widget.making.amounts;
     final pages = _pages;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(24, 0, 24, 24 + coveredBottom(context)),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return FormSheet(
+      fields: [
+        Text(widget.making.title, style: theme.textTheme.titleLarge),
+        const SizedBox(height: 4),
+        Text(
+          'It covers all ${_all.last > 1 ? 'of these pages' : 'the notes'}, '
+          'unless you say what to focus on.',
+          style: quiet,
+        ),
+        if (_all.last > 1) ...[
+          const SizedBox(height: 16),
+          EvenRow.fields(
+            children: [
+              _pageField(_first, 'From page', TextInputAction.next),
+              _pageField(_last, 'To page', TextInputAction.done),
+            ],
+          ),
+          const SizedBox(height: 4),
+          _aboutPages(theme),
+        ],
+        if (amounts.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            'How many ${widget.making.unit}',
+            style: theme.textTheme.titleSmall,
+          ),
+          const SizedBox(height: 8),
+          ChoiceBar(
+            choices: {for (final amount in amounts) amount: '$amount'},
+            picked: _amount,
+            onPicked: (amount) => setState(() => _amount = amount),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'More takes longer to make.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        TextField(
+          controller: _focus,
+          minLines: 2,
+          maxLines: 5,
+          maxLength: StudyRepository.maxFocusLength,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'What should it focus on? (optional)',
+            hintText: 'For example: photosynthesis, in simple words',
+          ),
+        ),
+        Wrap(
+          spacing: 8,
           children: [
-            Text(widget.making.title, style: theme.textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(
-              'It covers all ${_all.last > 1 ? 'of these pages' : 'the notes'}, '
-              'unless you say what to focus on.',
-              style: quiet,
-            ),
-            if (_all.last > 1) ...[
-              const SizedBox(height: 16),
-              EvenRow.fields(
-                children: [
-                  _pageField(_first, 'From page', TextInputAction.next),
-                  _pageField(_last, 'To page', TextInputAction.done),
-                ],
+            for (final idea in widget.making.ideas)
+              ActionChip(
+                label: Text(idea),
+                onPressed: () => setState(() {
+                  final now = _focus.text.trim();
+                  _focus.text = now.isEmpty ? idea : '$now. $idea';
+                }),
               ),
-              const SizedBox(height: 4),
-              _aboutPages(theme),
-            ],
-            if (amounts.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text(
-                'How many ${widget.making.unit}',
-                style: theme.textTheme.titleSmall,
-              ),
-              const SizedBox(height: 8),
-              ChoiceBar(
-                choices: {for (final amount in amounts) amount: '$amount'},
-                picked: _amount,
-                onPicked: (amount) => setState(() => _amount = amount),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'More takes longer to make.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            TextField(
-              controller: _focus,
-              minLines: 2,
-              maxLines: 5,
-              maxLength: StudyRepository.maxFocusLength,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'What should it focus on? (optional)',
-                hintText: 'For example: photosynthesis, in simple words',
-              ),
-            ),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final idea in widget.making.ideas)
-                  ActionChip(
-                    label: Text(idea),
-                    onPressed: () => setState(() {
-                      final now = _focus.text.trim();
-                      _focus.text = now.isEmpty ? idea : '$now. $idea';
-                    }),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            if (widget.viewModel.plans.isOn)
-              _Use(plans: widget.viewModel.plans, part: _use),
-            if (switch (widget.making) {
-              StudyMaking.summary => widget.viewModel.summary != null,
-              StudyMaking.quiz => widget.viewModel.quiz != null,
-              StudyMaking.flashcards => false,
-            })
-              Text(
-                'The new ${widget.making.name} takes the place of the one '
-                'you have.',
-                style: quiet,
-              ),
-            Text(
-              pages == _all
-                  ? "Your notes' words are sent to OpenAI for this."
-                  : 'The words on these pages are sent to OpenAI for this.',
-              style: quiet,
-            ),
-            const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Cancel'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  onPressed: pages == null
-                      ? null
-                      : () => Navigator.of(context).pop<_Asked>((
-                          focus: _focus.text,
-                          pages: pages == _all ? null : pages,
-                          amount: amounts.isEmpty ? null : _amount,
-                        )),
-                  icon: const Icon(LucideIcons.sparkles),
-                  label: const Text('Make it'),
-                ),
-              ],
-            ),
           ],
         ),
+        const SizedBox(height: 16),
+        if (widget.viewModel.plans.isOn)
+          _Use(plans: widget.viewModel.plans, part: _use),
+        if (switch (widget.making) {
+          StudyMaking.summary => widget.viewModel.summary != null,
+          StudyMaking.quiz => widget.viewModel.quiz != null,
+          StudyMaking.flashcards => false,
+        })
+          Text(
+            'The new ${widget.making.name} takes the place of the one '
+            'you have.',
+            style: quiet,
+          ),
+        Text(
+          pages == _all
+              ? "Your notes' words are sent to OpenAI for this."
+              : 'The words on these pages are sent to OpenAI for this.',
+          style: quiet,
+        ),
+      ],
+      buttons: FormButtons(
+        saveLabel: 'Make it',
+        saveIcon: LucideIcons.sparkles,
+        onSave: pages == null
+            ? null
+            : () => Navigator.of(context).pop<_Asked>((
+                focus: _focus.text,
+                pages: pages == _all ? null : pages,
+                amount: amounts.isEmpty ? null : _amount,
+              )),
       ),
     );
   }

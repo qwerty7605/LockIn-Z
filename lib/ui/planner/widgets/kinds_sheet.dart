@@ -103,7 +103,8 @@ class _KindsList extends StatelessWidget {
                 ];
                 return ListTile(
                   key: ValueKey(kind.id),
-                  contentPadding: sheetRowWithButton,
+                  contentPadding: sheetRowWithColor,
+                  horizontalTitleGap: colorTitleGap,
                   leading: ColorDot(
                     color: kind.color,
                     size: 28,

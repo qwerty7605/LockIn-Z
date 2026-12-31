@@ -4,6 +4,8 @@ import '../../domain/models/page_text.dart';
 import '../../domain/models/shape_kind.dart';
 import '../../domain/models/sticker.dart';
 import '../../domain/models/stroke.dart';
+import '../../domain/models/text_look.dart';
+import '../editor/ink/rendered_stroke.dart';
 import '../editor/ink/shapes.dart';
 import '../editor/ink/text_layout.dart';
 
@@ -27,14 +29,10 @@ final _made = DateTime.utc(2026, 12, 18);
 
 const _ink = 0xFF1B1B1F;
 
-/// Words to mark notes with, on a band of color like a highlighter's.
+/// Words to mark notes with, on a box in a highlighter's color. It hides what's
+/// under it, so the words read on paper of any color.
 StickerPack _labels() {
   const fontSize = 16.0;
-  const height = 34.0;
-  const band = height - 4;
-  // The band's round ends take this much at each side.
-  const padding = band / 2;
-  const lineHeight = fontSize * textLineHeight;
   const labels = [
     ('Important', 0xFFFF8A80),
     ('Review', 0xFFFFE135),
@@ -54,7 +52,7 @@ StickerPack _labels() {
   return StickerPack('Labels', [
     for (final (i, (words, color)) in labels.indexed)
       () {
-        final measured = PageText(
+        final said = PageText(
           id: '',
           pageId: '',
           content: words,
@@ -63,38 +61,21 @@ StickerPack _labels() {
           x: 0,
           y: 0,
           width: double.infinity,
-          height: lineHeight,
+          height: fontSize * textLineHeight,
+          look: TextLook(fill: _asHighlighted(color)),
           addedAt: _made,
         );
-        final textWidth = unwrappedWidth(measured) + 1;
-        final width = textWidth + 2 * padding;
+        final measured = said.copyWith(width: unwrappedWidth(said) + 1);
+        // The box reaches out of the words' frame.
+        final box = boxAround(measured);
         return (
           name: words,
           sticker: Sticker(
             id: 'pack:labels:$i',
-            width: width,
-            height: height,
+            width: box.width,
+            height: box.height,
             texts: [
-              StickerText(
-                content: words,
-                fontSize: fontSize,
-                color: _ink,
-                x: padding,
-                y: (height - lineHeight) / 2,
-                width: textWidth,
-                height: lineHeight,
-              ),
-            ],
-            ink: [
-              StickerInk(
-                tool: StrokeTool.highlighterLine,
-                color: color,
-                width: band,
-                points: [
-                  StrokePoint(x: band / 2, y: height / 2),
-                  StrokePoint(x: width - band / 2, y: height / 2),
-                ],
-              ),
+              StickerText.of(measured.copyWith(x: -box.left, y: -box.top)),
             ],
             createdAt: _made,
           ),
@@ -102,6 +83,13 @@ StickerPack _labels() {
       }(),
   ]);
 }
+
+/// [color] as a highlighter leaves it on white paper.
+int _asHighlighted(int color) => Color.lerp(
+  const Color(0xFFFFFFFF),
+  Color(color),
+  inkLook(StrokeTool.highlighter).opacity,
+)!.toARGB32();
 
 /// Colorful marks drawn from shapes.
 StickerPack _marks() {

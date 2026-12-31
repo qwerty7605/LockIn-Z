@@ -85,11 +85,7 @@ class _Holidays extends StatelessWidget {
           ),
           ListTile(
             title: const Text('Color'),
-            trailing: ColorDot(
-              color: settings.color,
-              size: 28,
-              onTap: () => _pickColor(context),
-            ),
+            trailing: ColorDot(color: settings.color, size: 28),
             onTap: () => _pickColor(context),
           ),
           Padding(

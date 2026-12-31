@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -16,6 +17,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
 import 'package:lockin_z/data/services/pdf_readings.dart';
 import 'package:lockin_z/domain/models/image_drop.dart';
+import 'package:lockin_z/domain/models/notebook_file.dart';
 import 'package:lockin_z/domain/models/notebook_page.dart';
 import 'package:lockin_z/domain/models/photo_corners.dart';
 import 'package:lockin_z/domain/models/page_change.dart';
@@ -24,6 +26,7 @@ import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
 import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/domain/models/text_look.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/crop/widgets/crop_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/color_picker.dart';
@@ -42,6 +45,7 @@ import '../../helpers/database.dart';
 import '../../helpers/editor.dart';
 import '../../helpers/files.dart';
 import '../../helpers/images.dart';
+import '../../helpers/notebook_file.dart';
 import '../../helpers/pdf.dart';
 import '../../helpers/photos.dart';
 import '../../helpers/recording.dart';
@@ -488,7 +492,9 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
 
-    await pickInMenu(tester, 'Export PDF');
+    await pickInMenu(tester, 'Share');
+    await tester.tap(find.text('As a PDF'));
+    await tester.pumpAndSettle();
 
     final file = _share.shared.single.files!.single;
     expect(file.path, '/exports/Biology.pdf');
@@ -500,11 +506,75 @@ void main() {
     final notebook = await NotebookRepository(db).createNotebook('Biology');
     await pumpEditor(tester, db, notebook.id);
 
-    await pickInMenu(tester, 'Share page as image');
+    await pickInMenu(tester, 'Share');
+    await tester.tap(find.text('This page as an image'));
+    await tester.pumpAndSettle();
 
     final file = _share.shared.single.files!.single;
     expect(file.path, '/exports/Biology page 1.png');
     expect(file.mimeType, 'image/png');
+  });
+
+  testWidgetsWithDatabase('shares the notebook as one to go on writing in, '
+      'with what was just written', (tester, db) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final archive = FakeNotebookArchive();
+    await pumpEditor(tester, db, notebook.id, archive: archive);
+
+    // Closing the question shares nothing.
+    await pickInMenu(tester, 'Share');
+    expect(find.text('Share this notebook'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(_share.shared, isEmpty);
+
+    final pen = await tester.startGesture(
+      tester.getCenter(find.byType(PageCanvas).first),
+      kind: PointerDeviceKind.stylus,
+    );
+    await pen.moveBy(const Offset(40, 30));
+    await pen.up();
+    await pickInMenu(tester, 'Share');
+    await tester.tap(find.text('As a notebook'));
+    await tester.pumpAndSettle();
+
+    final params = _share.shared.single;
+    final file = params.files!.single;
+    expect(
+      (file.path, file.mimeType),
+      ('/exports/Biology.lockinz', NotebookFile.mimeType),
+    );
+    expect(params.subject, 'Biology');
+    expect(archive.written.keys, ['/exports/Biology.lockinz']);
+    final stroke = await db.select(db.strokes).getSingle();
+    expect(
+      archive.written.values.single.entries.values.map(utf8.decode).join(),
+      contains(stroke.id),
+    );
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgetsWithDatabase("says so when the notebook file can't be made", (
+    tester,
+    db,
+  ) async {
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    final archive = FakeNotebookArchive()..writeError = Exception('Disk full');
+    await pumpEditor(tester, db, notebook.id, archive: archive);
+
+    await pickInMenu(tester, 'Share');
+    await tester.tap(find.text('As a notebook'));
+    await tester.pumpAndSettle();
+
+    expect(find.text("Couldn't make the notebook file."), findsOneWidget);
+    expect(_share.shared, isEmpty);
+    expect(tester.takeException(), isException);
+    // It can be tried again.
+    archive.writeError = null;
+    await pickInMenu(tester, 'Share');
+    await tester.tap(find.text('As a notebook'));
+    await tester.pumpAndSettle();
+    expect(_share.shared, hasLength(1));
   });
 
   testWidgetsWithDatabase('records audio from the app bar', (tester, db) async {
@@ -1899,18 +1969,18 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Important'));
     await tester.pumpAndSettle();
 
-    expect((await db.select(db.pageTexts).getSingle()).content, 'Important');
-    expect(
-      (await db.select(db.strokes).getSingle()).tool,
-      StrokeTool.highlighterLine,
-    );
+    // Its box comes with it.
+    final label = await db.select(db.pageTexts).getSingle();
+    expect(label.content, 'Important');
+    expect(TextLook.parse(label.look)?.fill, isNotNull);
+    expect(await db.select(db.strokes).get(), isEmpty);
 
     await pickInMenu(tester, 'Stickers');
     await tester.tap(find.widgetWithText(ChoiceChip, 'Marks'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Star'));
     await tester.pumpAndSettle();
-    expect(await db.select(db.strokes).get(), hasLength(2));
+    expect(await db.select(db.strokes).get(), hasLength(1));
   });
 
   testWidgetsWithDatabase('puts a sticker from the collection on the page', (
@@ -2212,7 +2282,7 @@ void main() {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
       await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
       final favorite = find.byWidgetPredicate(
-        (widget) => widget is InkWell && widget.onLongPress != null,
+        (widget) => widget is InkResponse && widget.onLongPress != null,
       );
 
       await _openPenColors(tester);

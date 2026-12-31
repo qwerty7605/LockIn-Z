@@ -8,6 +8,7 @@ import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
 import '../view_models/editor_view_model.dart';
 import '../../core/color_wheel.dart';
+import '../../core/room_to_tap.dart';
 import '../../core/sheet.dart';
 
 /// Opens the color picker, as a bottom sheet on phones and a dialog on
@@ -373,11 +374,11 @@ class ColorSample extends StatelessWidget {
       label: label,
       onLongPressHint: onLongPress == null ? null : 'remove from favorites',
       excludeSemantics: true,
-      child: InkWell(
-        customBorder: const CircleBorder(),
+      child: RoomToTap(
+        width: size + 8,
         onTap: onTap,
         onLongPress: onLongPress,
-        child: Padding(padding: const EdgeInsets.all(4), child: sample),
+        child: sample,
       ),
     );
     return onLongPress == null

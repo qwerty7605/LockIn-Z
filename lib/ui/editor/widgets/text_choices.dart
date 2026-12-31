@@ -5,10 +5,10 @@ import '../../../domain/models/text_font.dart';
 import '../../../domain/models/text_preferences.dart';
 import '../../core/list_field.dart';
 import '../../fonts/widgets/font_sheet.dart';
-import '../view_models/editor_view_model.dart';
+import '../view_models/writing_settings.dart';
 
 /// The language handwriting is read in.
-HandwritingLanguage handwritingLanguage(EditorViewModel viewModel) =>
+HandwritingLanguage handwritingLanguage(WritingSettings viewModel) =>
     handwritingLanguages.firstWhere(
       (language) => language.tag == viewModel.textPreferences.language,
     );
@@ -21,7 +21,7 @@ class TextChoices extends StatelessWidget {
     required this.onLanguageChanged,
   });
 
-  final EditorViewModel viewModel;
+  final WritingSettings viewModel;
   final VoidCallback onLanguageChanged;
 
   Future<void> _pickFont(BuildContext context) async {

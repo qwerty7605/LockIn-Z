@@ -7,8 +7,8 @@ import '../../../domain/models/class_schedule.dart';
 import '../../core/ask.dart';
 import '../../core/even.dart';
 import '../../core/form_buttons.dart';
+import '../../core/form_sheet.dart';
 import '../../core/keyboard.dart';
-import '../../core/layout/window_size.dart';
 import '../../core/name_field.dart';
 import '../../core/pick_field.dart';
 import '../../core/problem_text.dart';
@@ -179,96 +179,86 @@ class _ClassSheetState extends State<_ClassSheet> {
 
   Widget _form(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.only(bottom: coveredBottom(context)),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return FormSheet(
+      fields: [
+        Text(
+          _isNew ? 'New class' : 'Edit class',
+          style: theme.textTheme.titleLarge,
+        ),
+        const SizedBox(height: 16),
+        NameField(
+          key: _nameField,
+          controller: _name,
+          color: _color,
+          onColor: (color) => setState(() => _color = color),
+          colorTitle: 'Class color',
+          autofocus: _isNew,
+          maxLength: ScheduleClass.maxNameLength,
+          capitalization: TextCapitalization.words,
+          hint: 'Such as Data Structures',
+          problem: _tried && _needsName ? 'Type the name of the class.' : null,
+          onChanged: (_) => _tried ? setState(() {}) : null,
+        ),
+        const SizedBox(height: 16),
+        EvenRow.fields(
           children: [
-            Text(
-              _isNew ? 'New class' : 'Edit class',
-              style: theme.textTheme.titleLarge,
-            ),
-            const SizedBox(height: 16),
-            NameField(
-              key: _nameField,
-              controller: _name,
-              color: _color,
-              onColor: (color) => setState(() => _color = color),
-              colorTitle: 'Class color',
-              autofocus: _isNew,
-              maxLength: ScheduleClass.maxNameLength,
-              capitalization: TextCapitalization.words,
-              hint: 'Such as Data Structures',
-              problem: _tried && _needsName
-                  ? 'Type the name of the class.'
-                  : null,
+            TextField(
+              controller: _code,
+              maxLength: ScheduleClass.maxCodeLength,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'Code',
+                hintText: 'IT 101',
+                counterText: '',
+              ),
               onChanged: (_) => _tried ? setState(() {}) : null,
             ),
-            const SizedBox(height: 16),
-            EvenRow.fields(
-              children: [
-                TextField(
-                  controller: _code,
-                  maxLength: ScheduleClass.maxCodeLength,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: const InputDecoration(
-                    labelText: 'Code',
-                    hintText: 'IT 101',
-                    counterText: '',
-                  ),
-                  onChanged: (_) => _tried ? setState(() {}) : null,
-                ),
-                TextField(
-                  controller: _teacher,
-                  maxLength: ScheduleClass.maxTeacherLength,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Teacher',
-                    counterText: '',
-                  ),
-                ),
-              ],
+            TextField(
+              controller: _teacher,
+              maxLength: ScheduleClass.maxTeacherLength,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Teacher',
+                counterText: '',
+              ),
             ),
-            const SizedBox(height: 16),
-            Text('When it meets', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            for (var i = 0; i < _meetings.length; i++)
-              _MeetingEditor(
-                key: _meetings[i].key,
-                draft: _meetings[i],
-                tried: _tried,
-                onChanged: () => setState(() {}),
-                onRemove: () => setState(() => _meetings.removeAt(i).dispose()),
-              ),
-            if (_meetings.length < ScheduleClass.maxMeetings)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  icon: const Icon(LucideIcons.plus),
-                  label: Text(
-                    _meetings.isEmpty ? 'Add a time' : 'Add another time',
-                  ),
-                  onPressed: () => setState(
-                    () => _meetings.add(
-                      _MeetingDraft(
-                        _meetings.lastOrNull?.meeting.copyWith(weekdays: {}) ??
-                            const ClassMeeting(
-                              weekdays: {},
-                              start: 8 * 60,
-                              end: 9 * 60 + 30,
-                            ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 16),
-            FormButtons(onSave: _save, onDelete: _isNew ? null : _delete),
           ],
         ),
-      ),
+        const SizedBox(height: 16),
+        Text('When it meets', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 4),
+        for (var i = 0; i < _meetings.length; i++)
+          _MeetingEditor(
+            key: _meetings[i].key,
+            draft: _meetings[i],
+            tried: _tried,
+            onChanged: () => setState(() {}),
+            onRemove: () => setState(() => _meetings.removeAt(i).dispose()),
+          ),
+        if (_meetings.length < ScheduleClass.maxMeetings)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              icon: const Icon(LucideIcons.plus),
+              label: Text(
+                _meetings.isEmpty ? 'Add a time' : 'Add another time',
+              ),
+              onPressed: () => setState(
+                () => _meetings.add(
+                  _MeetingDraft(
+                    _meetings.lastOrNull?.meeting.copyWith(weekdays: {}) ??
+                        const ClassMeeting(
+                          weekdays: {},
+                          start: 8 * 60,
+                          end: 9 * 60 + 30,
+                        ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+      buttons: FormButtons(onSave: _save, onDelete: _isNew ? null : _delete),
     );
   }
 }

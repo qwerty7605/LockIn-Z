@@ -5,8 +5,10 @@ import '../../../domain/models/month_names.dart';
 import '../../../domain/models/notebook_page.dart';
 import '../../core/choice_bar.dart';
 import '../../core/even.dart';
-import '../../core/layout/window_size.dart';
+import '../../core/form_buttons.dart';
+import '../../core/form_sheet.dart';
 import '../../core/list_field.dart';
+import '../../core/room_to_tap.dart';
 import '../../core/sheet.dart';
 import '../../editor/widgets/day_pages_sheet.dart';
 
@@ -120,204 +122,194 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final count = _pages.length;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(24, 0, 24, 16 + coveredBottom(context)),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return FormSheet(
+      fields: [
+        Text('New planner', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 4),
+        Text(
+          'A notebook to write in, with pages for the year, each month '
+          'and each week, and a page for any day you tap. What is in your '
+          'calendar shows on the right days by itself, with your study '
+          'time.',
+          style: theme.textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _title,
+          decoration: InputDecoration(
+            labelText: 'Name',
+            hintText: _defaultTitle(),
+          ),
+          textCapitalization: TextCapitalization.sentences,
+          maxLength: 80,
+        ),
+        const SizedBox(height: 8),
+        Text('Look', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        ChoiceBar(
+          choices: const {true: 'Binder', false: 'Simple'},
+          picked: _binder,
+          onPicked: (picked) => setState(() => _binder = picked),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          _binder
+              ? 'Rings, a cover, and tabs to every month and to the '
+                    'to-do list, stickers and notes sections.'
+              : 'Plain pages with tabs beside them.',
+          style: theme.textTheme.bodySmall,
+        ),
+        if (_binder)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Two pages side by side'),
+            subtitle: const Text(
+              'For tablets held sideways: each month and week is '
+              'split over two pages, like an open book.',
+            ),
+            value: _spreads,
+            onChanged: (value) => setState(() => _spreads = value),
+          ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Undated'),
+          subtitle: const Text(
+            'You write the dates in, so you can start any time. '
+            'What is in your calendar doesn\'t show on it.',
+          ),
+          value: _undated,
+          onChanged: (value) => setState(() => _undated = value),
+        ),
+        const SizedBox(height: 8),
+        if (!_undated)
+          ListField<DateTime>(
+            label: 'Starts in',
+            helper:
+                'It covers 12 months. For a school year, start in the '
+                'month classes begin.',
+            picked: _start,
+            items: [
+              for (final month in _starts)
+                DropdownMenuItem(
+                  value: month,
+                  child: Text('${monthNames[month.month - 1]} ${month.year}'),
+                ),
+            ],
+            onPicked: (month) => setState(() => _start = month),
+          ),
+        const SizedBox(height: 16),
+        Text('Weeks start on', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        ChoiceBar(
+          choices: const {true: 'Monday', false: 'Sunday'},
+          picked: _mondayFirst,
+          onPicked: (picked) => setState(() => _mondayFirst = picked),
+        ),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('A page for each week'),
+          value: _weeks,
+          onChanged: (value) => setState(() => _weeks = value),
+        ),
+        if (!_undated)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Every day\'s page now'),
+            subtitle: const Text(
+              'A day gets its page, with a schedule, a to-do list and '
+              'notes, when you first tap it. Turn this on to add them all '
+              'now: about 365 pages.',
+            ),
+            value: _days,
+            onChanged: (value) => setState(() => _days = value),
+          ),
+        if (!_undated)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Day pages'),
+            subtitle: Text(_dayPagesSummary()),
+            trailing: const Icon(LucideIcons.chevronRight),
+            onTap: _pickDayPages,
+          ),
+        const SizedBox(height: 8),
+        Text('Color', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        EvenWrap(
+          spacing: 12,
+          runSpacing: 0,
           children: [
-            Text('New planner', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(
-              'A notebook to write in, with pages for the year, each month '
-              'and each week, and a page for any day you tap. What is in your '
-              'calendar shows on the right days by itself, with your study '
-              'time.',
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _title,
-              decoration: InputDecoration(
-                labelText: 'Name',
-                hintText: _defaultTitle(),
-              ),
-              textCapitalization: TextCapitalization.sentences,
-              maxLength: 80,
-            ),
-            const SizedBox(height: 8),
-            Text('Look', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            ChoiceBar(
-              choices: const {true: 'Binder', false: 'Simple'},
-              picked: _binder,
-              onPicked: (picked) => setState(() => _binder = picked),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _binder
-                  ? 'Rings, a cover, and tabs to every month and to the '
-                        'to-do list, stickers and notes sections.'
-                  : 'Plain pages with tabs beside them.',
-              style: theme.textTheme.bodySmall,
-            ),
             if (_binder)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Two pages side by side'),
-                subtitle: const Text(
-                  'For tablets held sideways: each month and week is '
-                  'split over two pages, like an open book.',
-                ),
-                value: _spreads,
-                onChanged: (value) => setState(() => _spreads = value),
-              ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Undated'),
-              subtitle: const Text(
-                'You write the dates in, so you can start any time. '
-                'What is in your calendar doesn\'t show on it.',
-              ),
-              value: _undated,
-              onChanged: (value) => setState(() => _undated = value),
-            ),
-            const SizedBox(height: 8),
-            if (!_undated)
-              ListField<DateTime>(
-                label: 'Starts in',
-                helper:
-                    'It covers 12 months. For a school year, start in the '
-                    'month classes begin.',
-                picked: _start,
-                items: [
-                  for (final month in _starts)
-                    DropdownMenuItem(
-                      value: month,
-                      child: Text(
-                        '${monthNames[month.month - 1]} ${month.year}',
-                      ),
-                    ),
-                ],
-                onPicked: (month) => setState(() => _start = month),
-              ),
-            const SizedBox(height: 16),
-            Text('Weeks start on', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            ChoiceBar(
-              choices: const {true: 'Monday', false: 'Sunday'},
-              picked: _mondayFirst,
-              onPicked: (picked) => setState(() => _mondayFirst = picked),
-            ),
-            const SizedBox(height: 8),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('A page for each week'),
-              value: _weeks,
-              onChanged: (value) => setState(() => _weeks = value),
-            ),
-            if (!_undated)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Every day\'s page now'),
-                subtitle: const Text(
-                  'A day gets its page, with a schedule, a to-do list and '
-                  'notes, when you first tap it. Turn this on to add them all '
-                  'now: about 365 pages.',
-                ),
-                value: _days,
-                onChanged: (value) => setState(() => _days = value),
-              ),
-            if (!_undated)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Day pages'),
-                subtitle: Text(_dayPagesSummary()),
-                trailing: const Icon(LucideIcons.chevronRight),
-                onTap: _pickDayPages,
-              ),
-            const SizedBox(height: 8),
-            Text('Color', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            EvenWrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                if (_binder)
-                  Semantics(
-                    button: true,
-                    selected: _rainbow,
-                    label: 'Rainbow',
-                    child: Tooltip(
-                      message: 'Rainbow: a color for each day and month',
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () => setState(() => _rainbow = true),
-                        child: Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: SweepGradient(
-                              colors: [
-                                for (final color in PlannerTemplate.rainbowDays)
-                                  Color(color),
-                                Color(PlannerTemplate.rainbowDays.first),
-                              ],
-                            ),
-                            border: Border.all(
-                              color: _rainbow
-                                  ? theme.colorScheme.onSurface
-                                  : theme.colorScheme.outlineVariant,
-                              width: _rainbow ? 3 : 1,
-                            ),
-                          ),
+              Semantics(
+                button: true,
+                selected: _rainbow,
+                label: 'Rainbow',
+                child: Tooltip(
+                  message: 'Rainbow: a color for each day and month',
+                  child: RoomToTap(
+                    width: 36,
+                    onTap: () => setState(() => _rainbow = true),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: SweepGradient(
+                          colors: [
+                            for (final color in PlannerTemplate.rainbowDays)
+                              Color(color),
+                            Color(PlannerTemplate.rainbowDays.first),
+                          ],
+                        ),
+                        border: Border.all(
+                          color: _rainbow
+                              ? theme.colorScheme.onSurface
+                              : theme.colorScheme.outlineVariant,
+                          width: _rainbow ? 3 : 1,
                         ),
                       ),
                     ),
                   ),
-                for (final accent in PlannerTemplate.accents)
-                  Semantics(
-                    button: true,
-                    selected: accent == _accent && !(_binder && _rainbow),
-                    label: 'Planner color',
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => setState(() {
-                        _accent = accent;
-                        _rainbow = false;
-                      }),
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: Color(accent),
-                          shape: BoxShape.circle,
-                          border: accent == _accent && !(_binder && _rainbow)
-                              ? Border.all(
-                                  color: theme.colorScheme.onSurface,
-                                  width: 3,
-                                )
-                              : null,
-                        ),
-                      ),
+                ),
+              ),
+            for (final accent in PlannerTemplate.accents)
+              Semantics(
+                button: true,
+                selected: accent == _accent && !(_binder && _rainbow),
+                label: 'Planner color',
+                child: RoomToTap(
+                  width: 36,
+                  onTap: () => setState(() {
+                    _accent = accent;
+                    _rainbow = false;
+                  }),
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: Color(accent),
+                      shape: BoxShape.circle,
+                      border: accent == _accent && !(_binder && _rainbow)
+                          ? Border.all(
+                              color: theme.colorScheme.onSurface,
+                              width: 3,
+                            )
+                          : null,
                     ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, (
-                title: _title.text.trim().isEmpty
-                    ? _defaultTitle()
-                    : _title.text.trim(),
-                pages: _pages,
-              )),
-              child: Text('Create, $count pages'),
-            ),
+                ),
+              ),
           ],
         ),
+      ],
+      buttons: FormButtons(
+        saveLabel: 'Create, $count pages',
+        onSave: () => Navigator.pop(context, (
+          title: _title.text.trim().isEmpty
+              ? _defaultTitle()
+              : _title.text.trim(),
+          pages: _pages,
+        )),
       ),
     );
   }

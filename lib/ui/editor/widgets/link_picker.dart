@@ -115,7 +115,7 @@ Future<PickedLink?> _pickInAnother(
                   title: const Text('The whole notebook'),
                   subtitle: Text(
                     notebook.title,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                   onTap: () => Navigator.pop(context, (

@@ -9,8 +9,8 @@ import '../../alarms/widgets/reminder_fields.dart';
 import '../../core/ask.dart';
 import '../../core/even.dart';
 import '../../core/form_buttons.dart';
+import '../../core/form_sheet.dart';
 import '../../core/keyboard.dart';
-import '../../core/layout/window_size.dart';
 import '../../core/list_field.dart';
 import '../../core/pick_field.dart';
 import '../../core/sheet.dart';
@@ -213,26 +213,18 @@ class _PlanItemSheetState extends State<_PlanItemSheet> {
   @override
   Widget build(BuildContext context) => UnsavedForm<PlanEdit>(
     isChanged: () => _filledIn != _before,
-    child: Padding(
-      padding: EdgeInsets.only(bottom: coveredBottom(context)),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        child: ListenableBuilder(
-          listenable: _form,
-          builder: (context, _) => _fields(context),
-        ),
-      ),
+    child: ListenableBuilder(
+      listenable: _form,
+      builder: (context, _) => _sheet(context),
     ),
   );
 
-  Widget _fields(BuildContext context) {
+  Widget _sheet(BuildContext context) {
     final theme = Theme.of(context);
     final isNew = _form.item == null;
     final isDayOff = _form.kind.isDayOff;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    return FormSheet(
+      fields: [
         Text(
           isNew ? 'Add to calendar' : 'Edit',
           style: theme.textTheme.titleLarge,
@@ -301,14 +293,13 @@ class _PlanItemSheetState extends State<_PlanItemSheet> {
                 : 'Room, pages to read, what to bring…',
           ),
         ),
-        const SizedBox(height: 24),
-        FormButtons(
-          onSave: _save,
-          onDelete: isNew
-              ? null
-              : () => Navigator.pop(context, const DeletePlan()),
-        ),
       ],
+      buttons: FormButtons(
+        onSave: _save,
+        onDelete: isNew
+            ? null
+            : () => Navigator.pop(context, const DeletePlan()),
+      ),
     );
   }
 

@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import '../../../data/repositories/font_repository.dart';
 import '../../../data/repositories/handwriting_repository.dart';
 import '../../../data/repositories/image_repository.dart';
+import '../../../data/repositories/notebook_file_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/opened_file_repository.dart';
 import '../../../data/repositories/page_clip_repository.dart';
@@ -89,6 +90,7 @@ import 'drawn_along.dart';
 import 'page_ink.dart';
 import 'page_pictures.dart';
 import 'undo_history.dart';
+import 'writing_settings.dart';
 
 /// State and actions for the editor: the open notebook, its pages and ink,
 /// and turning pointer input into strokes or erasing.
@@ -100,7 +102,7 @@ import 'undo_history.dart';
 /// cancels that stroke too: the "finger" was most likely the side of the
 /// hand. The first time a pen is used, finger drawing turns off by itself.
 /// Erasing follows the same rules.
-class EditorViewModel extends ChangeNotifier {
+class EditorViewModel extends ChangeNotifier with WritingSettings {
   EditorViewModel({
     required NotebookRepository notebookRepository,
     required this._pageRepository,
@@ -125,6 +127,7 @@ class EditorViewModel extends ChangeNotifier {
     this._scanRepository,
     this._clipRepository,
     this._openedFileRepository,
+    this._notebookFileRepository,
     this._phoneRegion,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
@@ -184,6 +187,9 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Brings pictures other apps share; none in some tests.
   final OpenedFileRepository? _openedFileRepository;
+
+  /// Makes files of the notebook that this app opens; none in some tests.
+  final NotebookFileRepository? _notebookFileRepository;
   final PhoneRegion? _phoneRegion;
   final FontRepository _fontRepository;
   final HandwritingRepository _handwritingRepository;
@@ -1008,16 +1014,6 @@ class EditorViewModel extends ChangeNotifier {
   /// The tool in use while a pen's side button is held down.
   EditorTool? _buttonTool;
 
-  /// The tool a pen uses while the button on its side is held; null to
-  /// keep the picked tool.
-  EditorTool? get penButton => _tools.penButton;
-
-  void setPenButton(EditorTool? tool) {
-    _tools = _tools.withPenButton(tool);
-    notifyListeners();
-    _saveTools();
-  }
-
   /// Starts or stops using the pen button's tool, as [pointer] touches.
   void _useButtonTool(InkPointer pointer) {
     final held = pointer.isPen && pointer.sideButton ? _tools.penButton : null;
@@ -1055,14 +1051,6 @@ class EditorViewModel extends ChangeNotifier {
 
   /// The shape the shapes tool draws.
   ShapeKind get shape => _tools.shape;
-
-  /// Whether [tool] draws only straight lines.
-  bool drawsStraight(EditorTool tool) => _tools.straight.contains(tool);
-
-  /// Whether holding still at the end of a stroke makes it a neat shape,
-  /// and for how long to hold.
-  bool get holdForShapes => _tools.holdForShapes;
-  Duration get holdTime => _tools.holdTime;
 
   /// Whether the eraser removes whole strokes rather than parts of them.
   bool get eraseWholeStrokes => _tools.eraseWholeStrokes;
@@ -1654,16 +1642,19 @@ class EditorViewModel extends ChangeNotifier {
     _saveTools();
   }
 
-  /// Whether writing makes the sound of its tool on paper.
-  bool get writingSound => _tools.writingSound;
+  @override
+  ToolPreferences get toolPreferences => _tools;
 
-  /// How loud writing sounds, from 0 to 1.
-  double get writingSoundVolume => _tools.writingSoundVolume;
-
-  void setWritingSound(bool on) {
-    _tools = _tools.withWritingSound(on);
+  @override
+  void setToolPreferences(ToolPreferences value) {
+    _tools = value;
     notifyListeners();
     _saveTools();
+  }
+
+  @override
+  void setWritingSound(bool on) {
+    super.setWritingSound(on);
     _openWritingSound(on);
   }
 
@@ -1676,12 +1667,6 @@ class EditorViewModel extends ChangeNotifier {
     final sound = _writingSound;
     if (sound == null) return;
     unawaited(open ? sound.open() : sound.close());
-  }
-
-  void setWritingSoundVolume(double volume) {
-    _tools = _tools.withWritingSoundVolume(volume);
-    notifyListeners();
-    _saveTools();
   }
 
   /// The sound [tool] makes on paper, if it writes.
@@ -1793,15 +1778,6 @@ class EditorViewModel extends ChangeNotifier {
     if (_toolBefore case final tool?) setTool(tool);
   }
 
-  /// What touches with several fingers, or a held finger, do.
-  QuickTouches get quickTouches => _tools.quickTouches;
-
-  void setQuickTouch(QuickTouch touch, QuickTouchAction action) {
-    _tools = _tools.withQuickTouch(touch, action);
-    notifyListeners();
-    _saveTools();
-  }
-
   /// The pens the user saved as favorites.
   List<FavoritePen> get favoritePens => _tools.favorites;
 
@@ -1871,25 +1847,6 @@ class EditorViewModel extends ChangeNotifier {
 
   void setShape(ShapeKind shape) {
     _tools = _tools.withShape(shape);
-    notifyListeners();
-    _saveTools();
-  }
-
-  /// Makes [tool] draw only straight lines, or freely again.
-  void setDrawsStraight(EditorTool tool, bool value) {
-    _tools = _tools.withStraight(tool, value);
-    notifyListeners();
-    _saveTools();
-  }
-
-  void setHoldForShapes(bool value) {
-    _tools = _tools.withHoldForShapes(value);
-    notifyListeners();
-    _saveTools();
-  }
-
-  void setHoldTime(Duration time) {
-    _tools = _tools.withHoldTime(time);
     notifyListeners();
     _saveTools();
   }
@@ -2668,31 +2625,27 @@ class EditorViewModel extends ChangeNotifier {
     _changeText((text) => text.copyWith(font: () => key));
   }
 
-  /// The language handwriting is read in, and the font new text gets.
+  @override
   TextPreferences get textPreferences => _text;
 
+  @override
   void setDefaultFont(String? key) {
     _readyFonts([?key]);
-    _setTextPreferences(_text.withFont(key));
+    super.setDefaultFont(key);
   }
 
-  void setHandwritingLanguage(String language) =>
-      _setTextPreferences(_text.withLanguage(language));
-
-  /// Turns on or off that writing becomes text by itself after a pause.
+  @override
   void setAutoText(bool value) {
     if (!value) _forgetUnread();
-    _setTextPreferences(_text.withAuto(value));
+    super.setAutoText(value);
   }
-
-  void setAutoTextPause(Duration pause) =>
-      _setTextPreferences(_text.withPause(pause));
 
   /// Fires when writing should have become text, but its language isn't on
   /// the device; once each time the notebook is open.
   Stream<void> get onLanguageMissing => _languageMissing.stream;
 
-  void _setTextPreferences(TextPreferences value) {
+  @override
+  void setTextPreferences(TextPreferences value) {
     _text = value;
     notifyListeners();
     _tellWritingChange(value);
@@ -2716,11 +2669,11 @@ class EditorViewModel extends ChangeNotifier {
       ) ??
       false;
 
-  /// Whether the picked language is on the device, ready to read.
+  @override
   Future<bool> canReadHandwriting() =>
       _handwritingRepository.isReady(_text.language);
 
-  /// Downloads the picked language, which needs internet.
+  @override
   Future<void> downloadHandwriting() =>
       _handwritingRepository.download(_text.language);
 
@@ -5228,38 +5181,46 @@ class EditorViewModel extends ChangeNotifier {
   /// Writes the notebook as a PDF, as it looks now, and returns the file's
   /// path. Pages from PDFs are copied as they are, so their text stays
   /// selectable.
-  Future<String> exportPdf() async {
-    _isExporting = true;
-    notifyListeners();
-    try {
-      final pages = <PageExport>[];
-      final fonts = <String?, Uint8List>{};
-      for (final page in [..._pages]) {
-        pages.add(await _exportOf(page, fonts));
-        // Lets the screen redraw between the pages of a long notebook.
-        await Future<void>.delayed(Duration.zero);
-      }
-      return await _pdfRepository.exportPdf(
-        pages,
-        title: _notebook?.title ?? Notebook.defaultTitle,
-      );
-    } finally {
-      _isExporting = false;
-      if (!_disposed) notifyListeners();
+  Future<String> exportPdf() => _exporting(() async {
+    final pages = <PageExport>[];
+    final fonts = <String?, Uint8List>{};
+    for (final page in [..._pages]) {
+      pages.add(await _exportOf(page, fonts));
+      // Lets the screen redraw between the pages of a long notebook.
+      await Future<void>.delayed(Duration.zero);
     }
-  }
+    return _pdfRepository.exportPdf(
+      pages,
+      title: _notebook?.title ?? Notebook.defaultTitle,
+    );
+  });
+
+  /// Writes the notebook, as it is now, to a file to go on writing in with
+  /// this app, and returns the file's path. A recording that's still going
+  /// isn't in it.
+  Future<String> exportNotebook() => _exporting(() async {
+    final files = _notebookFileRepository;
+    if (files == null) throw StateError('No notebook files here');
+    await saved;
+    return files.exportNotebook(notebookId);
+  });
 
   /// Writes the page being viewed as a PNG image, as it looks now, and
   /// returns the file's path.
-  Future<String> exportPageImage() async {
+  Future<String> exportPageImage() => _exporting(
+    () async => _pdfRepository.exportPageImage(
+      await _exportOf(_pages[_currentPage], {}),
+      title: _notebook?.title ?? Notebook.defaultTitle,
+      pageNumber: _currentPage + 1,
+    ),
+  );
+
+  /// Makes a file to share with [make], and tells the screen meanwhile.
+  Future<String> _exporting(Future<String> Function() make) async {
     _isExporting = true;
     notifyListeners();
     try {
-      return await _pdfRepository.exportPageImage(
-        await _exportOf(_pages[_currentPage], {}),
-        title: _notebook?.title ?? Notebook.defaultTitle,
-        pageNumber: _currentPage + 1,
-      );
+      return await make();
     } finally {
       _isExporting = false;
       if (!_disposed) notifyListeners();

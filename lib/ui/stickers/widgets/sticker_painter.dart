@@ -9,13 +9,14 @@ import '../../editor/ink/text_layer_painter.dart';
 import '../../editor/view_models/page_pictures.dart';
 
 /// Paints a sticker as large as fits, in the middle: its pictures, its
-/// text over them, then its [ink]. A picture still loading, or whose file can't be read,
-/// shows as a grey box.
+/// text over them, then its [ink]. A picture still loading, or whose file
+/// can't be read, shows as a grey box.
 class StickerPainter extends CustomPainter {
   StickerPainter({
     required this.sticker,
     required this.ink,
     required this.pictures,
+    this.onDark = false,
   }) : super(
          repaint: Listenable.merge([
            pictures,
@@ -27,6 +28,9 @@ class StickerPainter extends CustomPainter {
   final Sticker sticker;
   final List<RenderedStroke> ink;
   final PagePictures pictures;
+
+  /// Whether what's behind it is dark.
+  final bool onDark;
 
   static final _picturePaint = Paint()..filterQuality = FilterQuality.medium;
   static final _placeholder = Paint()..color = const Color(0x14000000);
@@ -84,7 +88,7 @@ class StickerPainter extends CustomPainter {
       );
     }
     for (final stroke in ink) {
-      stroke.paintOn(canvas, stroke.paint);
+      stroke.paintOn(canvas, onDark ? stroke.onDarkPaint : stroke.paint);
     }
     canvas.restore();
   }
@@ -93,5 +97,6 @@ class StickerPainter extends CustomPainter {
   bool shouldRepaint(StickerPainter oldDelegate) =>
       oldDelegate.sticker != sticker ||
       oldDelegate.ink != ink ||
-      oldDelegate.pictures != pictures;
+      oldDelegate.pictures != pictures ||
+      oldDelegate.onDark != onDark;
 }

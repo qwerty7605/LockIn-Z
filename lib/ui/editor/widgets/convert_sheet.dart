@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/text_preferences.dart';
+import '../../core/form_sheet.dart';
 import '../../core/problem_text.dart';
 import '../../core/sheet.dart';
 import '../view_models/editor_view_model.dart';
@@ -121,90 +122,76 @@ class _ConvertSheetState extends State<_ConvertSheet> {
     messenger.showSnackBar(const SnackBar(content: Text('Copied.')));
   }
 
+  Widget _buttons() => ValueListenableBuilder(
+    valueListenable: _text,
+    builder: (context, value, _) {
+      final empty = value.text.trim().isEmpty;
+      return OverflowBar(
+        alignment: MainAxisAlignment.end,
+        overflowAlignment: OverflowBarAlignment.end,
+        spacing: 8,
+        children: [
+          TextButton.icon(
+            icon: const Icon(LucideIcons.copy),
+            label: const Text('Copy'),
+            onPressed: empty ? null : _copy,
+          ),
+          FilledButton(
+            onPressed: empty
+                ? null
+                : () {
+                    _viewModel.convertHandwriting(value.text);
+                    Navigator.pop(context);
+                  },
+            child: const Text('Replace writing'),
+          ),
+        ],
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final busy = _step == _Step.reading || _step == _Step.downloading;
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        sheetMargin,
-        0,
-        sheetMargin,
-        // Above the keyboard.
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Convert to text', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 12),
-            TextChoices(viewModel: _viewModel, onLanguageChanged: _read),
-            const SizedBox(height: 12),
-            if (_problem case final problem?)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: ProblemText(problem, isPage: true),
-              ),
-            if (busy)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: TextBusy(
-                  _step == _Step.reading
-                      ? 'Reading your writing…'
-                      : 'Downloading ${_language.name}…',
-                ),
-              )
-            else if (_step == _Step.needsLanguage)
-              LanguageDownload(
-                language: _language.name,
-                onDownload: () => _read(download: true),
-              )
-            else ...[
-              TextField(
-                controller: _text,
-                minLines: 3,
-                maxLines: 8,
-                keyboardType: TextInputType.multiline,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'Fix any mistakes here',
-                ),
-              ),
-              const SizedBox(height: 12),
-              ValueListenableBuilder(
-                valueListenable: _text,
-                builder: (context, value, _) {
-                  final empty = value.text.trim().isEmpty;
-                  return OverflowBar(
-                    alignment: MainAxisAlignment.end,
-                    overflowAlignment: OverflowBarAlignment.end,
-                    spacing: 8,
-                    children: [
-                      TextButton.icon(
-                        icon: const Icon(LucideIcons.copy),
-                        label: const Text('Copy'),
-                        onPressed: empty ? null : _copy,
-                      ),
-                      FilledButton(
-                        onPressed: empty
-                            ? null
-                            : () {
-                                _viewModel.convertHandwriting(value.text);
-                                Navigator.pop(context);
-                              },
-                        child: const Text('Replace writing'),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ],
-          ],
-        ),
-      ),
+    return FormSheet(
+      fields: [
+        Text('Convert to text', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 12),
+        TextChoices(viewModel: _viewModel, onLanguageChanged: _read),
+        const SizedBox(height: 12),
+        if (_problem case final problem?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: ProblemText(problem, isPage: true),
+          ),
+        if (busy)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: TextBusy(
+              _step == _Step.reading
+                  ? 'Reading your writing…'
+                  : 'Downloading ${_language.name}…',
+            ),
+          )
+        else if (_step == _Step.needsLanguage)
+          LanguageDownload(
+            language: _language.name,
+            onDownload: () => _read(download: true),
+          )
+        else
+          TextField(
+            controller: _text,
+            minLines: 3,
+            maxLines: 8,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Fix any mistakes here',
+            ),
+          ),
+      ],
+      buttons: _step != _Step.done ? null : _buttons(),
     );
   }
 }

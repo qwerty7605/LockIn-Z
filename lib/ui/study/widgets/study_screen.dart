@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
+import '../../core/title_name.dart';
 import '../view_models/study_view_model.dart';
 import 'flashcards_tab.dart';
 import 'quiz_tab.dart';
@@ -32,7 +33,7 @@ class StudyScreen extends StatelessWidget {
       initialIndex: firstTab.index,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
+          title: TitleName(
             viewModel.notebookTitle.isEmpty
                 ? 'Study guide'
                 : 'Study guide: ${viewModel.notebookTitle}',

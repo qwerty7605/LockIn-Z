@@ -412,7 +412,7 @@ class _Colors extends StatelessWidget {
                 tooltip: customLabel,
                 // As big as the colors beside it.
                 style: IconButton.styleFrom(
-                  minimumSize: const Size.square(44),
+                  minimumSize: const Size(44, kMinInteractiveDimension),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 icon: const Icon(LucideIcons.palette),

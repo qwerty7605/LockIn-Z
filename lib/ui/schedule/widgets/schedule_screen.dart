@@ -12,6 +12,7 @@ import '../../alarms/widgets/reminder_fields.dart';
 import '../../core/ask.dart';
 import '../../core/color_choice.dart';
 import '../../core/form_buttons.dart';
+import '../../core/form_sheet.dart';
 import '../../core/layout/window_size.dart';
 import '../../core/pick_field.dart';
 import '../../core/screen_title.dart';
@@ -830,57 +831,52 @@ class _PlannerSheetState extends State<_PlannerSheet> {
   @override
   Widget build(BuildContext context) {
     final localizations = MaterialLocalizations.of(context);
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(24, 0, 24, 24 + coveredBottom(context)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            _isIn ? 'Classes in your calendar' : 'Add classes to your calendar',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 16),
-          PickField(
-            label: 'First day of classes',
-            icon: LucideIcons.calendarArrowUp,
-            text: localizations.formatFullDate(_first),
-            onTap: _pickFirst,
-          ),
-          const SizedBox(height: 16),
-          PickField(
-            key: _lastField,
-            label: 'Last day of classes',
-            icon: LucideIcons.calendarArrowDown,
-            text: localizations.formatFullDate(_last),
-            helper: _last.isBefore(DateUtils.dateOnly(DateTime.now()))
-                ? 'Classes were over by today, so no reminder comes.'
-                : null,
-            problem: _last.isBefore(_first)
-                ? "That's before the first day."
-                : null,
-            onTap: _pickLast,
-          ),
-          const SizedBox(height: 16),
-          ReminderFields(
-            label: 'Remind me',
-            before: _remind,
-            alarm: _alarm,
-            onChanged: (before, alarm) => setState(() {
-              _remind = before;
-              _alarm = alarm;
-            }),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Add them to my subjects'),
-            subtitle: const Text('For the study timer and Statistics'),
-            value: _makeSubjects,
-            onChanged: (value) => setState(() => _makeSubjects = value),
-          ),
-          const SizedBox(height: 16),
-          FormButtons(saveLabel: _isIn ? 'Save' : 'Add', onSave: _done),
-        ],
-      ),
+    return FormSheet(
+      fields: [
+        Text(
+          _isIn ? 'Classes in your calendar' : 'Add classes to your calendar',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 16),
+        PickField(
+          label: 'First day of classes',
+          icon: LucideIcons.calendarArrowUp,
+          text: localizations.formatFullDate(_first),
+          onTap: _pickFirst,
+        ),
+        const SizedBox(height: 16),
+        PickField(
+          key: _lastField,
+          label: 'Last day of classes',
+          icon: LucideIcons.calendarArrowDown,
+          text: localizations.formatFullDate(_last),
+          helper: _last.isBefore(DateUtils.dateOnly(DateTime.now()))
+              ? 'Classes were over by today, so no reminder comes.'
+              : null,
+          problem: _last.isBefore(_first)
+              ? "That's before the first day."
+              : null,
+          onTap: _pickLast,
+        ),
+        const SizedBox(height: 16),
+        ReminderFields(
+          label: 'Remind me',
+          before: _remind,
+          alarm: _alarm,
+          onChanged: (before, alarm) => setState(() {
+            _remind = before;
+            _alarm = alarm;
+          }),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Add them to my subjects'),
+          subtitle: const Text('For the study timer and Statistics'),
+          value: _makeSubjects,
+          onChanged: (value) => setState(() => _makeSubjects = value),
+        ),
+      ],
+      buttons: FormButtons(saveLabel: _isIn ? 'Save' : 'Add', onSave: _done),
     );
   }
 }

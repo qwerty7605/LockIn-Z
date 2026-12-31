@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'color_wheel.dart';
 import 'even.dart';
 import 'readable_color.dart';
+import 'room_to_tap.dart';
 
 /// Colors that tell things apart at a glance, as dots, bars and blocks.
 const choiceColors = [
@@ -71,6 +72,8 @@ class _ColorChoiceDialogState extends State<_ColorChoiceDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             EvenWrap(
+              spacing: 12,
+              runSpacing: 0,
               children: [
                 for (final color in choiceColors)
                   ColorDot(
@@ -183,11 +186,7 @@ class ColorDot extends StatelessWidget {
       button: true,
       selected: selected,
       label: 'Color ${color.toRadixString(16).substring(2).toUpperCase()}',
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: dot,
-      ),
+      child: RoomToTap(width: size, onTap: onTap, child: dot),
     );
   }
 }

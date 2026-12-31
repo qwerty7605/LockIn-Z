@@ -131,7 +131,7 @@ class _NotebookPickerState extends State<_NotebookPicker> {
                 leading: const Icon(LucideIcons.notebook),
                 title: Text(
                   notebook.title,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: folder == null

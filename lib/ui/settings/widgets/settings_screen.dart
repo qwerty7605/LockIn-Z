@@ -16,6 +16,7 @@ import '../../core/section_heading.dart';
 import '../../flashcards/widgets/flashcard_reminder.dart';
 import '../../home_widgets/widgets/home_widgets_sheet.dart';
 import '../view_models/settings_view_model.dart';
+import 'writing_settings_sheet.dart';
 
 /// What's set up once and rarely looked at again, under headings, so the ☰
 /// menu has only the parts of the app. Each says what it does, or how it is.
@@ -41,6 +42,14 @@ class SettingsScreen extends StatelessWidget {
             title: 'Appearance',
             about: 'Theme color, light or dark, and text size',
             onTap: () => context.go(Routes.lookPath),
+          ),
+          _Row(
+            icon: LucideIcons.penLine,
+            title: 'Writing and gestures',
+            about:
+                'Gestures, writing sound, perfect shapes and handwriting to '
+                'text',
+            onTap: () => showWritingSettingsSheet(context),
           ),
           _Row(
             icon: LucideIcons.layoutGrid,

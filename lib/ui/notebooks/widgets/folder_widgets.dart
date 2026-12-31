@@ -7,6 +7,8 @@ import '../../core/color_labels.dart';
 import '../../core/even.dart';
 import '../../core/menu_label.dart';
 import '../../core/readable_color.dart';
+import '../../core/room_to_tap.dart';
+import 'card_words.dart';
 import 'select_mark.dart';
 
 /// One folder in the grid: its color, name, and what's in it.
@@ -69,7 +71,6 @@ class FolderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final color = Color(folder.shownColor);
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -109,64 +110,40 @@ class FolderCard extends StatelessWidget {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          folder.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall,
-                        ),
-                        Text(
-                          _contents(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+            CardWords(
+              name: folder.name,
+              about: _contents(),
+              menu: PopupMenuButton<_FolderAction>(
+                tooltip: 'Folder options',
+                enabled: !selecting,
+                onSelected: (action) => switch (action) {
+                  _FolderAction.select => onSelect?.call(),
+                  _FolderAction.rename => onRename(),
+                  _FolderAction.color => onColor(),
+                  _FolderAction.move => onMove(),
+                  _FolderAction.delete => onDelete(),
+                },
+                itemBuilder: (context) => [
+                  if (onSelect != null)
+                    const PopupMenuItem(
+                      value: _FolderAction.select,
+                      child: MenuLabel(LucideIcons.circleCheck, 'Select'),
                     ),
+                  const PopupMenuItem(
+                    value: _FolderAction.rename,
+                    child: MenuLabel(LucideIcons.pencil, 'Rename'),
                   ),
-                  PopupMenuButton<_FolderAction>(
-                    tooltip: 'Folder options',
-                    enabled: !selecting,
-                    onSelected: (action) => switch (action) {
-                      _FolderAction.select => onSelect?.call(),
-                      _FolderAction.rename => onRename(),
-                      _FolderAction.color => onColor(),
-                      _FolderAction.move => onMove(),
-                      _FolderAction.delete => onDelete(),
-                    },
-                    itemBuilder: (context) => [
-                      if (onSelect != null)
-                        const PopupMenuItem(
-                          value: _FolderAction.select,
-                          child: MenuLabel(LucideIcons.circleCheck, 'Select'),
-                        ),
-                      const PopupMenuItem(
-                        value: _FolderAction.rename,
-                        child: MenuLabel(LucideIcons.pencil, 'Rename'),
-                      ),
-                      const PopupMenuItem(
-                        value: _FolderAction.color,
-                        child: MenuLabel(LucideIcons.palette, 'Color'),
-                      ),
-                      const PopupMenuItem(
-                        value: _FolderAction.move,
-                        child: MenuLabel(LucideIcons.folderInput, 'Move to'),
-                      ),
-                      const PopupMenuItem(
-                        value: _FolderAction.delete,
-                        child: MenuLabel(LucideIcons.trash2, 'Delete folder'),
-                      ),
-                    ],
+                  const PopupMenuItem(
+                    value: _FolderAction.color,
+                    child: MenuLabel(LucideIcons.palette, 'Color'),
+                  ),
+                  const PopupMenuItem(
+                    value: _FolderAction.move,
+                    child: MenuLabel(LucideIcons.folderInput, 'Move to'),
+                  ),
+                  const PopupMenuItem(
+                    value: _FolderAction.delete,
+                    child: MenuLabel(LucideIcons.trash2, 'Delete folder'),
                   ),
                 ],
               ),
@@ -205,14 +182,14 @@ Future<int?> pickFolderColor(
         title: Text(title),
         content: EvenWrap(
           spacing: 12,
-          runSpacing: 12,
           children: [
             for (final color in choices)
               Semantics(
                 button: true,
                 selected: color == current,
                 label: colorName(color),
-                child: InkResponse(
+                child: RoomToTap(
+                  width: 44,
                   onTap: () => Navigator.pop(context, color),
                   child: Container(
                     width: 44,

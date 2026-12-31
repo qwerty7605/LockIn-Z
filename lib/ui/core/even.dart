@@ -41,7 +41,8 @@ class EvenRow extends MultiChildRenderObjectWidget {
 /// need. The rows are spread from edge to edge, so the room left over is
 /// between them and not all at one side, and hold as many as each other:
 /// seven that don't fit in a row are four and three. The last row keeps to
-/// the columns above it.
+/// the columns above it. One that asks for the room beside it, such as a
+/// `RoomToTap`, gets half of what's between it and the next.
 class EvenWrap extends MultiChildRenderObjectWidget {
   const EvenWrap({
     super.key,
@@ -80,8 +81,8 @@ class EvenWrap extends MultiChildRenderObjectWidget {
 
 class _EvenParentData extends ContainerBoxParentData<RenderBox> {}
 
-/// How children go in a width: how many [across], how wide [each] may be,
-/// whether it has to be that wide, and the [gap] between two.
+/// How children go in a width: how many [across], how wide [each] is meant to
+/// be, whether it has to be that wide, and the [gap] between two.
 typedef _Plan = ({int across, double each, bool fills, double gap});
 
 abstract class _RenderEven extends RenderBox
@@ -187,7 +188,7 @@ abstract class _RenderEven extends RenderBox
     final (:across, :each, :fills, :gap) = _planFor(width);
     final childConstraints = BoxConstraints(
       minWidth: fills ? each : 0,
-      maxWidth: each,
+      maxWidth: fills ? each : each + gap,
     );
     var top = 0.0;
     var row = <(RenderBox, Size)>[];

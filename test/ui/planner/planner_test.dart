@@ -511,6 +511,40 @@ void main() {
     },
   );
 
+  testWidgetsWithDatabase('what comes up is in order of its day, the next '
+      'alarm too', (tester, db) async {
+    final now = DateTime.now();
+    DateTime inDays(int days) =>
+        DateTime(now.year, now.month, now.day + days, 9);
+    final planner = PlannerRepository(db);
+    Future<void> add(
+      String title,
+      PlanKind kind,
+      int days, {
+      bool alarm = false,
+    }) => planner.add(
+      PlanItem(
+        id: '',
+        title: title,
+        kind: kind,
+        startsAt: inDays(days).toUtc(),
+        remindBefore: alarm ? const Duration(hours: 1) : null,
+        alarm: alarm,
+        createdAt: now.toUtc(),
+        updatedAt: now.toUtc(),
+      ),
+    );
+    await add('Essay', PlanKind.due, 9);
+    await add('Biology', PlanKind.lesson, 5, alarm: true);
+    await add('Chapter quiz', PlanKind.exam, 2);
+    await pumpPlanner(tester, db, alarms: FakeAlarms());
+    await settle(tester);
+    expect(inRow('Class: Biology', 'Next alarm'), findsOneWidget);
+    double top(String words) => tester.getTopLeft(find.text(words)).dy;
+    expect(top('Chapter quiz'), lessThan(top('Class: Biology')));
+    expect(top('Class: Biology'), lessThan(top('Essay')));
+  });
+
   testWidgetsWithDatabase('what is added rings, unless the user says not to', (
     tester,
     db,
@@ -674,6 +708,8 @@ void main() {
       await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Biology quiz');
+      // What's typed is scrolled into view once.
+      await tester.pumpAndSettle();
       return PlannerRepository(db);
     }
 

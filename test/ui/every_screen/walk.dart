@@ -1100,6 +1100,11 @@ class _Walk {
     await back();
     await back();
     await go(Routes.settingsPath);
+    await choose('Writing and gestures');
+    await see('writing and gestures');
+    await toEnd();
+    await see('writing and gestures, end');
+    await back();
     await choose('Home screen widgets');
     await see('home screen widgets');
     await back();
@@ -1660,6 +1665,10 @@ class _Walk {
     await see('notebook menu');
     await toEnd();
     await see('notebook menu, end');
+    await choose('Share');
+    await see('share an open notebook');
+    await back();
+    await tap(find.byTooltip('More options'));
     for (final part in EditorMenuPart.values) {
       if (part == EditorMenuPart.pages) continue;
       await choose(part.label);

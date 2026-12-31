@@ -68,6 +68,7 @@ void main() {
     await goBack(tester);
     // What's quickly set opens over it.
     for (final sheet in [
+      'Writing and gestures',
       'Home screen widgets',
       'Alarms',
       'Flashcard reminder',

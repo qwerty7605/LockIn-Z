@@ -5,9 +5,11 @@ import 'package:provider/provider.dart';
 
 import '../../../data/repositories/sticker_repository.dart';
 import '../../../domain/models/sticker.dart';
+import '../../../domain/models/stroke.dart';
 import '../../core/ask.dart';
 import '../../core/picture_files.dart';
 import '../../core/problem_text.dart';
+import '../../core/readable_color.dart';
 import '../../core/sheet.dart';
 import '../sticker_packs.dart';
 import '../view_models/stickers_view_model.dart';
@@ -314,13 +316,37 @@ class _StickerTile extends StatelessWidget {
   /// Deletes it; null for stickers that can't be deleted.
   final VoidCallback? onLongPress;
 
+  /// What it's shown on, in the dark look too: stickers are made for paper,
+  /// which is light in both.
+  static const _paper = Color(0xFFE8E8E8);
+
+  /// For one all in light ink, as for dark paper.
+  static const _darkPaper = Color(0xFF353535);
+
+  bool get _isForDarkPaper {
+    bool isLight(int color) => contrastOf(Color(color), _paper) < 1.3;
+    final pens = sticker.ink.where(
+      // Only a tint, which shows best on light paper.
+      (stroke) => switch (stroke.tool) {
+        StrokeTool.highlighter || StrokeTool.highlighterLine => false,
+        _ => true,
+      },
+    );
+    return sticker.images.isEmpty &&
+        (pens.isNotEmpty || sticker.texts.isNotEmpty) &&
+        pens.every((stroke) => isLight(stroke.color)) &&
+        sticker.texts.every(
+          (text) => text.look?.fill == null && isLight(text.color),
+        );
+  }
+
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
     label: label,
     onLongPressHint: onLongPress == null ? null : 'Delete',
     child: Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      color: _isForDarkPaper ? _darkPaper : _paper,
       borderRadius: BorderRadius.circular(12),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -334,6 +360,7 @@ class _StickerTile extends StatelessWidget {
               sticker: sticker,
               ink: viewModel.inkOf(sticker),
               pictures: viewModel.pictures,
+              onDark: _isForDarkPaper,
             ),
           ),
         ),

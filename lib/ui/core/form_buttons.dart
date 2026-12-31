@@ -3,19 +3,22 @@ import 'package:material_ui/material_ui.dart';
 
 import 'unsaved_form.dart';
 
-/// The buttons at the end of a form in a sheet: Cancel and Save, and Delete at
-/// the other side for what's there already. With big words they take two
-/// lines. Cancel closes it as Back does, so an [UnsavedForm] asks first.
+/// The buttons under a form in a sheet, a `FormSheet`: Cancel and Save, and
+/// Delete at the other side for what's there already. With big words they take
+/// more lines. Cancel closes it as Back does, so an [UnsavedForm] asks first.
 class FormButtons extends StatelessWidget {
   const FormButtons({
     super.key,
     required this.onSave,
     this.saveLabel = 'Save',
+    this.saveIcon,
     this.onDelete,
   });
 
-  final VoidCallback onSave;
+  /// Null while it can't be saved.
+  final VoidCallback? onSave;
   final String saveLabel;
+  final IconData? saveIcon;
 
   /// Null for something new.
   final VoidCallback? onDelete;
@@ -41,15 +44,20 @@ class FormButtons extends StatelessWidget {
             label: const Text('Delete'),
           ),
         ),
-      Row(
-        mainAxisSize: MainAxisSize.min,
+      OverflowBar(
+        overflowAlignment: OverflowBarAlignment.end,
+        overflowDirection: VerticalDirection.up,
         spacing: 8,
         children: [
           TextButton(
             onPressed: () => Navigator.maybePop(context),
             child: const Text('Cancel'),
           ),
-          FilledButton(onPressed: onSave, child: Text(saveLabel)),
+          FilledButton.icon(
+            onPressed: onSave,
+            icon: saveIcon == null ? null : Icon(saveIcon),
+            label: Text(saveLabel),
+          ),
         ],
       ),
     ],

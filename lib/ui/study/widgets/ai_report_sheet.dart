@@ -8,7 +8,8 @@ import '../../../data/services/ai_reports.dart';
 import '../../../domain/models/ai_report.dart';
 import '../../../domain/models/problem_report.dart';
 import '../../../routing/routes.dart';
-import '../../core/layout/window_size.dart';
+import '../../core/form_buttons.dart';
+import '../../core/form_sheet.dart';
 import '../../core/sheet.dart';
 
 const _sides = EdgeInsets.symmetric(horizontal: sheetMargin);
@@ -125,10 +126,9 @@ class _AiReportSheetState extends State<_AiReportSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ListView(
-      shrinkWrap: true,
-      padding: EdgeInsets.only(bottom: 24 + coveredBottom(context)),
-      children: [
+    return FormSheet(
+      sides: EdgeInsets.zero,
+      fields: [
         SheetTitle("What's wrong with this ${widget.work.name}?"),
         RadioGroup<AiFault>(
           groupValue: _fault,
@@ -201,25 +201,11 @@ class _AiReportSheetState extends State<_AiReportSheet> {
           if (widget.problems != null && widget.router != null)
             _WordButton(words: 'Send another way', onPressed: _sendAnotherWay),
         ],
-        const SizedBox(height: 16),
-        Padding(
-          padding: _sides,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: _fault == null || _isSending ? null : _send,
-                child: Text(_isSending ? 'Sending…' : 'Send'),
-              ),
-            ],
-          ),
-        ),
       ],
+      buttons: FormButtons(
+        saveLabel: _isSending ? 'Sending…' : 'Send',
+        onSave: _fault == null || _isSending ? null : _send,
+      ),
     );
   }
 }

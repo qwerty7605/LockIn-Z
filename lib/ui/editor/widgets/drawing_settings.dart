@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/tool_preferences.dart';
 import '../../core/layout/window_size.dart';
-import '../view_models/editor_view_model.dart';
+import '../view_models/writing_settings.dart';
 import 'auto_text_sheet.dart';
 import 'tool_bar.dart';
 
@@ -44,7 +44,7 @@ extension QuickTouchActionLabels on QuickTouchAction {
 class DrawingSettings extends StatelessWidget {
   const DrawingSettings({super.key, required this.viewModel});
 
-  final EditorViewModel viewModel;
+  final WritingSettings viewModel;
 
   /// Hold times go up in tenths of a second.
   static const _step = 100;
@@ -236,7 +236,7 @@ class DrawingSettings extends StatelessWidget {
 class _QuickTouchTile extends StatelessWidget {
   const _QuickTouchTile({required this.viewModel, required this.touch});
 
-  final EditorViewModel viewModel;
+  final WritingSettings viewModel;
   final QuickTouch touch;
 
   @override
