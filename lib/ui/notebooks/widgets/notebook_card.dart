@@ -310,16 +310,6 @@ class NotebookCover extends StatelessWidget {
                 ),
               ),
             ),
-          if (picture == null)
-            Positioned(
-              right: 12,
-              bottom: 10,
-              child: Icon(
-                LucideIcons.sparkles,
-                size: 18,
-                color: Colors.white.withValues(alpha: isDark ? 0.5 : 0.8),
-              ),
-            ),
         ],
       ),
     );

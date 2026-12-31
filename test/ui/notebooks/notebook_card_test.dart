@@ -7,6 +7,7 @@ import 'package:lockin_z/ui/notebooks/widgets/card_grid.dart';
 import 'package:lockin_z/ui/notebooks/widgets/card_words.dart';
 import 'package:lockin_z/ui/notebooks/widgets/folder_widgets.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_card.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/fonts.dart';
@@ -149,5 +150,7 @@ void main() {
         reason: reason,
       );
     }
+    // What has a sparkle on it is made by the AI, which covers aren't.
+    expect(find.byIcon(LucideIcons.sparkles), findsNothing);
   });
 }
