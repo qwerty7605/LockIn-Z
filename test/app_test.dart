@@ -368,9 +368,14 @@ void main() {
       await pumpApp(tester, db, reminders: reminders);
       expect(cards, findsOneWidget);
 
-      await tester.pageBack();
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      expect(cards, findsNothing);
       expect(find.text('LockIn Z'), findsOneWidget);
+
+      // That page let go of the database only just now, which takes a moment.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
     });
 
     testWidgetsWithDatabase('shows nothing before a locked app is unlocked', (

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -105,7 +106,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  width: 400,
+                  // Half of it on a tablet held upright.
+                  width: math.min(400, MediaQuery.sizeOf(context).width / 2),
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + bar),
                     children: [
@@ -159,6 +161,8 @@ class _PlannerScreenState extends State<PlannerScreen> {
     ];
     return Scaffold(
       appBar: AppBar(
+        // In line with what's at the left, which has this much.
+        titleSpacing: NavigationToolbar.kMiddleSpacing,
         title: const ScreenTitle('Calendar'),
         actions: [
           TextButton(

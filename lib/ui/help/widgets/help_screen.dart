@@ -14,6 +14,7 @@ import '../../core/layout/window_size.dart';
 import '../../core/screen_title.dart';
 import '../../core/sheet.dart';
 import '../../core/try_or_tell.dart';
+import '../../menu/app_part.dart';
 import '../../notebooks/practice_notebook.dart';
 import '../view_models/help_view_model.dart';
 
@@ -27,57 +28,45 @@ class HelpScreen extends StatelessWidget {
     final viewModel = context.watch<HelpViewModel>();
     return Scaffold(
       appBar: AppBar(title: const ScreenTitle('Help and feedback')),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 700),
-            child: ListView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.only(
-                top: 8,
-                bottom: 24 + MediaQuery.paddingOf(context).bottom,
-              ),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: _SearchBox(onChanged: viewModel.search),
-                ),
-                if (!viewModel.isSearching) ...[
-                  ListTile(
-                    leading: const Icon(LucideIcons.lightbulb),
-                    title: const Text('Show me around'),
-                    subtitle: const Text(
-                      'What the buttons on the home screen and in a notebook '
-                      'are for',
-                    ),
-                    onTap: () => _showAround(context),
-                  ),
-                  for (final group in helpGroups) _Group(group),
-                ] else if (viewModel.found.isEmpty)
-                  const ListTile(
-                    title: Text('Nothing found'),
-                    subtitle: Text('Try another word, such as "alarm".'),
-                  )
-                else
-                  for (final topic in viewModel.found) _Topic(topic),
-                const Divider(indent: 16, endIndent: 16, height: 24),
-                ListTile(
-                  leading: const Icon(LucideIcons.messageSquareText),
-                  title: const Text('Send feedback'),
-                  subtitle: const Text(
-                    "Something doesn't work, you miss something, or an idea",
-                  ),
-                  onTap: () => context.push(Routes.reportPath),
-                ),
-                const Divider(indent: 16, endIndent: 16, height: 24),
-                _About(version: viewModel.appVersion),
-              ],
-            ),
+      body: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding:
+            const EdgeInsets.only(top: 8, bottom: 24) + rowMargins(context),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: _SearchBox(onChanged: viewModel.search),
           ),
-        ),
+          if (!viewModel.isSearching) ...[
+            ListTile(
+              leading: const Icon(LucideIcons.lightbulb),
+              title: const Text('Show me around'),
+              subtitle: const Text(
+                'What the buttons on the home screen and in a notebook '
+                'are for',
+              ),
+              onTap: () => _showAround(context),
+            ),
+            for (final group in helpGroups) _Group(group),
+          ] else if (viewModel.found.isEmpty)
+            const ListTile(
+              title: Text('Nothing found'),
+              subtitle: Text('Try another word, such as "alarm".'),
+            )
+          else
+            for (final topic in viewModel.found) _Topic(topic),
+          const Divider(indent: 16, endIndent: 16, height: 24),
+          ListTile(
+            leading: const Icon(LucideIcons.messageSquareText),
+            title: const Text('Send feedback'),
+            subtitle: const Text(
+              "Something doesn't work, you miss something, or an idea",
+            ),
+            onTap: () => context.push(Routes.reportPath),
+          ),
+          const Divider(indent: 16, endIndent: 16, height: 24),
+          _About(version: viewModel.appVersion),
+        ],
       ),
     );
   }
@@ -339,5 +328,20 @@ class HelpStep extends StatelessWidget {
   );
 }
 
-String _forDevice(BuildContext context, String text) =>
-    text.replaceAll('{device}', deviceName(context));
+String _forDevice(BuildContext context, String text) {
+  final words = text.replaceAll('{device}', deviceName(context));
+  // Tablets always show the menu, with short names.
+  return isTablet(context) ? besideMenuWords(words) : words;
+}
+
+/// The [text] of a help topic where the app's menu is always there: with the
+/// short names that are in that, and without ☰, which isn't there then.
+@visibleForTesting
+String besideMenuWords(String text) => text.replaceAllMapped(
+  RegExp(r'☰(?: →|, then) \*([^*]+)\*'),
+  (path) {
+    final name = path[1]!;
+    final part = AppPart.values.where((part) => part.label == name).firstOrNull;
+    return '*${part?.shortLabel ?? name}*';
+  },
+);

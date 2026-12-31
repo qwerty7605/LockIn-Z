@@ -8,6 +8,7 @@ import 'package:lockin_z/ui/bin/widgets/bin_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
 import 'package:lockin_z/ui/help/widgets/help_screen.dart';
 import 'package:lockin_z/ui/help/widgets/report_screen.dart';
+import 'package:lockin_z/ui/menu/app_part.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
@@ -83,7 +84,11 @@ void main() {
     final list = find.byType(Scrollable).first;
     for (final group in helpGroups) {
       await tester.scrollUntilVisible(
-        find.text(group.title),
+        // The menu beside it has some of the same names.
+        find.descendant(
+          of: find.byType(HelpScreen),
+          matching: find.text(group.title),
+        ),
         100,
         scrollable: list,
       );
@@ -217,12 +222,41 @@ void main() {
     addTearDown(tester.view.reset);
     await open(tester, db);
     await search(tester, 'storage full');
-    expect(find.text('Free up space on your tablet'), findsOneWidget);
+    // Its menu is always there, and phones have to open it.
+    await tap(tester, find.text('Free up space on your tablet'));
+    expect(find.textContaining('Tap Settings → Storage'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
 
     tester.view.physicalSize = const Size(400, 800);
     await tester.pumpAndSettle();
-    expect(find.text('Free up space on your phone'), findsOneWidget);
+    await tap(tester, find.text('Free up space on your phone'));
+    expect(find.textContaining('Tap ☰ → Settings → Storage'), findsOneWidget);
     expect(find.textContaining('{device}'), findsNothing);
+  });
+
+  test('it calls the parts of the app what the menu beside it does', () {
+    for (final (text, beside) in const [
+      ('Tap ☰ → *Recently deleted*. It waits.', 'Tap *Deleted*. It waits.'),
+      ('Tap ☰ → *Settings* → *Storage*.', 'Tap *Settings* → *Storage*.'),
+      ('tap ☰, then *Calculator*. *More* has', 'tap *Calculator*. *More* has'),
+    ]) {
+      expect(besideMenuWords(text), beside);
+    }
+
+    // Wherever a topic leads through the menu.
+    final names = [for (final part in AppPart.values) part.label];
+    var count = 0;
+    for (final group in helpGroups) {
+      for (final step in group.topics.expand((topic) => topic.steps)) {
+        for (final path in RegExp(r'☰[^*]*\*([^*]+)\*').allMatches(step)) {
+          expect(names, contains(path[1]), reason: step);
+          count++;
+        }
+        expect(besideMenuWords(step), isNot(contains('☰')));
+      }
+    }
+    expect(count, greaterThan(15));
   });
 
   testWidgetsWithDatabase(

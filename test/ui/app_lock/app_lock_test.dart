@@ -74,10 +74,7 @@ void main() {
     await keep(db, const AppLock(isOn: true));
     final phone = FakePhoneLock();
     await pumpApp(tester, db, phoneLock: phone);
-    await tester.tap(find.byTooltip('Menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Recently deleted'));
-    await tester.pumpAndSettle();
+    await openPart(tester, 'Recently deleted');
     final title = find.widgetWithText(AppBar, 'Recently deleted');
     expect(title, findsOneWidget);
 

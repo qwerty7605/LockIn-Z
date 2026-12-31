@@ -27,6 +27,7 @@ import 'package:lockin_z/domain/models/phone_backup.dart';
 import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/notebooks/view_models/notebook_list_view_model.dart';
+import 'package:lockin_z/ui/settings/view_models/settings_view_model.dart';
 
 import '../../helpers/alarms.dart';
 import '../../helpers/fonts.dart';
@@ -352,19 +353,23 @@ void main() {
     });
 
     test('and says when that fails, until it works', () async {
-      expect(viewModel.phoneBackupFails, isFalse);
+      // The app's menu shows it.
+      final settings = SettingsViewModel(phoneBackupRepository: phoneBackups);
+      addTearDown(settings.dispose);
+      await pumpEventQueue();
+      expect(settings.backupFails, isFalse);
 
       phoneBackups.error = const PhoneBackupException(PhoneBackupProblem.full);
       await viewModel.appPaused();
       await pumpEventQueue();
-      expect(viewModel.phoneBackupFails, isTrue);
+      expect(settings.backupFails, isTrue);
 
       phoneBackups
         ..error = null
         ..current = const PhoneBackupStatus(isOn: true);
       await viewModel.appPaused();
       await pumpEventQueue();
-      expect(viewModel.phoneBackupFails, isFalse);
+      expect(settings.backupFails, isFalse);
     });
 
     test('unless the device has no folder for it', () async {

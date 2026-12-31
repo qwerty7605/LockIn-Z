@@ -81,7 +81,7 @@ void main() {
   test('calls the parts it opens what the menu and Settings call them', () {
     final menu = [
       for (final path in [
-        'lib/ui/notebooks/widgets/app_menu.dart',
+        'lib/ui/menu/app_part.dart',
         'lib/ui/settings/widgets/settings_screen.dart',
       ])
         File(path).readAsStringSync(),

@@ -28,6 +28,7 @@ import 'ui/core/finger_keyboard.dart';
 import 'ui/core/themes/app_theme.dart';
 import 'ui/core/try_or_tell.dart';
 import 'ui/look/view_models/look_view_model.dart';
+import 'ui/settings/view_models/settings_view_model.dart';
 import 'ui/timer/view_models/study_sounds_view_model.dart';
 
 /// The root widget: theme and navigation for the whole app.
@@ -249,6 +250,12 @@ class _LockInZAppState extends State<LockInZApp> with WidgetsBindingObserver {
             settingsRepository: context.read(),
             look: widget.look,
           ),
+        ),
+        // The menu says at once whether the last backup failed.
+        ChangeNotifierProvider(
+          lazy: false,
+          create: (context) =>
+              SettingsViewModel(phoneBackupRepository: context.read()),
         ),
         ChangeNotifierProvider.value(value: _appLock),
         ChangeNotifierProvider.value(value: _calculator),

@@ -10,6 +10,8 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/services/phone_lock.dart';
 import 'package:lockin_z/domain/models/app_lock.dart';
 import 'package:lockin_z/ui/app_lock/widgets/app_lock_gate.dart';
+import 'package:lockin_z/ui/menu/app_part.dart';
+import 'package:lockin_z/ui/menu/widgets/side_menu.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../helpers/app.dart';
@@ -144,6 +146,35 @@ void main() {
     expect(await tester.binding.handlePopRoute(), isTrue);
     await wait(tester);
     expect(phone.timesLeft, 1);
+  });
+
+  testWidgetsWithDatabase('the menu at the side of a tablet opens nothing '
+      'under the lock', (tester, db) async {
+    await keep(db);
+    phone.answer = PhoneLockAnswer.unlocked;
+    await pumpApp(tester, db, phoneLock: phone);
+    final places = [
+      for (final part in AppPart.values) tester.getCenter(inSideMenu(part)),
+    ];
+
+    phone.answer = PhoneLockAnswer.cancelled;
+    await lockAgain(tester);
+    expect(find.byType(SideMenu), findsNothing);
+    for (final place in places) {
+      await tester.tapAt(place);
+      await wait(tester);
+    }
+    expect(find.text('LockIn Z is locked'), findsOneWidget);
+
+    phone.answer = PhoneLockAnswer.unlocked;
+    await tester.tap(find.text('Unlock'));
+    await wait(tester);
+    expect(
+      tester.widget<SideMenu>(find.byType(SideMenu)).here,
+      AppPart.notebooks,
+    );
+    expect(find.text('Study timer'), findsNothing);
+    expect(find.byTooltip('Close the calculator'), findsNothing);
   });
 
   testWidgetsWithDatabase('messages of the app stay under the lock', (

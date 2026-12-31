@@ -598,7 +598,7 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 - **They show from the start, with one switch to hide them.** Whoever needs them wouldn't find a switch that turns them on.
 - **Fewer tools fit on a phone at once, and the bar slides.** Two rows of tools would take that from the page. Half a button at the end shows that there's more, better than a fade does.
 - **One size for all names of a bar.** Fitting each one by itself made "Bookmark" smaller than "Undo" beside it.
-- **Only in notebooks.** The home screen's few icons are the ones people know, and tablets have their names there already.
+- **Only in notebooks.** The home screen's few icons are the ones people know, and a tablet's menu has names.
 
 ## A guide for new people (2026-12-30)
 - **Short, and one thing at a time**: three on the home screen and four in a notebook, each when that screen is there. Tours of more than a few steps are left halfway.
@@ -626,3 +626,10 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 - **Each thing is where it's looked for**: tools at the toolbar's +, pages at the page number, and the notebook itself in ⋮. The same thing isn't in two menus, so there's one place to learn.
 - **The page number has an arrow**, since a number alone doesn't look like something to tap.
 - **How the tools write and draw is beside adding and arranging them**, not in the app's own settings: it's changed while writing, to try it out at once.
+
+## The menu at the side on tablets (2026-12-31)
+- **Icons with names, always there, as Google advises for tablets.** Phones keep ☰: there it would take a fifth of the page.
+- **All 11 parts, though 3 to 7 are usual.** With the rest behind a "More", that would be one more thing to learn, and what's rarely needed is apart from the others, at the bottom.
+- **Not in a notebook.** The page needs the room, and a tap beside it while writing would leave the notebook.
+- **Our own widget, not Flutter's `NavigationRail`**: that can't have parts at the bottom that show where one is, nor get closer together to fit a small tablet on its side.
+- **It's part of each page, and not a frame around all of them** (go_router's `ShellRoute`): sheets, questions and notebooks cover it by themselves, and everything that asks whether its page is in front goes on working. As only what's beside it fades, it looks like one that stays.

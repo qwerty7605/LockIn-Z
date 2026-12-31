@@ -7,6 +7,7 @@ import 'package:lockin_z/domain/models/guide_part.dart';
 import 'package:lockin_z/domain/models/planner_template.dart';
 import 'package:lockin_z/routing/routes.dart';
 import 'package:lockin_z/ui/editor/widgets/page_canvas.dart';
+import 'package:lockin_z/ui/menu/app_part.dart';
 import 'package:lockin_z/ui/notebooks/widgets/notebook_card.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -97,9 +98,9 @@ Future<void> _seeNotebook(WidgetTester tester) async {
 void main() {
   setUpAll(loadRealFonts);
 
-  for (final (device, size) in const [
-    ('phones', _phone),
-    ('tablets', _tablet),
+  for (final (device, size, menu) in [
+    ('phones', _phone, [find.byTooltip('Menu')]),
+    ('tablets', _tablet, AppPart.values.map(inSideMenu).toList()),
   ]) {
     testWidgetsWithDatabase('shows new people around the home screen, and the '
         'first notebook they open, once, on $device', (tester, db) async {
@@ -109,7 +110,7 @@ void main() {
       await _expectLit(tester, [find.byType(FloatingActionButton)]);
       await _tap(tester, _next);
       expect(find.text('2 of 3'), findsOneWidget);
-      await _expectLit(tester, [find.byTooltip('Menu')]);
+      await _expectLit(tester, menu);
       await _tap(tester, _next);
       expect(find.text('3 of 3'), findsOneWidget);
       expect(find.textContaining('for trying things out'), findsOneWidget);

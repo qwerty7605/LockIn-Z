@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'beside_menu.dart';
+
 /// Material 3 window size classes, used to switch between phone and tablet
 /// layouts.
 enum WindowSize {
@@ -25,16 +27,20 @@ enum WindowSize {
       fromWidth(MediaQuery.sizeOf(context).width);
 }
 
+/// Whether the app has a tablet's screen, however it's held, or a window as
+/// big. The app's menu is beside its pages there, which takes some of their
+/// width, but none of this.
+bool isTablet(BuildContext context) =>
+    BesideMenu.isShownTo(context) ||
+    MediaQuery.sizeOf(context).shortestSide >= 600;
+
 /// What to call the device in text, however it's held.
 String deviceName(BuildContext context) =>
-    _isPhone(context) ? 'phone' : 'tablet';
+    isTablet(context) ? 'tablet' : 'phone';
 
 /// A picture of the device, as [deviceName] calls it.
 IconData deviceIcon(BuildContext context) =>
-    _isPhone(context) ? LucideIcons.smartphone : LucideIcons.tablet;
-
-bool _isPhone(BuildContext context) =>
-    MediaQuery.sizeOf(context).shortestSide < 600;
+    isTablet(context) ? LucideIcons.tablet : LucideIcons.smartphone;
 
 /// The room at each side of a screen, as Material has it: 16 on phones and 24
 /// on tablets.
@@ -49,10 +55,13 @@ EdgeInsets columnMargins(BuildContext context) {
   final bars = MediaQuery.paddingOf(context);
   final margin = sideMargin(context);
   final middle = (MediaQuery.sizeOf(context).width - _columnWidth) / 2;
+  // Only a little more would look like a mistake, under a title that has the
+  // margin.
+  final least = middle < margin + 8 ? margin : middle;
   return EdgeInsets.fromLTRB(
-    math.max(middle, bars.left + margin),
+    math.max(least, bars.left + margin),
     0,
-    math.max(middle, bars.right + margin),
+    math.max(least, bars.right + margin),
     bars.bottom,
   );
 }
