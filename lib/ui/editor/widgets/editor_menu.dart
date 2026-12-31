@@ -10,7 +10,6 @@ import 'named_button.dart';
 enum EditorMenuPart {
   study('Study tools', LucideIcons.graduationCap),
   add('Add to page', LucideIcons.plus),
-  share('Share', LucideIcons.share2),
 
   /// Not behind a line of the ⋮ menu: a tap on the page number opens it.
   pages('Pages', LucideIcons.files);
@@ -47,13 +46,7 @@ enum EditorMenuItem {
   table('Add a table', LucideIcons.table, EditorMenuPart.add),
   link('Add a link', LucideIcons.link, EditorMenuPart.add),
 
-  exportPdf('Export PDF', LucideIcons.fileDown, EditorMenuPart.share),
-  sharePageImage(
-    'Share page as image',
-    LucideIcons.image,
-    EditorMenuPart.share,
-  ),
-
+  share('Share', LucideIcons.share2),
   recordings('Recordings', LucideIcons.audioLines),
   versions('Version history', LucideIcons.history),
   feedback('Send feedback', LucideIcons.messageSquareText),
@@ -141,8 +134,9 @@ class EditorMenu extends StatelessWidget {
 
   final EditorMenuActions actions;
 
-  /// Below the parts.
+  /// Below the parts, the first one right under them.
   static const _last = [
+    EditorMenuItem.share,
     EditorMenuItem.recordings,
     EditorMenuItem.versions,
     EditorMenuItem.feedback,
@@ -167,9 +161,11 @@ class EditorMenu extends StatelessWidget {
             const PopupMenuDivider(),
             for (final part in EditorMenuPart.values)
               if (part != EditorMenuPart.pages) _part(part),
-            const PopupMenuDivider(),
             for (final item in items)
-              if (_last.contains(item)) actions._line(item),
+              if (_last.contains(item)) ...[
+                actions._line(item),
+                if (item == _last.first) const PopupMenuDivider(),
+              ],
           ],
         ),
       ];

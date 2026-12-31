@@ -39,6 +39,7 @@ import 'notebook_card.dart';
 import 'planner_setup.dart';
 import 'label_widgets.dart';
 import 'notebook_dialogs.dart';
+import 'share_choices.dart';
 
 /// Home screen: the user's folders and notebooks in a grid sized for phone
 /// or tablet.
@@ -1451,8 +1452,9 @@ Future<void> _shareNotebook(
   Rect origin,
 ) async {
   final viewModel = context.read<NotebookListViewModel>();
-  final asPdf = await showSheet<bool>(context, builder: _shareChoices);
-  if (asPdf == null || !context.mounted) return;
+  final as = await askWhatToShare(context);
+  if (as == null || !context.mounted) return;
+  final asPdf = as == ShareAs.pdf;
   final path = await tryOrTell(
     context,
     () => asPdf
@@ -1478,35 +1480,6 @@ Future<void> _shareNotebook(
     "Couldn't share the notebook.",
   );
 }
-
-/// What a notebook can be shared as: true for a PDF, false for a file only
-/// this app opens.
-Widget _shareChoices(BuildContext context) => SafeArea(
-  child: SingleChildScrollView(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SheetTitle('Share this notebook'),
-        ListTile(
-          leading: const Icon(LucideIcons.fileText),
-          title: const Text('As a PDF'),
-          subtitle: const Text('Anyone can open it or print it.'),
-          onTap: () => Navigator.pop(context, true),
-        ),
-        ListTile(
-          leading: const Icon(LucideIcons.notebookPen),
-          title: const Text('As a notebook'),
-          subtitle: const Text(
-            'To go on writing in it. They need LockIn Z to open it.',
-          ),
-          onTap: () => Navigator.pop(context, false),
-        ),
-      ],
-    ),
-  ),
-);
 
 Future<void> _deleteNotebook(BuildContext context, Notebook notebook) async {
   final viewModel = context.read<NotebookListViewModel>();

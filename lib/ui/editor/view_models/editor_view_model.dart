@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import '../../../data/repositories/font_repository.dart';
 import '../../../data/repositories/handwriting_repository.dart';
 import '../../../data/repositories/image_repository.dart';
+import '../../../data/repositories/notebook_file_repository.dart';
 import '../../../data/repositories/notebook_repository.dart';
 import '../../../data/repositories/opened_file_repository.dart';
 import '../../../data/repositories/page_clip_repository.dart';
@@ -125,6 +126,7 @@ class EditorViewModel extends ChangeNotifier {
     this._scanRepository,
     this._clipRepository,
     this._openedFileRepository,
+    this._notebookFileRepository,
     this._phoneRegion,
     this._uuid = const Uuid(),
     DateTime Function()? clock,
@@ -184,6 +186,9 @@ class EditorViewModel extends ChangeNotifier {
 
   /// Brings pictures other apps share; none in some tests.
   final OpenedFileRepository? _openedFileRepository;
+
+  /// Makes files of the notebook that this app opens; none in some tests.
+  final NotebookFileRepository? _notebookFileRepository;
   final PhoneRegion? _phoneRegion;
   final FontRepository _fontRepository;
   final HandwritingRepository _handwritingRepository;
@@ -5228,38 +5233,46 @@ class EditorViewModel extends ChangeNotifier {
   /// Writes the notebook as a PDF, as it looks now, and returns the file's
   /// path. Pages from PDFs are copied as they are, so their text stays
   /// selectable.
-  Future<String> exportPdf() async {
-    _isExporting = true;
-    notifyListeners();
-    try {
-      final pages = <PageExport>[];
-      final fonts = <String?, Uint8List>{};
-      for (final page in [..._pages]) {
-        pages.add(await _exportOf(page, fonts));
-        // Lets the screen redraw between the pages of a long notebook.
-        await Future<void>.delayed(Duration.zero);
-      }
-      return await _pdfRepository.exportPdf(
-        pages,
-        title: _notebook?.title ?? Notebook.defaultTitle,
-      );
-    } finally {
-      _isExporting = false;
-      if (!_disposed) notifyListeners();
+  Future<String> exportPdf() => _exporting(() async {
+    final pages = <PageExport>[];
+    final fonts = <String?, Uint8List>{};
+    for (final page in [..._pages]) {
+      pages.add(await _exportOf(page, fonts));
+      // Lets the screen redraw between the pages of a long notebook.
+      await Future<void>.delayed(Duration.zero);
     }
-  }
+    return _pdfRepository.exportPdf(
+      pages,
+      title: _notebook?.title ?? Notebook.defaultTitle,
+    );
+  });
+
+  /// Writes the notebook, as it is now, to a file to go on writing in with
+  /// this app, and returns the file's path. A recording that's still going
+  /// isn't in it.
+  Future<String> exportNotebook() => _exporting(() async {
+    final files = _notebookFileRepository;
+    if (files == null) throw StateError('No notebook files here');
+    await saved;
+    return files.exportNotebook(notebookId);
+  });
 
   /// Writes the page being viewed as a PNG image, as it looks now, and
   /// returns the file's path.
-  Future<String> exportPageImage() async {
+  Future<String> exportPageImage() => _exporting(
+    () async => _pdfRepository.exportPageImage(
+      await _exportOf(_pages[_currentPage], {}),
+      title: _notebook?.title ?? Notebook.defaultTitle,
+      pageNumber: _currentPage + 1,
+    ),
+  );
+
+  /// Makes a file to share with [make], and tells the screen meanwhile.
+  Future<String> _exporting(Future<String> Function() make) async {
     _isExporting = true;
     notifyListeners();
     try {
-      return await _pdfRepository.exportPageImage(
-        await _exportOf(_pages[_currentPage], {}),
-        title: _notebook?.title ?? Notebook.defaultTitle,
-        pageNumber: _currentPage + 1,
-      );
+      return await make();
     } finally {
       _isExporting = false;
       if (!_disposed) notifyListeners();

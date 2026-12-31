@@ -88,6 +88,7 @@ Widget _editor(String notebookId, {int? page, String? find}) => MultiProvider(
         writingSound: context.read(),
         designRepository: context.read(),
         openedFileRepository: context.read(),
+        notebookFileRepository: context.read(),
         phoneRegion: context.read(),
         notebookId: notebookId,
         openAt: page,

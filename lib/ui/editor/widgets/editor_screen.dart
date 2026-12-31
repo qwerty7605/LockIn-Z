@@ -17,6 +17,7 @@ import '../../../data/repositories/notebook_text_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../../../data/services/phone_voice.dart';
 import '../../../domain/models/image_drop.dart';
+import '../../../domain/models/notebook_file.dart';
 import '../../../domain/models/plan_item.dart';
 import '../../../domain/models/recording.dart';
 import '../../../domain/models/side_by_side.dart';
@@ -38,6 +39,7 @@ import '../../core/sheet.dart';
 import '../../core/title_name.dart';
 import '../../core/try_or_tell.dart';
 import '../../handwriting/widgets/handwriting_sheet.dart';
+import '../../notebooks/widgets/share_choices.dart';
 import '../../planner/widgets/plan_item_sheet.dart';
 import '../../reading/view_models/pages_reading.dart';
 import '../../reading/view_models/reading_view_model.dart';
@@ -714,8 +716,7 @@ class _EditorScreenState extends State<EditorScreen> {
           canEdit && context.read<SearchRepository?>() != null,
         EditorMenuItem.recordings =>
           canEdit && viewModel.recordings.isNotEmpty && !viewModel.isRecording,
-        EditorMenuItem.exportPdf ||
-        EditorMenuItem.sharePageImage => canEdit && !viewModel.isExporting,
+        EditorMenuItem.share => canEdit && !viewModel.isExporting,
         EditorMenuItem.goToPage ||
         EditorMenuItem.deletePage => canEdit && viewModel.pages.length > 1,
         _ => canEdit,
@@ -773,8 +774,7 @@ class _EditorScreenState extends State<EditorScreen> {
         EditorMenuItem.note => unawaited(_addNote(viewModel)),
         EditorMenuItem.link => unawaited(_addLink(viewModel)),
         EditorMenuItem.recordings => _showRecordings(viewModel),
-        EditorMenuItem.exportPdf => _exportPdf(viewModel),
-        EditorMenuItem.sharePageImage => _sharePageImage(viewModel),
+        EditorMenuItem.share => unawaited(_askAndShare(viewModel)),
         EditorMenuItem.feedback => unawaited(context.push(Routes.reportPath)),
       };
 
@@ -1357,6 +1357,21 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
         ),
       );
+  }
+
+  /// Asks what to share the notebook as, then offers it to other apps.
+  Future<void> _askAndShare(EditorViewModel viewModel) async {
+    final as = await askWhatToShare(context, hasPage: true);
+    if (as == null || !mounted) return;
+    await switch (as) {
+      ShareAs.pdf => _exportPdf(viewModel),
+      ShareAs.notebook => _share(
+        viewModel.exportNotebook,
+        mimeType: NotebookFile.mimeType,
+        what: 'the notebook file',
+      ),
+      ShareAs.page => _sharePageImage(viewModel),
+    };
   }
 
   /// Makes a PDF of the notebook and offers it to other apps, where it can

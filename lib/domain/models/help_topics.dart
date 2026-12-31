@@ -84,8 +84,8 @@ const helpGroups = [
             'open it and print it. With *As a notebook* they can go on '
             'writing in it: they open that file with LockIn Z, or with + → '
             '*Open notebook file*.',
-        'One page as a picture: open the notebook, then ⋮ → *Share* → *Share '
-            'page as image*.',
+        'One page as a picture: open the notebook, then ⋮ → *Share* → *This '
+            'page as an image*.',
       ], also: 'share export print classmate submit give file lockinz'),
       HelpTopic(
         'Bring back a deleted notebook',
