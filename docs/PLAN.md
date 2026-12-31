@@ -601,6 +601,15 @@ The owner asked for a check of the whole interface: phone and tablet, upright an
 7. Settings has *Writing and gestures*, with what an open notebook has under +, *Settings*. Both use `WritingSettings`, so each knows of what's changed in the other.
 8. *Share* asks the same in a notebook as on the home screen (`askWhatToShare`): as a PDF, as a notebook to go on writing in, or, in a notebook, the page in view as an image.
 
+## 81. The menu at the side on tablets, 2026-12-31
+From the same check: going from the calendar to the flashcards took a tap on ←, one on ☰ and one on the name. Now it's one. Branch `feature/tablet-side-menu`, on top of `fix/ui-polish`.
+1. Tablets, and any window at least 600 wide and high, have the menu at the left of the home screen, of every part it leads to and of Settings' pages: all 11 parts, each an icon with a name of one word (`ui/menu`, `AppPart`, `SideMenu`). The part the user is in has a tint, and Settings a red dot when the last backup failed. All fit a small tablet on its side; with the biggest letters there, it scrolls.
+2. It isn't in notebooks, nor beside what opens over one, scanning, the full-screen timer, *Send feedback* and what's asked at the first start.
+3. It stays still while the page beside it changes, which fades in. Those pages have no ←, but for the ones of Settings. Tapping the part one is in goes to its first page, and on the home screen out of a folder, a label or a search.
+4. ☰, and Calendar, Statistics and Friends in the home screen's top bar, are gone where the menu is. Phones are as they were.
+5. In the code: a page with the menu is a `menuRoute` in the router. What's on it has a `MediaQuery` with only its own room, and `BesideMenu` says whether the menu is there. Whether it's a tablet is asked with `isTablet`, not by the page's width.
+6. The guide lights the menu on tablets, Help leaves ☰ out there and uses the short names, and *Getting started* says where tablets have it.
+
 ## 78. The AI for only some pages, 2026-12-31
 The owner wants a summary of pages 500 to 550 of a book with 755, without paying for the rest. Until now it always read from page 1 up to 300,000 letters (`NotebookTextRepository.maxLength`), which is 100 to 175 pages of a book, so it never even got to page 500. Branch `feature/page-range`.
 1. The sheet before a summary, flashcards or a quiz has "From page" and "To page" (`focus_sheet.dart`). They start with all pages, or with last time's while the Study screen is open. Pages that don't exist can't be asked for, and a notebook of one page doesn't ask.
