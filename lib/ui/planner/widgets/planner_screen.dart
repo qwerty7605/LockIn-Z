@@ -536,7 +536,8 @@ Future<void> _openAlarms(
   await viewModel.checkPhone();
 }
 
-/// The next alarm and holiday, and exams and due dates in the next two weeks.
+/// The next alarm and holiday, and exams and due dates in the next two weeks,
+/// the soonest first.
 class _ComingUp extends StatelessWidget {
   const _ComingUp({required this.rows, required this.alongside});
 
@@ -562,40 +563,12 @@ class _ComingUp extends StatelessWidget {
     PlannerViewModel viewModel,
   ) {
     final localizations = MaterialLocalizations.of(context);
-    final days = [
-      if (viewModel.nextHoliday case final holiday?)
-        (
-          at: holiday.date,
-          title: holiday.name,
-          about: holiday.isExpected
-              ? 'Next holiday · Not declared yet'
-              : 'Next holiday',
-          color: viewModel.holidays.color,
-        ),
-      for (final (:item, :start) in viewModel.comingUp)
-        (
-          at: start.toLocal(),
-          title: item.title,
-          about: item.kind.label,
-          color: item.kind.color,
-        ),
-    ]..sort((a, b) => a.at.compareTo(b.at));
     String howSoon(DateTime time) => switch (viewModel.daysUntil(time)) {
       0 => 'Today',
       1 => 'Tomorrow',
       final days => 'In $days days',
     };
-    return [
-      if (viewModel.nextAlarm case final alarm?)
-        PlanRow(
-          when: howSoon(alarm.at),
-          then: timeText(context, alarm.at),
-          color: Theme.of(context).colorScheme.primary,
-          title: alarm.title,
-          about: 'Next alarm',
-          onTap: () => _openAlarms(context, viewModel),
-        ),
-      for (final (:at, :title, :about, :color) in days)
+    PlanRow dayRow(DateTime at, String title, String about, int color) =>
         PlanRow(
           when: howSoon(at),
           then: localizations.formatShortMonthDay(at),
@@ -603,8 +576,45 @@ class _ComingUp extends StatelessWidget {
           title: title,
           about: about,
           onTap: () => viewModel.selectDay(at),
+        );
+    // The soonest first, whatever it is.
+    final rows = [
+      if (viewModel.nextHoliday case final holiday?)
+        (
+          at: holiday.date,
+          row: dayRow(
+            holiday.date,
+            holiday.name,
+            holiday.isExpected
+                ? 'Next holiday · Not declared yet'
+                : 'Next holiday',
+            viewModel.holidays.color,
+          ),
         ),
-    ];
+      if (viewModel.nextAlarm case final alarm?)
+        (
+          at: alarm.at.toLocal(),
+          row: PlanRow(
+            when: howSoon(alarm.at),
+            then: timeText(context, alarm.at),
+            color: Theme.of(context).colorScheme.primary,
+            title: alarm.title,
+            about: 'Next alarm',
+            onTap: () => _openAlarms(context, viewModel),
+          ),
+        ),
+      for (final (:item, :start) in viewModel.comingUp)
+        (
+          at: start.toLocal(),
+          row: dayRow(
+            start.toLocal(),
+            item.title,
+            item.kind.label,
+            item.kind.color,
+          ),
+        ),
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    return [for (final (at: _, :row) in rows) row];
   }
 }
 
