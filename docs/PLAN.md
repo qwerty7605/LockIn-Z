@@ -18,7 +18,7 @@ Also: the owner's colors on an always-light, mostly white look, and the app icon
 
 ## Next
 Every part above is built. What's left, in order:
-1. `main` has everything up to section 76 and "Appearance" of 77, merged from `develop` on 2026-12-31 at the owner's word. The owner keeps trying it on their phone and tablet; what they ask for gets a numbered section like 16, and goes into `main` again when they say so.
+1. `main` has everything up to section 78. Since 2026-12-31 each section comes as a branch that the owner merges into `main` on GitHub (AGENTS.md). They keep trying the app on their phone and tablet, and what they ask for gets a numbered section like 16.
 2. Google Drive: the Google Cloud setup is done and builds carry its client ID. Left: Google's Branding page and Publish app (`docs/GOOGLE_DRIVE.md`, section 6), then a test of sign-in, backup and restore on a phone.
 3. Before the app goes to more people, in work since 2026-12-28: trying the plans in Google Play (section 56), the closed test Google asks for and a Play Store listing (the privacy policy is on the website, branch `gh-pages`; the Play Console also asks what full-screen notifications and the service that plays the alarm are for: alarms for classes and reminders), a test on Android 10 or earlier, and one of a real pen in text boxes, such as Samsung's S Pen with Samsung's keyboard (section 31).
 4. iOS, later: it needs a Mac or a cloud Mac, and Apple's developer account ($99 a year).
@@ -607,6 +607,14 @@ The owner wants a summary of pages 500 to 550 of a book with 755, without paying
 2. Only those pages are read, scanned and sent (`PageRange` in `notebook_text.dart`), under their own numbers, and what the sheet says it uses of a plan is for them (`NotesSize.tokens`).
 3. When there's more than the AI reads at once, the sheet says at about which page it would stop, and after making it, at which one it did.
 4. A new summary or quiz still takes the place of the one before; the sheet says so now.
+
+## 79. Your own background sounds, 2026-12-31
+Asked for by the owner: not only the five sounds that are there. Branch `feature/own-background-sounds`.
+1. *Add your own* after them opens the phone's sound files. The one picked plays a little, and from then on while focus runs, over and over, as loud as the slider says (`own_sound_repository.dart`, `sound_file_player.dart`).
+2. The app keeps a copy of its own, so the file can be moved or deleted. It's called what the file was, and ✕ deletes the copy after asking.
+3. A long one goes on where it stopped, as long as the app is open, instead of starting anew with every session.
+4. MP3, M4A, AAC, WAV, OGG, FLAC, AMR and WebM, up to 200 MB. Anything else is refused, with what to try instead.
+5. When headphones come off or run out, the background sound stops at once, the app's own ones too, as music apps do (`Headphones.kt`). The timer goes on, and says why it's quiet. Tapping the sound plays it again, and so does the next focus session.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.

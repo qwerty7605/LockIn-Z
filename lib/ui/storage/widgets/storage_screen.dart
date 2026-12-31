@@ -307,7 +307,7 @@ class _PartRow extends StatelessWidget {
                 children: [
                   if (kind == StorageKind.other)
                     TextSpan(
-                      text: '\nCovers, stickers, the calendar, web search',
+                      text: '\nCovers, stickers, sounds, calendar, web search',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

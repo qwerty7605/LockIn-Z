@@ -13,6 +13,7 @@ import '../data/repositories/image_repository.dart';
 import '../data/repositories/notebook_file_repository.dart';
 import '../data/repositories/notebook_repository.dart';
 import '../data/repositories/notebook_text_repository.dart';
+import '../data/repositories/own_sound_repository.dart';
 import '../data/repositories/opened_file_repository.dart';
 import '../data/repositories/page_clip_repository.dart';
 import '../data/repositories/page_design_repository.dart';
@@ -70,6 +71,7 @@ import '../data/services/recording_store.dart';
 import '../data/services/reminders.dart';
 import '../data/services/scan_store.dart';
 import '../data/services/shop.dart';
+import '../data/services/sound_store.dart';
 import '../data/services/study_sound_player.dart';
 import '../data/services/text_scanner.dart';
 import '../data/services/wallpapers.dart';
@@ -79,10 +81,10 @@ import '../ui/notebooks/practice_notebook.dart';
 /// App-wide objects. The app passes its database file; tests pass an
 /// in-memory database, a [pdfStore], [recordingStore], [imageStore],
 /// [stickerStore], [coverStore], [schedulePhotoStore], [fontStore],
-/// [scanStore], [phoneFolder] and [notebookArchive] that keep no files, a
-/// [pictureDecoder] that needs no real images, a [photoPicker] that opens no
-/// camera, a [photoStraightener] and a [textScanner] that work on no real
-/// pictures, [openedFiles] that no other app sent, a [googleAccount] that
+/// [soundStore], [scanStore], [phoneFolder] and [notebookArchive] that keep no
+/// files, a [pictureDecoder] that needs no real images, a [photoPicker] that
+/// opens no camera, a [photoStraightener] and a [textScanner] that work on no
+/// real pictures, [openedFiles] that no other app sent, a [googleAccount] that
 /// signs in to no one, an [openAi] that sends nothing, a [planServer] and
 /// [shop] where nobody pays, a [studySoundPlayer] that plays nothing,
 /// [wallpapers] of no real phone, a [phoneRegion] that's the same wherever the
@@ -99,6 +101,7 @@ List<SingleChildWidget> appProviders(
   ImageStore? coverStore,
   ImageStore? schedulePhotoStore,
   FontStore? fontStore,
+  SoundStore? soundStore,
   ScanStore? scanStore,
   PhoneFolder? phoneFolder,
   PictureDecoder pictureDecoder = const PictureDecoder(),
@@ -128,6 +131,8 @@ List<SingleChildWidget> appProviders(
   final images = imageStore ?? ImageStore();
   final stickers = stickerStore ?? ImageStore.stickers();
   final fonts = fontStore ?? FontStore();
+  final sounds = soundStore ?? SoundStore();
+  final soundPlayer = studySoundPlayer ?? StudySoundPlayer(files: sounds);
   final folder = phoneFolder ?? PhoneFolder();
   final notebookPdf = NotebookPdf(
     PageRepository(database),
@@ -297,8 +302,12 @@ List<SingleChildWidget> appProviders(
     // Opened by the editor while writing sounds, and closed with it.
     Provider<WritingSoundRepository>(create: (_) => WritingSoundRepository()),
     Provider<StudySoundRepository>(
-      create: (_) => StudySoundRepository(studySoundPlayer),
+      create: (_) => StudySoundRepository(soundPlayer),
       dispose: (_, sounds) => unawaited(sounds.close()),
+    ),
+    Provider<OwnSoundRepository>(
+      create: (_) =>
+          OwnSoundRepository(database, store: sounds, player: soundPlayer),
     ),
     Provider<SearchRepository>(
       create: (context) => SearchRepository(

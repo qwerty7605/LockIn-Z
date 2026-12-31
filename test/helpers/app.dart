@@ -70,6 +70,7 @@ Future<void> pumpApp(
           coverStore: covers ?? MemoryImageStore(),
           schedulePhotoStore: MemoryImageStore(),
           fontStore: MemoryFontStore(),
+          soundStore: MemorySoundStore(),
           pictureDecoder: FakePictureDecoder(),
           googleAccount: googleAccount,
           reminders: reminders ?? FakeReminders(),

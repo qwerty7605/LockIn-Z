@@ -3,10 +3,12 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lockin_z/ui/core/problem_text.dart';
 import 'package:lockin_z/ui/editor/widgets/text_editor_dialog.dart';
 import 'package:lockin_z/domain/models/text_look.dart';
 import 'package:lockin_z/app.dart';
@@ -363,6 +365,14 @@ class _Walk {
       ..viewPadding = _barsOf(size);
     addTearDown(tester.view.reset);
     await _fill(db, look);
+    await tester.runAsync(() async {
+      for (final name in [
+        'Cafe.mp3',
+        '10 hours of relaxing rain on a tent, for sleeping and studying.mp3',
+      ]) {
+        await ownSounds(db).add(soundFile().path, name: name);
+      }
+    });
     final folder = Directory.systemTemp.createTempSync('beach');
     addTearDown(() => folder.deleteSync(recursive: true));
     _beach = '${folder.path}/beach.png';
@@ -389,6 +399,7 @@ class _Walk {
               coverStore: MemoryImageStore(),
               schedulePhotoStore: MemoryImageStore(),
               fontStore: MemoryFontStore(),
+              soundStore: MemorySoundStore(),
               pictureDecoder: FakePictureDecoder(),
               googleAccount: FakeGoogleAccount(),
               reminders: _reminders,
@@ -1655,7 +1666,21 @@ class _Walk {
     await see('full screen timer');
     await tap(find.text('Background sound'));
     await see('calm sounds');
+    // The user's own with the longest name there is, which has to fit at the
+    // top of the full screen too.
+    await tap(find.textContaining('10 hours of relaxing rain'));
+    await tap(find.byTooltip(RegExp('Delete 10 hours')));
+    await see('delete a sound');
     await back();
+    pickFiles([XFile(soundFile(bytes: 'no sound'.codeUnits).path)]);
+    await tap(find.text('Add your own'));
+    await readFilesUntil(
+      tester,
+      () async => find.byType(ProblemText).evaluate().isNotEmpty,
+    );
+    await see('calm sounds, not a sound');
+    await back();
+    await see('full screen timer, own sound');
   }
 
   Future<void> _notebook() async {

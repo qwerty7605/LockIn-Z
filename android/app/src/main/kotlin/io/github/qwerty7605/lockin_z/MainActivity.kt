@@ -57,6 +57,9 @@ class MainActivity : FlutterActivity() {
     /** For phone_voice.dart. */
     private var reading: ReadingAloud? = null
 
+    /** For headphones.dart. */
+    private var headphones: Headphones? = null
+
     /** When the last alarm began that this screen made way for. */
     private var alarmSeen = 0L
 
@@ -288,6 +291,7 @@ class MainActivity : FlutterActivity() {
         FreeTry(this, messenger)
         EmailApp(this, messenger)
         reading = ReadingAloud(applicationContext, messenger)
+        headphones = Headphones(applicationContext, messenger)
         // For phone_clipboard.dart.
         MethodChannel(messenger, "lockin_z/clipboard").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -410,6 +414,7 @@ class MainActivity : FlutterActivity() {
         // Recording happens in Flutter, which ends with this screen.
         stopService(recordingService())
         reading?.close()
+        headphones?.close()
         copies.close()
         openedReminder.close()
         pickedFolder?.close()

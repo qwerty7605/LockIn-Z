@@ -47,6 +47,19 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     expect(player.events.last, 'play waves 0.5');
 
+    // Headphones come off. Coming back to the app mustn't have everyone
+    // around hear it after all.
+    player.headphones.add(null);
+    expect(player.events.last, 'stop at once');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(player.events.last, 'stop at once');
+    await save((timer) => timer.paused(now));
+    await save((timer) => timer.started(now));
+    expect(player.events.last, 'play waves 0.5');
+
     // Focus ends, with no screen there to move the timer on.
     now = start.add(StudyTimer.defaultFocus);
     await tester.pump(StudyTimer.defaultFocus);
