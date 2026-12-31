@@ -1,4 +1,7 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lockin_z/ui/core/readable_color.dart';
 import 'package:lockin_z/ui/stickers/sticker_packs.dart';
 
 void main() {
@@ -21,6 +24,19 @@ void main() {
           }
         }
       }
+    }
+  });
+
+  test('the words of a label read on paper of any color', () {
+    final labels = StickerPack.all.first;
+    expect(labels.name, 'Labels');
+    for (final (:name, :sticker) in labels.stickers) {
+      // On a box that hides what's behind it, and under nothing.
+      final words = sticker.texts.single;
+      final box = Color(words.look!.fill!);
+      expect(box.a, 1, reason: name);
+      expect(contrastOf(Color(words.color), box), greaterThan(7), reason: name);
+      expect(sticker.ink, isEmpty, reason: name);
     }
   });
 }

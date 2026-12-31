@@ -24,6 +24,7 @@ import 'package:lockin_z/domain/models/plan_item.dart';
 import 'package:lockin_z/ui/editor/widgets/planner_print.dart';
 import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/domain/models/text_look.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/crop/widgets/crop_screen.dart';
 import 'package:lockin_z/ui/editor/widgets/color_picker.dart';
@@ -1899,18 +1900,18 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Important'));
     await tester.pumpAndSettle();
 
-    expect((await db.select(db.pageTexts).getSingle()).content, 'Important');
-    expect(
-      (await db.select(db.strokes).getSingle()).tool,
-      StrokeTool.highlighterLine,
-    );
+    // Its box comes with it.
+    final label = await db.select(db.pageTexts).getSingle();
+    expect(label.content, 'Important');
+    expect(TextLook.parse(label.look)?.fill, isNotNull);
+    expect(await db.select(db.strokes).get(), isEmpty);
 
     await pickInMenu(tester, 'Stickers');
     await tester.tap(find.widgetWithText(ChoiceChip, 'Marks'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Star'));
     await tester.pumpAndSettle();
-    expect(await db.select(db.strokes).get(), hasLength(2));
+    expect(await db.select(db.strokes).get(), hasLength(1));
   });
 
   testWidgetsWithDatabase('puts a sticker from the collection on the page', (

@@ -4,8 +4,10 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/sticker_repository.dart';
+import 'package:lockin_z/domain/models/app_look.dart';
 import 'package:lockin_z/domain/models/sticker.dart';
 import 'package:lockin_z/domain/models/stroke.dart';
+import 'package:lockin_z/ui/core/themes/app_theme.dart';
 import 'package:lockin_z/ui/stickers/sticker_packs.dart';
 import 'package:lockin_z/ui/stickers/widgets/sticker_painter.dart';
 import 'package:lockin_z/ui/stickers/widgets/sticker_sheet.dart';
@@ -40,14 +42,16 @@ StickerRepository _stickers(AppDatabase db, {FakePhoneClipboard? clipboard}) =>
 /// the sticker picked.
 Future<ValueGetter<(bool, Sticker?)>> _openSheet(
   WidgetTester tester,
-  StickerRepository stickers,
-) async {
+  StickerRepository stickers, {
+  ThemeData? theme,
+}) async {
   var closed = false;
   Sticker? picked;
   await tester.pumpWidget(
     Provider.value(
       value: stickers,
       child: MaterialApp(
+        theme: theme,
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
@@ -109,6 +113,48 @@ void main() {
     await tester.tap(_tiles.first);
     await tester.pumpAndSettle();
     expect(result().$2?.id, StickerPack.all.last.stickers.first.sticker.id);
+  });
+
+  testWidgetsWithDatabase('shows stickers on what they can be seen on, in the '
+      'light and the dark look', (tester, db) async {
+    final stickers = _stickers(db);
+    StickerInk line(StrokeTool tool, int color) => StickerInk(
+      tool: tool,
+      color: color,
+      width: 2,
+      points: _ink.single.points,
+    );
+    for (final ink in [
+      [line(StrokeTool.pen, 0xFF1B1B1F)],
+      [line(StrokeTool.pen, 0xFFFFFFFF)],
+      [line(StrokeTool.highlighter, 0xFFFFE135)],
+      [line(StrokeTool.pen, 0xFFFFFFFF), line(StrokeTool.pen, 0xFFD32F2F)],
+    ]) {
+      await stickers.addSticker(width: 20, height: 10, ink: ink);
+    }
+    for (final brightness in Brightness.values) {
+      await _openSheet(
+        tester,
+        stickers,
+        theme: AppTheme.of(const AppLook(), brightness),
+      );
+      final shown = {
+        for (final tile in _tiles.evaluate())
+          ((tile.widget as CustomPaint).painter! as StickerPainter).sticker.ink
+              .map((stroke) => stroke.color)
+              .join(' '): (
+            tile.findAncestorWidgetOfExactType<Material>()!.color!,
+            ((tile.widget as CustomPaint).painter! as StickerPainter).onDark,
+          ),
+      };
+      expect(shown, hasLength(4));
+      for (final MapEntry(key: ink, value: (tile, onDark)) in shown.entries) {
+        final isWhite = ink == '${0xFFFFFFFF}';
+        expect(onDark, isWhite, reason: ink);
+        expect(tile.computeLuminance() < 0.2, isWhite, reason: ink);
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgetsWithDatabase('gives the sticker tapped, newest first', (
