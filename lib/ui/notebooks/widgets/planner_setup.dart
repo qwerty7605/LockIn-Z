@@ -8,6 +8,7 @@ import '../../core/even.dart';
 import '../../core/form_buttons.dart';
 import '../../core/form_sheet.dart';
 import '../../core/list_field.dart';
+import '../../core/room_to_tap.dart';
 import '../../core/sheet.dart';
 import '../../editor/widgets/day_pages_sheet.dart';
 
@@ -235,8 +236,8 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
         Text('Color', style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),
         EvenWrap(
-          spacing: 10,
-          runSpacing: 10,
+          spacing: 12,
+          runSpacing: 0,
           children: [
             if (_binder)
               Semantics(
@@ -245,8 +246,8 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
                 label: 'Rainbow',
                 child: Tooltip(
                   message: 'Rainbow: a color for each day and month',
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
+                  child: RoomToTap(
+                    width: 36,
                     onTap: () => setState(() => _rainbow = true),
                     child: Container(
                       width: 36,
@@ -276,8 +277,8 @@ class _PlannerSetupFormState extends State<_PlannerSetupForm> {
                 button: true,
                 selected: accent == _accent && !(_binder && _rainbow),
                 label: 'Planner color',
-                child: InkWell(
-                  customBorder: const CircleBorder(),
+                child: RoomToTap(
+                  width: 36,
                   onTap: () => setState(() {
                     _accent = accent;
                     _rainbow = false;

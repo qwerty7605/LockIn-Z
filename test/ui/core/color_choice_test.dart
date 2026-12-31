@@ -26,6 +26,30 @@ void main() {
     expect(picked, 0xFF2E7D32);
   });
 
+  testWidgets('every color has the room a finger needs', (tester) async {
+    tester.view
+      ..physicalSize = const Size(360, 780)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showColorChoice(context, initial: 0xFFD32F2F),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ColorDot), findsNWidgets(choiceColors.length));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    semantics.dispose();
+  });
+
   testWidgets('any color comes from the wheel', (tester) async {
     int? picked;
     await tester.pumpWidget(

@@ -7,6 +7,7 @@ import '../../core/color_labels.dart';
 import '../../core/even.dart';
 import '../../core/menu_label.dart';
 import '../../core/readable_color.dart';
+import '../../core/room_to_tap.dart';
 import 'card_words.dart';
 import 'select_mark.dart';
 
@@ -181,14 +182,14 @@ Future<int?> pickFolderColor(
         title: Text(title),
         content: EvenWrap(
           spacing: 12,
-          runSpacing: 12,
           children: [
             for (final color in choices)
               Semantics(
                 button: true,
                 selected: color == current,
                 label: colorName(color),
-                child: InkResponse(
+                child: RoomToTap(
+                  width: 44,
                   onTap: () => Navigator.pop(context, color),
                   child: Container(
                     width: 44,

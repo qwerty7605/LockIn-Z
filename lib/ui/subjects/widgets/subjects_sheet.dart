@@ -117,7 +117,8 @@ class _SubjectsList extends StatelessWidget {
                 final subject = subjects[index];
                 return ListTile(
                   key: ValueKey(subject.id),
-                  contentPadding: sheetRowWithButton,
+                  contentPadding: sheetRowWithColor,
+                  horizontalTitleGap: colorTitleGap,
                   leading: ColorDot(
                     color: subject.color,
                     size: 28,

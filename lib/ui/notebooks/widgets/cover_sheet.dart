@@ -6,6 +6,7 @@ import '../../../domain/models/library.dart';
 import '../../../domain/models/notebook.dart';
 import '../../../domain/models/picture_place.dart';
 import '../../core/even.dart';
+import '../../core/room_to_tap.dart';
 import '../../core/sheet.dart';
 import '../../core/themes/app_theme.dart';
 import '../../crop/widgets/place_screen.dart';
@@ -117,14 +118,14 @@ class _CoverSheet extends StatelessWidget {
             const SizedBox(height: 16),
             EvenWrap(
               spacing: 12,
-              runSpacing: 12,
               children: [
                 for (final color in colors)
                   Semantics(
                     button: true,
                     selected: showsColor && look.color == color,
                     label: color == null ? 'Default cover' : 'Cover color',
-                    child: InkResponse(
+                    child: RoomToTap(
+                      width: 44,
                       onTap: () => viewModel.setCoverColor(notebook.id, color),
                       child: Container(
                         width: 44,

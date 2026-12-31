@@ -2213,7 +2213,7 @@ void main() {
       final notebook = await NotebookRepository(db).createNotebook('Biology');
       await pumpEditor(tester, db, notebook.id, size: const Size(1280, 800));
       final favorite = find.byWidgetPredicate(
-        (widget) => widget is InkWell && widget.onLongPress != null,
+        (widget) => widget is InkResponse && widget.onLongPress != null,
       );
 
       await _openPenColors(tester);

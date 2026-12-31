@@ -11,6 +11,15 @@ const sheetRowWithButton = EdgeInsetsDirectional.only(
   end: sheetMargin - 12,
 );
 
+/// The room around such a row that starts with a color of 28 to tap, which has
+/// 10 of its own around it. Its words are [colorTitleGap] from that, so they
+/// start as far from the color as from an icon.
+const sheetRowWithColor = EdgeInsetsDirectional.only(
+  start: sheetMargin - 10,
+  end: sheetMargin - 12,
+);
+const colorTitleGap = 6.0;
+
 /// The room around a row of a sheet that starts with a box to tick or a
 /// circle to pick, which have 11 of their own there.
 const sheetRowFromChoice = EdgeInsetsDirectional.only(

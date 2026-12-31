@@ -336,14 +336,14 @@ class _SetEditor extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: Theme.of(context).textTheme.bodyMedium),
-          const SizedBox(height: 8),
           EvenWrap(
+            spacing: 12,
+            runSpacing: 0,
             children: [
               for (final (index, color) in classes.indexed)
                 ColorDot(color: color, onTap: () => pick(index)),
             ],
           ),
-          const SizedBox(height: 4),
           Wrap(
             spacing: 4,
             children: [

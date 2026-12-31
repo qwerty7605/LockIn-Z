@@ -5,6 +5,7 @@ import '../../../domain/models/page_paper.dart';
 import '../../core/ask.dart';
 import '../../core/even.dart';
 import '../../core/layout/window_size.dart';
+import '../../core/room_to_tap.dart';
 import '../../core/sheet.dart';
 import '../view_models/editor_view_model.dart';
 
@@ -190,16 +191,16 @@ class _TabDialogState extends State<_TabDialog> {
           ),
           const SizedBox(height: 12),
           EvenWrap(
-            spacing: 10,
-            runSpacing: 10,
+            spacing: 12,
+            runSpacing: 0,
             children: [
               for (final color in PlannerTemplate.accents)
                 Semantics(
                   button: true,
                   selected: color == _color,
                   label: 'Tab color',
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
+                  child: RoomToTap(
+                    width: 36,
                     onTap: () => setState(() => _color = color),
                     child: Container(
                       width: 36,
