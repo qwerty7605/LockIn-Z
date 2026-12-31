@@ -367,7 +367,7 @@ class _NotebookRow extends StatelessWidget {
         : kinds.reduce((a, b) => notebook.of(b) > notebook.of(a) ? b : a);
     return ListTile(
       leading: const Icon(LucideIcons.notebook),
-      title: Text(notebook.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(notebook.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         notebook.isDeleted ? 'In Recently deleted' : 'Mostly ${main.inText}',
         maxLines: 1,

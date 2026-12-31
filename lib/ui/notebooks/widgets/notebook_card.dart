@@ -9,6 +9,7 @@ import '../../core/menu_label.dart';
 import '../../core/placed_picture.dart';
 import '../../core/readable_color.dart';
 import '../../core/themes/app_theme.dart';
+import 'card_words.dart';
 import 'label_widgets.dart';
 import 'select_mark.dart';
 
@@ -75,10 +76,7 @@ class NotebookCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final edited = _editedText(context, notebook.updatedAt.toLocal());
-
+    final colors = Theme.of(context).colorScheme;
     return Card(
       clipBehavior: Clip.antiAlias,
       shape: selectedCardShape(context, selected: selected),
@@ -142,96 +140,72 @@ class NotebookCard extends StatelessWidget {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 0, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          notebook.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall,
-                        ),
-                        Text(
-                          edited,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+            CardWords(
+              name: notebook.title,
+              about: _editedText(context, notebook.updatedAt.toLocal()),
+              menu: PopupMenuButton<_CardAction>(
+                tooltip: 'More options',
+                enabled: !selecting,
+                onSelected: (action) {
+                  switch (action) {
+                    case _CardAction.select:
+                      onSelect?.call();
+                    case _CardAction.share:
+                      final card = context.findRenderObject()! as RenderBox;
+                      onShare(card.localToGlobal(Offset.zero) & card.size);
+                    case _CardAction.rename:
+                      onRename();
+                    case _CardAction.move:
+                      onMove?.call();
+                    case _CardAction.pin:
+                      onPin?.call();
+                    case _CardAction.labels:
+                      onLabels?.call();
+                    case _CardAction.cover:
+                      onCover?.call();
+                    case _CardAction.delete:
+                      onDelete();
+                  }
+                },
+                itemBuilder: (context) => [
+                  if (onSelect != null)
+                    const PopupMenuItem(
+                      value: _CardAction.select,
+                      child: MenuLabel(LucideIcons.circleCheck, 'Select'),
                     ),
+                  const PopupMenuItem(
+                    value: _CardAction.share,
+                    child: MenuLabel(LucideIcons.share2, 'Share'),
                   ),
-                  PopupMenuButton<_CardAction>(
-                    tooltip: 'More options',
-                    enabled: !selecting,
-                    onSelected: (action) {
-                      switch (action) {
-                        case _CardAction.select:
-                          onSelect?.call();
-                        case _CardAction.share:
-                          final card = context.findRenderObject()! as RenderBox;
-                          onShare(card.localToGlobal(Offset.zero) & card.size);
-                        case _CardAction.rename:
-                          onRename();
-                        case _CardAction.move:
-                          onMove?.call();
-                        case _CardAction.pin:
-                          onPin?.call();
-                        case _CardAction.labels:
-                          onLabels?.call();
-                        case _CardAction.cover:
-                          onCover?.call();
-                        case _CardAction.delete:
-                          onDelete();
-                      }
-                    },
-                    itemBuilder: (context) => [
-                      if (onSelect != null)
-                        const PopupMenuItem(
-                          value: _CardAction.select,
-                          child: MenuLabel(LucideIcons.circleCheck, 'Select'),
-                        ),
-                      const PopupMenuItem(
-                        value: _CardAction.share,
-                        child: MenuLabel(LucideIcons.share2, 'Share'),
-                      ),
-                      const PopupMenuItem(
-                        value: _CardAction.rename,
-                        child: MenuLabel(LucideIcons.pencil, 'Rename'),
-                      ),
-                      if (onMove != null)
-                        const PopupMenuItem(
-                          value: _CardAction.move,
-                          child: MenuLabel(LucideIcons.folderInput, 'Move to'),
-                        ),
-                      if (onPin != null)
-                        PopupMenuItem(
-                          value: _CardAction.pin,
-                          child: pinned
-                              ? const MenuLabel(LucideIcons.pinOff, 'Unpin')
-                              : const MenuLabel(LucideIcons.pin, 'Pin to top'),
-                        ),
-                      if (onLabels != null)
-                        const PopupMenuItem(
-                          value: _CardAction.labels,
-                          child: MenuLabel(LucideIcons.tag, 'Labels'),
-                        ),
-                      if (onCover != null)
-                        const PopupMenuItem(
-                          value: _CardAction.cover,
-                          child: MenuLabel(LucideIcons.image, 'Change cover'),
-                        ),
-                      const PopupMenuItem(
-                        value: _CardAction.delete,
-                        child: MenuLabel(LucideIcons.trash2, 'Delete'),
-                      ),
-                    ],
+                  const PopupMenuItem(
+                    value: _CardAction.rename,
+                    child: MenuLabel(LucideIcons.pencil, 'Rename'),
+                  ),
+                  if (onMove != null)
+                    const PopupMenuItem(
+                      value: _CardAction.move,
+                      child: MenuLabel(LucideIcons.folderInput, 'Move to'),
+                    ),
+                  if (onPin != null)
+                    PopupMenuItem(
+                      value: _CardAction.pin,
+                      child: pinned
+                          ? const MenuLabel(LucideIcons.pinOff, 'Unpin')
+                          : const MenuLabel(LucideIcons.pin, 'Pin to top'),
+                    ),
+                  if (onLabels != null)
+                    const PopupMenuItem(
+                      value: _CardAction.labels,
+                      child: MenuLabel(LucideIcons.tag, 'Labels'),
+                    ),
+                  if (onCover != null)
+                    const PopupMenuItem(
+                      value: _CardAction.cover,
+                      child: MenuLabel(LucideIcons.image, 'Change cover'),
+                    ),
+                  const PopupMenuItem(
+                    value: _CardAction.delete,
+                    child: MenuLabel(LucideIcons.trash2, 'Delete'),
                   ),
                 ],
               ),
@@ -273,8 +247,7 @@ class NotebookCover extends StatelessWidget {
   /// Where [look]'s picture is kept, once known.
   final String? picturePath;
 
-  /// About how wide and high covers are. How many cards fit side by side,
-  /// and how big the words under them are, make a small difference.
+  /// How wide and high covers are, in any size.
   static const shape = Size(15, 16);
 
   @override

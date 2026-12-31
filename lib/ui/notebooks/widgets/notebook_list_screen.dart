@@ -16,6 +16,7 @@ import '../../core/keyboard.dart';
 import '../../core/scan_reading_progress.dart';
 import '../../core/screen_title.dart';
 import '../../core/themes/app_theme.dart';
+import '../../core/title_name.dart';
 import '../../core/try_or_tell.dart';
 import '../../core/while_on_screen.dart';
 import '../../core/layout/window_size.dart';
@@ -26,6 +27,8 @@ import '../../handwriting/widgets/handwriting_sheet.dart';
 import '../../timer/widgets/study_timer.dart';
 import '../view_models/notebook_list_view_model.dart';
 import 'app_menu.dart';
+import 'card_grid.dart';
+import 'card_words.dart';
 import 'cover_sheet.dart';
 import 'drag_to_folder.dart';
 import 'folder_widgets.dart';
@@ -349,7 +352,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                       )
                     : folder == null
                     ? const ScreenTitle('LockIn Z')
-                    : Text(folder.name),
+                    : TitleName(folder.name),
                 actions: [
                   if (!_searching) const StudyTimerButton(),
                   // Tablets have room to show the parts of the app by name; phones
@@ -777,7 +780,6 @@ class _LibraryGridState extends State<_LibraryGrid> {
     final selecting = viewModel.isSelecting;
     final canDrag = folders.isNotEmpty || showsPath;
     final spacing = sideMargin(context);
-    const cardRatio = 0.72;
     final itemCount = folders.length + notebooks.length;
     return CustomScrollView(
       // What a search found is under the keyboard otherwise.
@@ -787,19 +789,11 @@ class _LibraryGridState extends State<_LibraryGrid> {
           SliverPadding(
             padding: EdgeInsets.all(spacing),
             sliver: SliverGrid.builder(
-              gridDelegate: isPhone
-                  ? SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: spacing,
-                      crossAxisSpacing: spacing,
-                      childAspectRatio: cardRatio,
-                    )
-                  : SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 212,
-                      mainAxisSpacing: spacing,
-                      crossAxisSpacing: spacing,
-                      childAspectRatio: cardRatio,
-                    ),
+              gridDelegate: CardGrid(
+                columns: isPhone ? 2 : null,
+                spacing: spacing,
+                wordsHeight: CardWords.heightIn(context),
+              ),
               itemCount: itemCount,
               itemBuilder: (context, index) {
                 if (index < folders.length) {

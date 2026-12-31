@@ -35,6 +35,7 @@ import '../../core/layout/window_size.dart';
 import '../../core/measured.dart';
 import '../../core/picture_files.dart';
 import '../../core/sheet.dart';
+import '../../core/title_name.dart';
 import '../../core/try_or_tell.dart';
 import '../../handwriting/widgets/handwriting_sheet.dart';
 import '../../planner/widgets/plan_item_sheet.dart';
@@ -2606,7 +2607,7 @@ class _EditorScreenState extends State<EditorScreen> {
           : null,
       toolbarHeight: nameIsAbove ? kMinInteractiveDimension : null,
       scrolledUnderElevation: nameIsAbove ? 0 : null,
-      title: nameIsAbove ? null : Text(name),
+      title: nameIsAbove ? null : TitleName(name),
       actions: [
         if (!isPhone && shared?.side != NotebookSide.second)
           const StudyTimerButton(onlyWhenActive: true),

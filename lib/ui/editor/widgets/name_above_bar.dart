@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/title_name.dart';
+
 /// [bar] with a notebook's [name] above it, for a phone held upright, where
 /// the bar's buttons leave no room beside them. The name gets one line, or two
 /// if it's long, so it's rarely cut off. Holding it shows the rest then.
@@ -15,14 +17,8 @@ AppBar nameAboveBar(
   const margin = 16.0;
   const above = 4.0;
   final media = MediaQuery.of(context);
-  final theme = Theme.of(context);
-  final style = (theme.appBarTheme.titleTextStyle ?? theme.textTheme.titleLarge)
-      ?.copyWith(
-        fontSize: 14,
-        height: 20 / 14,
-        letterSpacing: 0.1,
-        fontWeight: media.boldText ? FontWeight.bold : null,
-      );
+  final style = smallTitleStyle(context)
+      .copyWith(fontWeight: media.boldText ? FontWeight.bold : null);
   final words =
       TextPainter(
         text: TextSpan(text: name.isEmpty ? ' ' : name, style: style),
