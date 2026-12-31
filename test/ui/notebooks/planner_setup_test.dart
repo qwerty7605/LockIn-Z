@@ -27,9 +27,9 @@ void main() {
     await tester.ensureVisible(find.text('Day pages'));
     await tester.tap(find.text('Day pages'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(FilterChip, 'Water'));
     await tester.tap(find.widgetWithText(FilterChip, 'Water'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Save'));
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
@@ -37,7 +37,6 @@ void main() {
       find.text('6 AM to 10 PM · Schedule, To-do list, Notes, Water'),
       findsOneWidget,
     );
-    await tester.ensureVisible(find.textContaining('Create, '));
     await tester.tap(find.textContaining('Create, '));
     await tester.pumpAndSettle();
     expect(setup!.pages, isNotEmpty);

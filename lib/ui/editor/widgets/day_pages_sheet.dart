@@ -5,7 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../domain/models/page_paper.dart';
 import '../../core/choice_bar.dart';
 import '../../core/even.dart';
-import '../../core/layout/window_size.dart';
+import '../../core/form_buttons.dart';
+import '../../core/form_sheet.dart';
 import '../../core/list_field.dart';
 import '../../core/sheet.dart';
 import 'paper_painter.dart';
@@ -55,117 +56,97 @@ class _DayPagesFormState extends State<_DayPagesForm> {
       for (var h = _day.firstHour + DayPageLayout.fewestHours - 1; h <= 23; h++)
         h,
     ];
-    return Padding(
-      padding: EdgeInsets.fromLTRB(24, 0, 24, 16 + coveredBottom(context)),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return FormSheet(
+      fields: [
+        Text('Day pages', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 4),
+        Text(
+          "What every day's page has. What you've written on them "
+          'stays.',
+          style: theme.textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: _Preview(
+            template: widget.sample.withDayPages(_day, clock24: _clock24),
+            pageSize: widget.pageSize,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text('On the page', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
           children: [
-            Text('Day pages', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(
-              "What every day's page has. What you've written on them "
-              'stays.',
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 16),
-            Center(
-              child: _Preview(
-                template: widget.sample.withDayPages(_day, clock24: _clock24),
-                pageSize: widget.pageSize,
+            for (final part in DayPart.values)
+              FilterChip(
+                label: Text(part.label),
+                selected: _day.has(part),
+                onSelected: (on) =>
+                    setState(() => _day = _day.withPart(part, on)),
               ),
-            ),
-            const SizedBox(height: 16),
-            Text('On the page', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final part in DayPart.values)
-                  FilterChip(
-                    label: Text(part.label),
-                    selected: _day.has(part),
-                    onSelected: (on) =>
-                        setState(() => _day = _day.withPart(part, on)),
-                  ),
-              ],
-            ),
-            if (!_day.has(DayPart.todo)) ...[
-              const SizedBox(height: 8),
-              Text(
-                "Without a to-do list, to-dos print at their hour, and "
-                "plans for the whole day don't print.",
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-            if (_day.has(DayPart.schedule)) ...[
-              const SizedBox(height: 20),
-              Text('Hours', style: theme.textTheme.titleSmall),
-              const SizedBox(height: 12),
-              EvenRow.fields(
-                children: [
-                  ListField<int>(
-                    label: 'From',
-                    picked: _day.firstHour,
-                    items: [
-                      for (
-                        var h = DayPageLayout.earliest;
-                        h <= DayPageLayout.latestStart;
-                        h++
-                      )
-                        DropdownMenuItem(value: h, child: Text(_hourName(h))),
-                    ],
-                    onPicked: (hour) => setState(() {
-                      _day = _day.copyWith(
-                        firstHour: hour,
-                        lastHour: math.max(
-                          _day.lastHour,
-                          hour + DayPageLayout.fewestHours - 1,
-                        ),
-                      );
-                    }),
-                  ),
-                  ListField<int>(
-                    label: 'To',
-                    picked: _day.lastHour,
-                    items: [
-                      for (final h in lastChoices)
-                        DropdownMenuItem(value: h, child: Text(_hourName(h))),
-                    ],
-                    onPicked: (hour) => setState(() {
-                      _day = _day.copyWith(lastHour: hour);
-                    }),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 20),
-            Text('Clock', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            ChoiceBar(
-              choices: const {false: '12-hour, 3 PM', true: '24-hour, 15:00'},
-              picked: _clock24,
-              onPicked: (picked) => setState(() => _clock24 = picked),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: () =>
-                      Navigator.pop(context, (day: _day, clock24: _clock24)),
-                  child: const Text('Save'),
-                ),
-              ],
-            ),
           ],
         ),
+        if (!_day.has(DayPart.todo)) ...[
+          const SizedBox(height: 8),
+          Text(
+            "Without a to-do list, to-dos print at their hour, and "
+            "plans for the whole day don't print.",
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+        if (_day.has(DayPart.schedule)) ...[
+          const SizedBox(height: 20),
+          Text('Hours', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 12),
+          EvenRow.fields(
+            children: [
+              ListField<int>(
+                label: 'From',
+                picked: _day.firstHour,
+                items: [
+                  for (
+                    var h = DayPageLayout.earliest;
+                    h <= DayPageLayout.latestStart;
+                    h++
+                  )
+                    DropdownMenuItem(value: h, child: Text(_hourName(h))),
+                ],
+                onPicked: (hour) => setState(() {
+                  _day = _day.copyWith(
+                    firstHour: hour,
+                    lastHour: math.max(
+                      _day.lastHour,
+                      hour + DayPageLayout.fewestHours - 1,
+                    ),
+                  );
+                }),
+              ),
+              ListField<int>(
+                label: 'To',
+                picked: _day.lastHour,
+                items: [
+                  for (final h in lastChoices)
+                    DropdownMenuItem(value: h, child: Text(_hourName(h))),
+                ],
+                onPicked: (hour) => setState(() {
+                  _day = _day.copyWith(lastHour: hour);
+                }),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 20),
+        Text('Clock', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        ChoiceBar(
+          choices: const {false: '12-hour, 3 PM', true: '24-hour, 15:00'},
+          picked: _clock24,
+          onPicked: (picked) => setState(() => _clock24 = picked),
+        ),
+      ],
+      buttons: FormButtons(
+        onSave: () => Navigator.pop(context, (day: _day, clock24: _clock24)),
       ),
     );
   }
