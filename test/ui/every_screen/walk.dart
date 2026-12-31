@@ -1100,6 +1100,11 @@ class _Walk {
     await back();
     await back();
     await go(Routes.settingsPath);
+    await choose('Writing and gestures');
+    await see('writing and gestures');
+    await toEnd();
+    await see('writing and gestures, end');
+    await back();
     await choose('Home screen widgets');
     await see('home screen widgets');
     await back();

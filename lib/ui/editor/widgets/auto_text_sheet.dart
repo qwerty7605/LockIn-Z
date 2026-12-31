@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/text_preferences.dart';
-import '../view_models/editor_view_model.dart';
+import '../view_models/writing_settings.dart';
 import '../../core/problem_text.dart';
 import '../../core/sheet.dart';
 import 'text_choices.dart';
@@ -9,11 +9,11 @@ import 'text_choices.dart';
 /// Opens the settings for turning writing into text by itself.
 Future<void> showAutoTextSheet(
   BuildContext context,
-  EditorViewModel viewModel,
+  WritingSettings viewModel,
 ) => showSheet<void>(
   context,
-  // The sheet is outside the editor's provider, so it listens to the view
-  // model directly.
+  // The sheet is outside the view model's provider, so it listens to it
+  // directly.
   builder: (context) => ListenableBuilder(
     listenable: viewModel,
     builder: (context, _) => _AutoTextSheet(viewModel: viewModel),
@@ -23,7 +23,7 @@ Future<void> showAutoTextSheet(
 class _AutoTextSheet extends StatefulWidget {
   const _AutoTextSheet({required this.viewModel});
 
-  final EditorViewModel viewModel;
+  final WritingSettings viewModel;
 
   @override
   State<_AutoTextSheet> createState() => _AutoTextSheetState();
@@ -41,7 +41,7 @@ class _AutoTextSheetState extends State<_AutoTextSheet> {
   /// Pauses go up in tenths of a second.
   static const _step = 100;
 
-  EditorViewModel get _viewModel => widget.viewModel;
+  WritingSettings get _viewModel => widget.viewModel;
 
   @override
   void initState() {

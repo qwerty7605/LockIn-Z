@@ -139,8 +139,8 @@ const helpGroups = [
         'Tap the arrows above the page. Or tap the page with two fingers '
             'to undo, and with three to redo.',
         'Undo still works after you close the notebook.',
-        'What these touches do can be changed: + at the end of the toolbar, '
-            'then *Settings*, under *Gestures*.',
+        'What these touches do can be changed: tap ☰ → *Settings* → *Writing '
+            'and gestures*, under *Gestures*.',
       ], also: 'back mistake gesture fingers tap swipe'),
       HelpTopic('Draw straight lines and neat shapes', [
         'Draw a line, circle, box or triangle, and hold still at the end '
