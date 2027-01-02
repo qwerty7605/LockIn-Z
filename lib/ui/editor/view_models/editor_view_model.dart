@@ -2640,9 +2640,31 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
     super.setAutoText(value);
   }
 
-  /// Fires when writing should have become text, but its language isn't on
-  /// the device; once each time the notebook is open.
+  /// Fires when writing no longer turns into text by itself, as its language
+  /// isn't on the device.
   Stream<void> get onLanguageMissing => _languageMissing.stream;
+
+  void _stopAutoText() {
+    setAutoText(false);
+    _languageMissing.add(null);
+  }
+
+  /// Checks that writing can turn into text before anything is written, if
+  /// that's on: its language isn't here if the settings came from a backup
+  /// of another device.
+  Future<void> _checkLanguage() async {
+    final language = _text.language;
+    if (!_text.auto) return;
+    try {
+      if (await canReadHandwriting()) return;
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return;
+    }
+    // Something else may have been picked meanwhile.
+    if (_disposed || !_text.auto || _text.language != language) return;
+    _stopAutoText();
+  }
 
   @override
   void setTextPreferences(TextPreferences value) {
@@ -2652,8 +2674,7 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
     _enqueue(() => _settings.setTextPreferences(value));
   }
 
-  /// Takes over the text settings as they're saved, as when the language of
-  /// the handwriting was picked outside the notebook.
+  @override
   Future<void> reloadTextPreferences() async {
     await saved;
     final text = await _settings.textPreferences();
@@ -2670,10 +2691,10 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
       false;
 
   @override
-  Future<bool> canReadHandwriting() =>
-      _handwritingRepository.isReady(_text.language);
+  Future<bool> canReadHandwriting({String? language}) =>
+      _handwritingRepository.isReady(language ?? _text.language);
 
-  @override
+  /// Downloads the picked language, which needs internet.
   Future<void> downloadHandwriting() =>
       _handwritingRepository.download(_text.language);
 
@@ -2764,9 +2785,7 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
     try {
       if (!await _handwritingRepository.isReady(language)) {
         if (_disposed) return;
-        _forgetUnread();
-        if (!_toldLanguageMissing) _languageMissing.add(null);
-        _toldLanguageMissing = true;
+        _stopAutoText();
         return;
       }
       for (final MapEntry(key: page, value: strokes) in writing.entries) {
@@ -2909,7 +2928,6 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
   final _unread = <String>{};
   Timer? _readTimer;
   bool _reading = false;
-  bool _toldLanguageMissing = false;
   final _languageMissing = StreamController<void>.broadcast();
 
   /// Where the writing ended that each text was made from by itself.
@@ -4920,6 +4938,7 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
     if (!_hasError && pages.isNotEmpty) _acceptDrops(true);
     notifyListeners();
     unawaited(_loadPagesNeeded());
+    unawaited(_checkLanguage());
   }
 
   /// Lets images from other apps be dropped on the pages while [accept].

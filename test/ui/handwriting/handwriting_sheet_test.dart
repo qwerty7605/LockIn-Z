@@ -67,7 +67,7 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    expect(find.text('Read your handwriting'), findsOneWidget);
+    expect(find.text('Download a language first'), findsOneWidget);
   }
 
   Future<String> language(AppDatabase db) async =>

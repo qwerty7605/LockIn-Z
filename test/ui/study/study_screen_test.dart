@@ -115,7 +115,7 @@ void main() {
 
       // Closing the question makes nothing.
       await make(tester);
-      expect(find.text('Read your handwriting'), findsOneWidget);
+      expect(find.text('Download a language first'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Make it'), findsNothing);
@@ -145,7 +145,7 @@ void main() {
       );
 
       expect(reader.asked, 1);
-      expect(find.text('Read your handwriting'), findsNothing);
+      expect(find.text('Download a language first'), findsNothing);
     });
 
     testWidgetsWithDatabase('can be left out, and is not asked about again', (
@@ -167,7 +167,7 @@ void main() {
 
       await tester.tap(find.text('Make again'));
       await tester.pumpAndSettle();
-      expect(find.text('Read your handwriting'), findsNothing);
+      expect(find.text('Download a language first'), findsNothing);
       expect(find.text('Make it'), findsOneWidget);
     });
 
@@ -188,7 +188,7 @@ void main() {
       expect(find.textContaining('Without the handwriting'), findsOneWidget);
 
       await make(tester);
-      expect(find.text('Read your handwriting'), findsOneWidget);
+      expect(find.text('Download a language first'), findsOneWidget);
     });
   });
 

@@ -590,6 +590,21 @@ The owner wants things to be called what they're called in other apps. Branches 
 4. Study timer: "Full screen" (Focus view), "Timer settings" (Times and rounds), "Auto-start next session" (Start the next part by itself) and "Background sound" (Calm sound).
 5. In a notebook: "Split screen" (Open another notebook), "Templates" (Page designs), "Zoom window" (Zoom box), "Stabilization" (Stability), "Stroke eraser" (Erase whole strokes), "Gestures" (Quick touches) and "Handwriting to text" (Writing to text).
 
+## 78. The AI for only some pages, 2026-12-31
+The owner wants a summary of pages 500 to 550 of a book with 755, without paying for the rest. Until now it always read from page 1 up to 300,000 letters (`NotebookTextRepository.maxLength`), which is 100 to 175 pages of a book, so it never even got to page 500. Branch `feature/page-range`.
+1. The sheet before a summary, flashcards or a quiz has "From page" and "To page" (`focus_sheet.dart`). They start with all pages, or with last time's while the Study screen is open. Pages that don't exist can't be asked for, and a notebook of one page doesn't ask.
+2. Only those pages are read, scanned and sent (`PageRange` in `notebook_text.dart`), under their own numbers, and what the sheet says it uses of a plan is for them (`NotesSize.tokens`).
+3. When there's more than the AI reads at once, the sheet says at about which page it would stop, and after making it, at which one it did.
+4. A new summary or quiz still takes the place of the one before; the sheet says so now.
+
+## 79. Your own background sounds, 2026-12-31
+Asked for by the owner: not only the five sounds that are there. Branch `feature/own-background-sounds`.
+1. *Add your own* after them opens the phone's sound files. The one picked plays a little, and from then on while focus runs, over and over, as loud as the slider says (`own_sound_repository.dart`, `sound_file_player.dart`).
+2. The app keeps a copy of its own, so the file can be moved or deleted. It's called what the file was, and ✕ deletes the copy after asking.
+3. A long one goes on where it stopped, as long as the app is open, instead of starting anew with every session.
+4. MP3, M4A, AAC, WAV, OGG, FLAC, AMR and WebM, up to 200 MB. Anything else is refused, with what to try instead.
+5. When headphones come off or run out, the background sound stops at once, the app's own ones too, as music apps do (`Headphones.kt`). The timer goes on, and says why it's quiet. Tapping the sound plays it again, and so does the next focus session.
+
 ## 80. What a look at every screen brought up, 2026-12-31
 The owner asked for a check of the whole interface: phone and tablet, upright and on their sides, light and dark, with big letters. These are what they picked from it. Branch `fix/ui-polish`.
 1. A form's buttons stay in sight, above the keyboard, while the rest of it scrolls (`FormSheet`). In a long one, such as *Add to calendar*, nobody saw where to save.
@@ -610,20 +625,11 @@ From the same check: going from the calendar to the flashcards took a tap on ←
 5. In the code: a page with the menu is a `menuRoute` in the router. What's on it has a `MediaQuery` with only its own room, and `BesideMenu` says whether the menu is there. Whether it's a tablet is asked with `isTablet`, not by the page's width.
 6. The guide lights the menu on tablets, Help leaves ☰ out there and uses the short names, and *Getting started* says where tablets have it.
 
-## 78. The AI for only some pages, 2026-12-31
-The owner wants a summary of pages 500 to 550 of a book with 755, without paying for the rest. Until now it always read from page 1 up to 300,000 letters (`NotebookTextRepository.maxLength`), which is 100 to 175 pages of a book, so it never even got to page 500. Branch `feature/page-range`.
-1. The sheet before a summary, flashcards or a quiz has "From page" and "To page" (`focus_sheet.dart`). They start with all pages, or with last time's while the Study screen is open. Pages that don't exist can't be asked for, and a notebook of one page doesn't ask.
-2. Only those pages are read, scanned and sent (`PageRange` in `notebook_text.dart`), under their own numbers, and what the sheet says it uses of a plan is for them (`NotesSize.tokens`).
-3. When there's more than the AI reads at once, the sheet says at about which page it would stop, and after making it, at which one it did.
-4. A new summary or quiz still takes the place of the one before; the sheet says so now.
-
-## 79. Your own background sounds, 2026-12-31
-Asked for by the owner: not only the five sounds that are there. Branch `feature/own-background-sounds`.
-1. *Add your own* after them opens the phone's sound files. The one picked plays a little, and from then on while focus runs, over and over, as loud as the slider says (`own_sound_repository.dart`, `sound_file_player.dart`).
-2. The app keeps a copy of its own, so the file can be moved or deleted. It's called what the file was, and ✕ deletes the copy after asking.
-3. A long one goes on where it stopped, as long as the app is open, instead of starting anew with every session.
-4. MP3, M4A, AAC, WAV, OGG, FLAC, AMR and WebM, up to 200 MB. Anything else is refused, with what to try instead.
-5. When headphones come off or run out, the background sound stops at once, the app's own ones too, as music apps do (`Headphones.kt`). The timer goes on, and says why it's quiet. Tapping the sound plays it again, and so does the next focus session.
+## 82. The language before handwriting to text, 2027-01-02
+The owner turned on *Handwriting to text* with no language on the phone. It went on, wrote nothing, and only said why after the first pause. Branch `fix/handwriting-language-first`.
+1. Tapping it in a pen's options, or its switch in the settings, now says at once that a language has to be downloaded first, and asks which one (`turnOnAutoText`). It stays off until that's done. Closing that, or a download that fails, leaves it off.
+2. Another language picked there is asked for in the same way, and only read once it's on the phone. Until then the one before stays.
+3. On without its language, such as after a backup of another phone was restored, it goes off as the notebook opens, which says so with a button to download it. Nobody writes first and finds out later.
 
 ## 2. PDF
 Four steps, each pushed as its own branches, stacked on Part 1's. Like Part 1, the owner tests them together later.
@@ -753,7 +759,7 @@ Steps:
 
 Notes:
 - Writing is split into lines by `handwriting_lines.dart` and read a line at a time. Only pen, pencil and brush strokes are read; highlights and shapes stay on the page.
-- By itself: off at first; the switch is in the pen's, pencil's and brush's options and in the menu under "Writing to text", with the language, font and pause (0.5 to 4 seconds). A "T" marks those tools while it's on. Each line becomes its own text where it was written; words that go on a line made since the notebook was opened are added to it, except in languages written from right to left. Lines over 120 points high count as drawings and stay. Smaller drawings do get read; undo brings them back for good. Writing from before it was on, or from just before the notebook closes, stays as ink.
+- By itself: off at first; the switch is in the pen's, pencil's and brush's options and in the menu under "Writing to text", with the language, font and pause (0.5 to 4 seconds). A "T" marks those tools while it's on. It can't be on without its language: turning it on asks to download that first. Each line becomes its own text where it was written; words that go on a line made since the notebook was opened are added to it, except in languages written from right to left. Lines over 120 points high count as drawings and stay. Smaller drawings do get read; undo brings them back for good. Writing from before it was on, or from just before the notebook closes, stays as ink.
 - Text lies over images and under ink. Pulling a side changes where lines wrap; letters change size with a corner or the bar's buttons.
 - PDFs keep the text as text with its font. Text the font can't show, scripts whose letters join, and .otf fonts with PostScript outlines go in as pictures.
 - A font from Google Fonts that's missing, such as after restoring a backup, downloads again by itself. The user's own font files go along: a notebook file holds those its text uses, a full backup all of them (`fonts/` and `fonts` in the manifest), and Drive keeps them in `LockIn Z/Fonts`, only ever adding. Importing or restoring adds those that aren't here. Branch `feature/font-backup`.

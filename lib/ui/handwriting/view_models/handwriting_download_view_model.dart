@@ -9,11 +9,14 @@ import '../../../domain/models/text_preferences.dart';
 /// Gets the app ready to read the user's handwriting: they pick the language
 /// it's in, which is downloaded once.
 class HandwritingDownloadViewModel extends ChangeNotifier {
+  /// Starts with [language] picked, or else with the one handwriting is read
+  /// in.
   HandwritingDownloadViewModel({
     required this._handwritingRepository,
     required this._settingsRepository,
+    String? language,
   }) {
-    unawaited(_load());
+    unawaited(_load(language));
   }
 
   final HandwritingRepository _handwritingRepository;
@@ -44,8 +47,8 @@ class HandwritingDownloadViewModel extends ChangeNotifier {
   /// Whether the last download didn't work.
   bool get hasFailed => _hasFailed;
 
-  Future<void> _load() async =>
-      pick((await _settingsRepository.textPreferences()).language);
+  Future<void> _load(String? language) async =>
+      pick(language ?? (await _settingsRepository.textPreferences()).language);
 
   /// Picks the language [tag]. It's kept once [download] is through.
   Future<void> pick(String tag) async {

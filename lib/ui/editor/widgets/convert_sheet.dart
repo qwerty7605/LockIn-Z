@@ -158,7 +158,13 @@ class _ConvertSheetState extends State<_ConvertSheet> {
       fields: [
         Text('Convert to text', style: theme.textTheme.titleLarge),
         const SizedBox(height: 12),
-        TextChoices(viewModel: _viewModel, onLanguageChanged: _read),
+        TextChoices(
+          viewModel: _viewModel,
+          onLanguagePicked: (tag) {
+            _viewModel.setHandwritingLanguage(tag);
+            _read();
+          },
+        ),
         const SizedBox(height: 12),
         if (_problem case final problem?)
           Padding(

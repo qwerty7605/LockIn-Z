@@ -1,10 +1,65 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../domain/models/text_preferences.dart';
-import '../view_models/writing_settings.dart';
-import '../../core/problem_text.dart';
 import '../../core/sheet.dart';
+import '../../handwriting/widgets/handwriting_sheet.dart';
+import '../view_models/writing_settings.dart';
 import 'text_choices.dart';
+
+/// Turns on that writing becomes text by itself.
+///
+/// Its language has to be on the device for that. If it isn't, this says so
+/// at once and asks to download it, and it stays off until that's done:
+/// otherwise the user would write, and nothing would happen.
+Future<void> turnOnAutoText(
+  BuildContext context,
+  WritingSettings viewModel,
+) async {
+  final canRead = await _askForLanguage(
+    context,
+    viewModel,
+    why: 'To turn your writing into text,',
+  );
+  if (canRead) viewModel.setAutoText(true);
+}
+
+/// Returns whether [language], the picked one if none is given, can be read,
+/// after asking to download it if it isn't on the device. The user may pick
+/// another one there, which [viewModel] takes over.
+Future<bool> _askForLanguage(
+  BuildContext context,
+  WritingSettings viewModel, {
+  required String why,
+  String? language,
+}) async {
+  // What was tapped may be gone by the time it's known: a pen's options close
+  // as soon as the user starts to write.
+  final navigator = Navigator.of(context);
+  final page = ModalRoute.of(context);
+  bool isOpen() => navigator.mounted && (page?.isActive ?? true);
+  var canRead = false;
+  try {
+    canRead = await viewModel.canReadHandwriting(language: language);
+  } catch (error, stackTrace) {
+    _report(error, stackTrace);
+  }
+  if (!navigator.mounted || !isOpen()) return false;
+  if (canRead) return true;
+  final downloaded = await showHandwritingSheet(
+    navigator.context,
+    why: why,
+    language: language,
+  );
+  if (downloaded != true || !isOpen()) return false;
+  await viewModel.reloadTextPreferences();
+  return isOpen();
+}
+
+void _report(Object error, StackTrace stackTrace) => FlutterError.reportError(
+  FlutterErrorDetails(exception: error, stack: stackTrace, library: 'editor'),
+);
 
 /// Opens the settings for turning writing into text by itself.
 Future<void> showAutoTextSheet(
@@ -30,13 +85,13 @@ class _AutoTextSheet extends StatefulWidget {
 }
 
 class _AutoTextSheetState extends State<_AutoTextSheet> {
-  /// Whether the language is on the device; null while that's checked.
-  bool? _ready;
-  bool _downloading = false;
-  String? _problem;
+  /// Whether the user is being asked for a language, so a second tap doesn't
+  /// ask twice.
+  bool _asking = false;
 
-  /// Counts checks, so one for a language picked before is dropped.
-  int _checks = 0;
+  /// Counts the languages picked, so the list goes back to the one that's
+  /// read if another one wasn't downloaded.
+  int _picks = 0;
 
   /// Pauses go up in tenths of a second.
   static const _step = 100;
@@ -46,49 +101,53 @@ class _AutoTextSheetState extends State<_AutoTextSheet> {
   @override
   void initState() {
     super.initState();
-    _check();
+    unawaited(_checkLanguage());
   }
 
-  Future<void> _check({bool download = false}) async {
-    final check = ++_checks;
-    final language = handwritingLanguage(_viewModel).name;
-    setState(() {
-      _downloading = download;
-      _problem = null;
-      if (!download) _ready = null;
-    });
-    var ready = false;
-    String? problem;
+  /// Shows it as off if its language isn't on the device, such as after the
+  /// settings came back from a backup. Turning it on asks for that.
+  Future<void> _checkLanguage() async {
+    if (!_viewModel.textPreferences.auto) return;
     try {
-      if (download) await _viewModel.downloadHandwriting();
-      ready = await _viewModel.canReadHandwriting();
+      final canRead = await _viewModel.canReadHandwriting();
+      if (!canRead && mounted && !_asking) _viewModel.setAutoText(false);
     } catch (error, stackTrace) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'editor',
-        ),
-      );
-      if (download) {
-        problem =
-            "Couldn't download $language. Check your internet connection, "
-            'then try again.';
-      }
+      _report(error, stackTrace);
     }
-    if (!mounted || check != _checks) return;
-    setState(() {
-      _ready = ready;
-      _downloading = false;
-      _problem = problem;
-    });
+  }
+
+  Future<void> _switch(bool on) async {
+    if (!on) return _viewModel.setAutoText(false);
+    if (_asking) return;
+    _asking = true;
+    await turnOnAutoText(context, _viewModel);
+    _asking = false;
+  }
+
+  /// Reads another language from now on, once it's on the device.
+  Future<void> _pickLanguage(String tag) async {
+    if (_asking) return;
+    _asking = true;
+    final before = _viewModel.textPreferences.language;
+    final canRead = await _askForLanguage(
+      context,
+      _viewModel,
+      why: 'To read your writing in another language,',
+      language: tag,
+    );
+    _asking = false;
+    if (!mounted) return;
+    // One that was just downloaded is picked already, maybe yet another.
+    if (canRead && _viewModel.textPreferences.language == before) {
+      _viewModel.setHandwritingLanguage(tag);
+    }
+    setState(() => _picks++);
   }
 
   @override
   Widget build(BuildContext context) {
     final texts = Theme.of(context).textTheme;
     final text = _viewModel.textPreferences;
-    final language = handwritingLanguage(_viewModel).name;
     final pause = text.pause.inMilliseconds;
     final shortest = TextPreferences.minPause.inMilliseconds;
     final longest = TextPreferences.maxPause.inMilliseconds;
@@ -109,34 +168,15 @@ class _AutoTextSheetState extends State<_AutoTextSheet> {
                 'back. Turn this off to draw.',
               ),
               value: text.auto,
-              onChanged: _viewModel.setAutoText,
+              onChanged: _switch,
             ),
             if (text.auto) ...[
-              if (_ready == false || _downloading)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (_problem case final problem?)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: ProblemText(problem, isPage: true),
-                        ),
-                      _downloading
-                          ? TextBusy('Downloading $language…')
-                          : LanguageDownload(
-                              language: language,
-                              onDownload: () => _check(download: true),
-                            ),
-                    ],
-                  ),
-                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
                 child: TextChoices(
+                  key: ValueKey(_picks),
                   viewModel: _viewModel,
-                  onLanguageChanged: _check,
+                  onLanguagePicked: _pickLanguage,
                 ),
               ),
               Padding(

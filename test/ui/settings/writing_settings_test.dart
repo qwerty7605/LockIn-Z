@@ -5,6 +5,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/domain/models/text_preferences.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/settings/widgets/writing_settings_sheet.dart';
 import 'package:material_ui/material_ui.dart';
@@ -61,6 +62,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  final alert = find.text('Download a language first');
+  final turnOn = find.widgetWithText(
+    SwitchListTile,
+    'Turn my writing into text',
+  );
   final twoFingers = find.widgetWithText(ListTile, 'Tap with two fingers');
   Finder says(Finder row, String words) =>
       find.descendant(of: row, matching: find.text(words));
@@ -100,19 +106,94 @@ void main() {
       'its language is there', (tester, db) async {
     final reader = FakeHandwritingReader()..ready.clear();
     await open(tester, db, reader: reader);
+    Future<bool> isOn() async =>
+        (await SettingsRepository(db).textPreferences()).auto;
     await tapRow(tester, find.widgetWithText(ListTile, 'Handwriting to text'));
-    await tester.tap(find.text('Turn my writing into text'));
+    await tester.tap(turnOn);
     await tester.pumpAndSettle();
-    expect((await SettingsRepository(db).textPreferences()).auto, isTrue);
+    // Said at once, and off until it's there.
+    expect(alert, findsOneWidget);
+    expect(await isOn(), isFalse);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(turnOn).value, isFalse);
 
-    await tester.tap(find.text('Download English'));
+    await tester.tap(turnOn);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Download'));
     await tester.pumpAndSettle();
     expect(reader.ready, {'en'});
-    expect(find.text('Download English'), findsNothing);
+    expect(alert, findsNothing);
+    expect(tester.widget<SwitchListTile>(turnOn).value, isTrue);
+    expect(await isOn(), isTrue);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.textContaining('On: what you write'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('another language is read once it is there', (
+    tester,
+    db,
+  ) async {
+    await SettingsRepository(db)
+        .setTextPreferences(const TextPreferences(auto: true));
+    final reader = FakeHandwritingReader()..ready.add('fr');
+    await open(tester, db, reader: reader);
+    await tapRow(tester, find.widgetWithText(ListTile, 'Handwriting to text'));
+    Future<void> pick(String name) async {
+      await tester.tap(find.text('I write in').hitTestable());
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text(name).last,
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+    }
+
+    Future<String> language() async =>
+        (await SettingsRepository(db).textPreferences()).language;
+
+    // One that's here already is taken without a question.
+    await pick('French');
+    expect(alert, findsNothing);
+    expect(await language(), 'fr');
+
+    // Another one is asked for at once. Until it's here, the one before is
+    // read, and shown.
+    await pick('German');
+    expect(alert, findsOneWidget);
+    expect(reader.ready, {'en', 'fr'});
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(await language(), 'fr');
+    expect(find.text('French'), findsOneWidget);
+    expect(find.text('German'), findsNothing);
+
+    await pick('German');
+    await tester.tap(find.widgetWithText(FilledButton, 'Download'));
+    await tester.pumpAndSettle();
+    expect(reader.ready, {'en', 'fr', 'de'});
+    expect(await language(), 'de');
+    expect(find.text('German'), findsOneWidget);
+    final saved = await SettingsRepository(db).textPreferences();
+    expect(saved.auto, isTrue);
+  });
+
+  testWidgetsWithDatabase('it is off when its language is not on this phone', (
+    tester,
+    db,
+  ) async {
+    await SettingsRepository(db)
+        .setTextPreferences(const TextPreferences(language: 'de', auto: true));
+    await open(tester, db);
+    await tapRow(tester, find.widgetWithText(ListTile, 'Handwriting to text'));
+    expect(tester.widget<SwitchListTile>(turnOn).value, isFalse);
+    await tester.tap(turnOn);
+    await tester.pumpAndSettle();
+    expect(alert, findsOneWidget);
   });
 
   testWidgetsWithDatabase('a notebook that is open hears of it', (

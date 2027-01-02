@@ -12,7 +12,8 @@ import '../view_models/handwriting_download_view_model.dart';
 
 /// Asks for the language the user writes in by hand and downloads it, so the
 /// app can read that. [why] is what for, up to "the app needs a small
-/// download".
+/// download". It starts with [language], or else with the one that's picked
+/// already.
 ///
 /// Returns true once it can be read, false if the user goes on without, which
 /// they can when there's a button called [without], and null if they close it.
@@ -20,6 +21,7 @@ Future<bool?> showHandwritingSheet(
   BuildContext context, {
   required String why,
   String? without,
+  String? language,
 }) {
   final screen = context;
   return showSheet<bool>(
@@ -28,6 +30,7 @@ Future<bool?> showHandwritingSheet(
       create: (_) => HandwritingDownloadViewModel(
         handwritingRepository: screen.read(),
         settingsRepository: screen.read(),
+        language: language,
       ),
       child: _HandwritingSheet(why: why, without: without),
     ),
@@ -64,7 +67,7 @@ class _HandwritingSheet extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Read your handwriting',
+            'Download a language first',
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 16),

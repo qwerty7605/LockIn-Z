@@ -651,16 +651,22 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
-  /// Writing should become text, but its language isn't on this device, such
-  /// as after settings came back from a backup.
+  /// Writing no longer becomes text, as its language isn't on this device,
+  /// such as after settings came back from a backup.
   void _offerLanguage(EditorViewModel viewModel) {
     final language = handwritingLanguage(viewModel).name;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('To turn writing into text, download $language first.'),
+        persist: false,
+        duration: const Duration(seconds: 10),
+        content: Text(
+          'Handwriting to text is off until you download $language.',
+        ),
         action: SnackBarAction(
-          label: 'Open',
-          onPressed: () => showAutoTextSheet(context, viewModel),
+          label: 'Download',
+          onPressed: () {
+            if (mounted) unawaited(turnOnAutoText(context, viewModel));
+          },
         ),
       ),
     );

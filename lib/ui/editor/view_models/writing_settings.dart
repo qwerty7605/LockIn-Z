@@ -20,11 +20,13 @@ mixin WritingSettings on ChangeNotifier {
   @protected
   void setTextPreferences(TextPreferences value);
 
-  /// Whether the picked language is on the device, ready to read.
-  Future<bool> canReadHandwriting();
+  /// Whether [language], the picked one if none is given, is on the device,
+  /// ready to read.
+  Future<bool> canReadHandwriting({String? language});
 
-  /// Downloads the picked language, which needs internet.
-  Future<void> downloadHandwriting();
+  /// Takes over the text settings as they're saved, as when the language of
+  /// the handwriting was picked somewhere else.
+  Future<void> reloadTextPreferences();
 
   /// The tool a pen uses while the button on its side is held; null to
   /// keep the picked tool.

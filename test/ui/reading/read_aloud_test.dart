@@ -81,7 +81,7 @@ void main() {
     );
 
     await pickInMenu(tester, 'Read aloud');
-    expect(find.text('Read your handwriting'), findsOneWidget);
+    expect(find.text('Download a language first'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(ReadingBar), findsNothing);

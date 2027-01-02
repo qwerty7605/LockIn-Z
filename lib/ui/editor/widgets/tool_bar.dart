@@ -1231,24 +1231,33 @@ class AllTapeButton extends StatelessWidget {
 }
 
 /// Switches on and off that writing turns into text by itself. If its
-/// language must be downloaded first, the settings open to do that.
-class AutoTextChip extends StatelessWidget {
+/// language must be downloaded first, that's asked at once.
+class AutoTextChip extends StatefulWidget {
   const AutoTextChip({super.key, required this.viewModel});
 
   final EditorViewModel viewModel;
 
   @override
+  State<AutoTextChip> createState() => _AutoTextChipState();
+}
+
+class _AutoTextChipState extends State<AutoTextChip> {
+  /// Whether it's being turned on, so a second tap doesn't ask twice.
+  bool _turningOn = false;
+
+  Future<void> _switch(bool on) async {
+    if (!on) return widget.viewModel.setAutoText(false);
+    if (_turningOn) return;
+    _turningOn = true;
+    await turnOnAutoText(context, widget.viewModel);
+    _turningOn = false;
+  }
+
+  @override
   Widget build(BuildContext context) => FilterChip(
     label: const Text('Handwriting to text'),
-    selected: viewModel.textPreferences.auto,
-    onSelected: (value) async {
-      viewModel.setAutoText(value);
-      if (!value) return;
-      final ready = await viewModel.canReadHandwriting();
-      if (!ready && context.mounted) {
-        await showAutoTextSheet(context, viewModel);
-      }
-    },
+    selected: widget.viewModel.textPreferences.auto,
+    onSelected: _switch,
   );
 }
 

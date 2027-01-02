@@ -66,12 +66,16 @@ class WritingSettingsViewModel extends ChangeNotifier with WritingSettings {
   }
 
   @override
-  Future<bool> canReadHandwriting() =>
-      _handwritingRepository.isReady(textPreferences.language);
+  Future<bool> canReadHandwriting({String? language}) =>
+      _handwritingRepository.isReady(language ?? textPreferences.language);
 
   @override
-  Future<void> downloadHandwriting() =>
-      _handwritingRepository.download(textPreferences.language);
+  Future<void> reloadTextPreferences() async {
+    final text = await _settings.textPreferences();
+    if (_isDisposed) return;
+    _text = text;
+    notifyListeners();
+  }
 
   static void _report(Object error, StackTrace stackTrace) =>
       FlutterError.reportError(

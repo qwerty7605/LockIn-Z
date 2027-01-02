@@ -18,11 +18,13 @@ class TextChoices extends StatelessWidget {
   const TextChoices({
     super.key,
     required this.viewModel,
-    required this.onLanguageChanged,
+    required this.onLanguagePicked,
   });
 
   final WritingSettings viewModel;
-  final VoidCallback onLanguageChanged;
+
+  /// Gets the tag of another language than the one picked now.
+  final ValueChanged<String> onLanguagePicked;
 
   Future<void> _pickFont(BuildContext context) async {
     final picked = await showFontSheet(
@@ -55,9 +57,7 @@ class TextChoices extends StatelessWidget {
                 ),
             ],
             onPicked: (tag) {
-              if (tag == current) return;
-              viewModel.setHandwritingLanguage(tag);
-              onLanguageChanged();
+              if (tag != current) onLanguagePicked(tag);
             },
           ),
         ),

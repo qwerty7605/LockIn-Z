@@ -1936,7 +1936,7 @@ void main() {
       expect(viewModel.pages.single.allStrokes, hasLength(1));
     });
 
-    test('says once that the language is missing', () async {
+    test('goes off and says so if the language is missing', () async {
       handwriting.ready.clear();
       final viewModel = await openAuto();
       var told = 0;
@@ -1948,7 +1948,32 @@ void main() {
       }
 
       expect(told, 1);
+      expect(viewModel.textPreferences.auto, isFalse);
       expect(viewModel.pages.single.allStrokes, hasLength(2));
+    });
+
+    test('says so before anything is written', () async {
+      await (await openAuto()).saved;
+      handwriting.ready.clear();
+      final viewModel = await openEditor();
+      await pumpEventQueue();
+      expect(viewModel.textPreferences.auto, isFalse);
+      await viewModel.saved;
+      expect((await openEditor()).textPreferences.auto, isFalse);
+    });
+
+    test('stays on if that could not be checked', () async {
+      await (await openAuto()).saved;
+      final errors = <Object>[];
+      final before = FlutterError.onError;
+      FlutterError.onError = (details) => errors.add(details.exception);
+      addTearDown(() => FlutterError.onError = before);
+      handwriting.wait = Future.error(Exception('not now'))..ignore();
+      final viewModel = await openEditor();
+      await pumpEventQueue();
+      FlutterError.onError = before;
+      expect(errors, hasLength(1));
+      expect(viewModel.textPreferences.auto, isTrue);
     });
 
     test('stays on when the notebook is next opened', () async {
