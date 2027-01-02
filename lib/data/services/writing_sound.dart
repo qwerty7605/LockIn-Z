@@ -2,18 +2,23 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
 
+import '../../domain/models/writing_sound_kind.dart';
+import 'pen_pace.dart';
 import 'sound_engine.dart';
-import 'writing_sounds.dart';
 
-export 'writing_sounds.dart' show WritingSoundKind;
+export '../../domain/models/writing_sound_kind.dart' show WritingSoundKind;
 
-/// Plays the sound of writing on paper while a line is drawn: louder and a
-/// little higher the faster the pen moves, quiet when it rests.
+/// Plays the sound of writing on paper while a line is drawn: louder the
+/// faster the pen moves, quiet when it rests.
 abstract interface class WritingSound {
-  /// Gets the sounds ready, so the first line sounds at once.
+  /// Takes the phone's sound.
   Future<void> open();
+
+  /// Gets [kinds] ready, so the first line of each sounds at once.
+  Future<void> prepare(Iterable<WritingSoundKind> kinds);
 
   /// A line of [kind] starts, at [volume] from 0 to 1.
   void start(WritingSoundKind kind, {required double volume});
@@ -24,6 +29,10 @@ abstract interface class WritingSound {
   /// The line ends.
   void stop();
 
+  /// Plays [kind] as if someone wrote a short word with it, at [volume]
+  /// from 0 to 1. Ends when [start] or [stop] is called.
+  Future<void> preview(WritingSoundKind kind, {required double volume});
+
   /// Lets go of the phone's sound, until [open] is called again. Each
   /// [open] needs a [close].
   Future<void> close();
@@ -32,38 +41,48 @@ abstract interface class WritingSound {
 /// [WritingSound] with SoLoud, a sound engine for games, which starts and
 /// changes sounds within a few milliseconds.
 class SoloudWritingSound implements WritingSound {
-  SoloudWritingSound({SoundEngine? engine})
-    : _engine = engine ?? SoundEngine.shared;
+  SoloudWritingSound({SoundEngine? engine, AssetBundle? assets})
+    : _engine = engine ?? SoundEngine.shared,
+      _assets = assets ?? rootBundle;
 
   final SoundEngine _engine;
+  final AssetBundle _assets;
 
   /// Not touched until the sound opens.
   SoLoud get _soloud => _engine.soloud;
 
   /// How many editors have it open: it closes when the last one does.
   int _users = 0;
-  final _sources = <WritingSoundKind, AudioSource>{};
   Future<void>? _opening;
+  var _loads = <WritingSoundKind, _Load>{};
+
+  /// What's heard now.
   SoundHandle? _playing;
-  Timer? _follower;
+  double _volume = 1;
+
+  /// How fast each is used: an eraser goes faster than a pen.
+  final _paces = <WritingSoundKind, PenPace>{};
+  PenPace? _pace;
+
+  /// Goes up with everything that plays or stops, so a preview that took
+  /// its time to load can tell it isn't wanted any more.
+  int _turn = 0;
+  Timer? _stillness;
+  Timer? _sampleHand;
   final _clock = Stopwatch()..start();
   final _random = math.Random();
   Duration _movedAt = Duration.zero;
-  double _speed = 0;
-  double _loudness = 0;
-  double _volume = 1;
 
-  /// How fast the pen goes, in logical pixels a second, when the sound is
-  /// at its loudest.
-  static const fullSpeed = 600.0;
+  /// Each recording is a loop of 4 seconds. Before it there's a bit of its
+  /// own end and after it a bit of its start, as the very edges of an MP3
+  /// aren't exact: those are never played.
+  static const _rate = 44100;
+  static const _loopStart = _rate ~/ 10;
+  static const _loopLength = 4 * _rate;
 
-  /// Slower than this makes no sound, as when the pen nearly rests.
-  static const quietSpeed = 12.0;
-
-  /// How often the sound follows the pen.
-  static const _followEvery = Duration(milliseconds: 16);
-
-  /// A pen that hasn't moved for this long has stopped.
+  /// How often it's checked whether the pen still moves, and how long after
+  /// its last move it has stopped.
+  static const _checkEvery = Duration(milliseconds: 16);
   static const _stillAfter = Duration(milliseconds: 60);
 
   @override
@@ -75,12 +94,6 @@ class SoloudWritingSound implements WritingSound {
   Future<void> _open() async {
     try {
       await _engine.open();
-      for (final kind in WritingSoundKind.values) {
-        _sources[kind] = await _soloud.loadMem(
-          'writing-${kind.name}.wav',
-          makeWritingSound(kind),
-        );
-      }
     } catch (error, stackTrace) {
       // Writing works the same without its sound.
       _report(error, stackTrace);
@@ -88,30 +101,69 @@ class SoloudWritingSound implements WritingSound {
   }
 
   @override
+  Future<void> prepare(Iterable<WritingSoundKind> kinds) async {
+    if (_opening == null) return;
+    final loads = _loads;
+    await Future.wait([
+      for (final kind in kinds)
+        (loads[kind] ??= _Load(_read(kind, after: _opening!))).done,
+    ]);
+  }
+
+  Future<AudioSource?> _read(
+    WritingSoundKind kind, {
+    required Future<void> after,
+  }) async {
+    try {
+      await after;
+      if (!_soloud.isInitialized) return null;
+      final file = await _assets.load(kind.asset);
+      return await _soloud.loadMem(
+        'writing-${kind.name}.mp3',
+        file.buffer.asUint8List(file.offsetInBytes, file.lengthInBytes),
+      );
+    } catch (error, stackTrace) {
+      _report(error, stackTrace);
+      return null;
+    }
+  }
+
+  @override
   void start(WritingSoundKind kind, {required double volume}) {
     stop();
-    // Not ready yet: this line goes without.
-    final source = _sources[kind];
-    if (source == null || !_soloud.isInitialized) return;
+    _pace = _paces.putIfAbsent(kind, PenPace.new);
+    _play(kind, volume);
+  }
+
+  void _play(WritingSoundKind kind, double volume) {
+    final source = _loads[kind]?.source;
+    if (source == null || !_soloud.isInitialized) {
+      // This line goes without, but the next one won't.
+      unawaited(prepare([kind]));
+      return;
+    }
     _volume = volume.clamp(0.0, 1.0);
-    _speed = 0;
-    _loudness = 0;
     _movedAt = _clock.elapsed;
     try {
       final handle = _soloud.play(
         source,
         volume: 0,
-        looping: true,
         paused: true,
+        looping: true,
+        loopingStartOffsetAt: _loopStart,
+        loopingEndOffsetAt: _loopStart + _loopLength,
       );
       // Each line starts somewhere else in the sound, so they don't all
       // begin alike.
+      final from = _loopStart + _random.nextInt(_loopLength);
       unawaited(
-        _soloud.seek(handle, Duration(milliseconds: _random.nextInt(1500))),
+        _soloud.seek(handle, Duration(microseconds: from * 1000000 ~/ _rate)),
       );
       _soloud.setPause(handle, false);
       _playing = handle;
-      _follower = Timer.periodic(_followEvery, (_) => _follow());
+      _stillness = Timer.periodic(_checkEvery, (_) {
+        if (_clock.elapsed - _movedAt >= _stillAfter) _setLoudness(0);
+      });
     } catch (error, stackTrace) {
       _report(error, stackTrace);
     }
@@ -119,30 +171,17 @@ class SoloudWritingSound implements WritingSound {
 
   @override
   void move(double speed) {
-    _speed = speed;
     _movedAt = _clock.elapsed;
+    _setLoudness(_pace?.loudnessAt(speed) ?? 0);
   }
 
-  void _follow() {
+  /// The engine goes there smoothly over the next bit it plays, about a
+  /// hundredth of a second, so it follows the pen closely without a click.
+  void _setLoudness(double loudness) {
     final handle = _playing;
-    if (handle == null) return;
-    final moving = _clock.elapsed - _movedAt < _stillAfter;
-    final speed = moving ? _speed : 0.0;
-    final wanted = ((speed - quietSpeed) / (fullSpeed - quietSpeed)).clamp(
-      0.0,
-      1.0,
-    );
-    // Quick to start, a little slower to fade, as a tip catches the paper
-    // and lets go.
-    _loudness += (wanted - _loudness) * (wanted > _loudness ? 0.6 : 0.35);
+    if (handle == null || !_soloud.isInitialized) return;
     try {
-      _soloud
-        ..fadeVolume(
-          handle,
-          _volume * math.pow(_loudness, 0.6),
-          const Duration(milliseconds: 20),
-        )
-        ..setRelativePlaySpeed(handle, 0.8 + 0.4 * _loudness);
+      _soloud.setVolume(handle, _volume * loudness);
     } catch (error, stackTrace) {
       _report(error, stackTrace);
     }
@@ -150,8 +189,18 @@ class SoloudWritingSound implements WritingSound {
 
   @override
   void stop() {
-    _follower?.cancel();
-    _follower = null;
+    _turn++;
+    _pace?.endLine();
+    _pace = null;
+    _sampleHand?.cancel();
+    _sampleHand = null;
+    _lift();
+  }
+
+  /// The pen leaves the paper.
+  void _lift() {
+    _stillness?.cancel();
+    _stillness = null;
     final handle = _playing;
     _playing = null;
     if (handle == null || !_soloud.isInitialized) return;
@@ -160,7 +209,7 @@ class SoloudWritingSound implements WritingSound {
       _soloud.fadeVolume(
         handle,
         0,
-        const Duration(milliseconds: 40),
+        const Duration(milliseconds: 30),
         thenStop: true,
       );
     } catch (error, stackTrace) {
@@ -169,23 +218,44 @@ class SoloudWritingSound implements WritingSound {
   }
 
   @override
+  Future<void> preview(WritingSoundKind kind, {required double volume}) async {
+    stop();
+    final turn = _turn;
+    await prepare([kind]);
+    // Another was picked meanwhile, or the user writes.
+    if (turn != _turn || _loads[kind]?.source == null) return;
+    final from = _clock.elapsed;
+    _sampleHand = Timer.periodic(const Duration(milliseconds: 8), (_) {
+      final since = _clock.elapsed - from;
+      if (since >= SampleWord.length) return stop();
+      final speed = SampleWord.speedAt(since);
+      if (speed == null) return _lift();
+      if (_playing == null) _play(kind, volume);
+      _movedAt = _clock.elapsed;
+      _setLoudness(math.pow(speed, 1.5).toDouble());
+    });
+  }
+
+  @override
   Future<void> close() async {
     if (_users == 0 || --_users > 0) return;
     stop();
     final opening = _opening;
+    final loads = _loads;
     _opening = null;
+    _loads = {};
     if (opening == null) return;
     await opening;
-    try {
-      if (_soloud.isInitialized) {
-        for (final source in _sources.values) {
-          await _soloud.disposeSource(source);
-        }
+    for (final load in loads.values) {
+      await load.done;
+      final source = load.source;
+      if (source == null || !_soloud.isInitialized) continue;
+      try {
+        await _soloud.disposeSource(source);
+      } catch (error, stackTrace) {
+        _report(error, stackTrace);
       }
-    } catch (error, stackTrace) {
-      _report(error, stackTrace);
     }
-    _sources.clear();
     await _engine.close();
   }
 
@@ -198,4 +268,16 @@ class SoloudWritingSound implements WritingSound {
       ),
     );
   }
+}
+
+/// A recording being read, and what came of it.
+class _Load {
+  _Load(Future<AudioSource?> reading) {
+    done = reading.then((source) => this.source = source);
+  }
+
+  late final Future<void> done;
+
+  /// Null until it's read, and if it can't be.
+  AudioSource? source;
 }

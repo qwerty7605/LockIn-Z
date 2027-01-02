@@ -479,21 +479,126 @@ void main() {
         ..setTool(EditorTool.pencil)
         ..setWritingSoundVolume(0.3);
       write();
-      viewModel.setTool(EditorTool.highlighter);
+      // Straight lines too, as highlighting often is.
+      viewModel
+        ..setTool(EditorTool.highlighter)
+        ..setDrawsStraight(EditorTool.highlighter, false);
       write();
-      // Erasing and taping make no sound.
+      viewModel.setDrawsStraight(EditorTool.highlighter, true);
+      write();
       viewModel.setTool(EditorTool.eraser);
       write();
-      viewModel.setTool(EditorTool.tape);
-      write();
+      // Tape and shapes aren't written.
+      for (final tool in [EditorTool.tape, EditorTool.shapes]) {
+        viewModel.setTool(tool);
+        write();
+      }
       viewModel.dispose();
 
       expect(sound.events, [
         'open',
-        ...['start pen 0.7', 'move 2000', 'stop'],
+        ...['start ballpoint 0.7', 'move 2000', 'stop'],
         ...['start pencil 0.3', 'move 2000', 'stop'],
-        ...['start marker 0.3', 'move 2000', 'stop'],
+        ...['start highlighter 0.3', 'move 2000', 'stop'],
+        ...['start highlighter 0.3', 'move 2000', 'stop'],
+        ...['start eraser 0.3', 'move 2000', 'stop'],
         'close',
+      ]);
+    });
+
+    test('each kind of pen and brush has its own', () async {
+      viewModel.setWritingSound(true);
+      for (final (tool, kinds) in [
+        (EditorTool.pen, StrokeTool.penKinds),
+        (EditorTool.brush, StrokeTool.brushKinds),
+      ]) {
+        viewModel.setTool(tool);
+        for (final kind in kinds) {
+          viewModel.setKind(tool, kind);
+          write();
+        }
+      }
+      viewModel.dispose();
+
+      expect(
+        [
+          for (final event in sound.events)
+            if (event.startsWith('start')) event.split(' ')[1],
+        ],
+        [
+          ...['ballpoint', 'fineliner', 'fountainPen', 'quill'],
+          ...['brush', 'marker'],
+        ],
+      );
+    });
+
+    test('sounds like what the user picked, ready before it is used', () async {
+      viewModel.setWritingSound(true);
+      expect(sound.prepared, {
+        for (final tool in SoundingTool.values) tool.ownSound,
+      });
+      viewModel
+        ..setWritingSoundOf(SoundingTool.ballpoint, WritingSoundKind.chalk)
+        ..setWritingSoundOf(SoundingTool.pencil, null);
+      write();
+      viewModel.setTool(EditorTool.pencil);
+      write();
+      viewModel.dispose();
+
+      // Picking one lets it be heard; picking none ends that.
+      expect(sound.events, [
+        ...['open', 'preview chalk 0.7', 'stop'],
+        ...['start chalk 0.7', 'move 2000', 'stop'],
+        'close',
+      ]);
+    });
+
+    test('takes over what is picked in a notebook beside it', () async {
+      viewModel.setWritingSound(true);
+      final other = newEditor();
+      await other.ready;
+      other.setWritingSoundOf(SoundingTool.ballpoint, WritingSoundKind.crayon);
+      await pumpEventQueue();
+      write();
+
+      expect(sound.prepared, contains(WritingSoundKind.crayon));
+      expect(sound.events, contains('start crayon 0.7'));
+      other.dispose();
+      viewModel.dispose();
+    });
+
+    test('tells the speed from some hundredths of a second, not from two '
+        'touches right after each other', () async {
+      viewModel
+        ..setWritingSound(true)
+        ..pointerDown(viewModel.pages.single, _pen(10, 10));
+      // A point every 2 ms, each a little off: 500 pixels a second.
+      for (var i = 1; i <= 8; i++) {
+        viewModel.pointerMove(_pen(10 + i / 2, 10, ms: i * 2));
+      }
+      viewModel
+        ..pointerUp(_pen(14, 10, ms: 20))
+        ..dispose();
+
+      expect(sound.events, [
+        'open',
+        'start ballpoint 0.7',
+        ...['move 500', 'move 500'],
+        ...['stop', 'close'],
+      ]);
+    });
+
+    test('ends when the line is broken off', () async {
+      viewModel
+        ..setWritingSound(true)
+        ..setTool(EditorTool.eraser)
+        ..pointerDown(viewModel.pages.single, _pen(10, 10))
+        ..pointerMove(_pen(20, 10, ms: 10))
+        ..pointerCancel(9)
+        ..dispose();
+
+      expect(sound.events, [
+        ...['open', 'start eraser 0.7', 'move 2000', 'stop', 'close'],
       ]);
     });
 
@@ -501,10 +606,14 @@ void main() {
       viewModel.setWritingSound(true);
       await viewModel.startRecording();
       write();
+      viewModel.setWritingSoundOf(SoundingTool.eraser, WritingSoundKind.chalk);
+      expect(sound.events, ['open', 'stop']);
       await viewModel.stopRecording();
       write();
 
-      expect(sound.events, ['open', 'start pen 0.7', 'move 2000', 'stop']);
+      expect(sound.events.skip(2), [
+        ...['start ballpoint 0.7', 'move 2000', 'stop'],
+      ]);
       viewModel.dispose();
     });
 

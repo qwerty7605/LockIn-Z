@@ -208,6 +208,76 @@ void main() {
     );
   });
 
+  test('each tool keeps the sound picked for it, or its own', () {
+    const none = ToolPreferences();
+    for (final tool in SoundingTool.values) {
+      expect(none.writingSoundOf(tool), tool.ownSound);
+    }
+    expect(none.toJson().containsKey('writingSounds'), isFalse);
+
+    final set = none
+        .withWritingSoundOf(SoundingTool.highlighter, WritingSoundKind.chalk)
+        .withWritingSoundOf(SoundingTool.eraser, null);
+    final restored = ToolPreferences.fromJson(
+      jsonDecode(jsonEncode(set.toJson())),
+    );
+    expect(
+      restored.writingSoundOf(SoundingTool.highlighter),
+      WritingSoundKind.chalk,
+    );
+    expect(restored.writingSoundOf(SoundingTool.eraser), isNull);
+    expect(
+      restored.writingSoundOf(SoundingTool.pencil),
+      WritingSoundKind.pencil,
+    );
+    // Back to its own, which needs no keeping.
+    expect(
+      restored
+          .withWritingSoundOf(SoundingTool.eraser, WritingSoundKind.eraser)
+          .withWritingSoundOf(
+            SoundingTool.highlighter,
+            WritingSoundKind.highlighter,
+          )
+          .toJson()
+          .containsKey('writingSounds'),
+      isFalse,
+    );
+  });
+
+  test("sounds this version doesn't know leave the tool its own", () {
+    // As from a backup of a newer app, or one somebody changed.
+    for (final json in [
+      {'pencil': '../../secret', 'laser': 'chalk', 'marker': 7, 'brush': null},
+      ['chalk'],
+      'chalk',
+      null,
+    ]) {
+      final read = ToolPreferences.fromJson({'writingSounds': json});
+      expect(read.writingSounds, isEmpty, reason: '$json');
+    }
+  });
+
+  test('the sound is that of the kind of pen picked', () {
+    const none = ToolPreferences();
+    expect(none.soundingToolOf(EditorTool.pen), SoundingTool.ballpoint);
+    expect(
+      none
+          .withKind(EditorTool.pen, StrokeTool.fountain)
+          .soundingToolOf(EditorTool.pen),
+      SoundingTool.fountainPen,
+    );
+    expect(none.soundingToolOf(EditorTool.eraser), SoundingTool.eraser);
+    for (final tool in [
+      EditorTool.tape,
+      EditorTool.shapes,
+      EditorTool.lasso,
+      EditorTool.text,
+      EditorTool.laser,
+    ]) {
+      expect(none.soundingToolOf(tool), isNull, reason: tool.name);
+    }
+  });
+
   test('icons have their names until they are hidden', () {
     const none = ToolPreferences();
     expect(none.iconNames, isTrue);

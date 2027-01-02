@@ -113,6 +113,7 @@ flutter:
   # licenses are shown with the app's other licenses.
   assets:
     - assets/fonts/
+    - assets/writing_sounds/
   fonts:
     - family: Noto Sans
       fonts:

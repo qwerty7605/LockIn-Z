@@ -21,9 +21,10 @@ class SoundEngine {
   }
 
   Future<void> _start() async {
-    // A small buffer, so the writing sound keeps up with the pen.
+    // It's loud or quiet for a whole buffer at a time, and a pen turns around
+    // within some hundredths of a second. This is one of them.
     if (!soloud.isInitialized) {
-      await soloud.init(bufferSize: 1024, channels: Channels.mono);
+      await soloud.init(bufferSize: 512, channels: Channels.mono);
     }
   }
 

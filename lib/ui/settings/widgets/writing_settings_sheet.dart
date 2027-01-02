@@ -13,6 +13,7 @@ Future<void> showWritingSettingsSheet(BuildContext context) => showSheet<void>(
     create: (context) => WritingSettingsViewModel(
       settingsRepository: context.read(),
       handwritingRepository: context.read(),
+      writingSoundRepository: context.read(),
     ),
     child: Consumer<WritingSettingsViewModel>(
       builder: (context, viewModel, _) => Column(

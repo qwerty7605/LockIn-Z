@@ -154,7 +154,7 @@ It's a plain notification, so it doesn't need "Alarms & reminders". Without that
 Reviewing the cards of all notebooks in one go shares its code with a notebook's own review (`CardReview`). Both follow the database: a card reviewed on one screen leaves the review on the other.
 
 ## The study timer's sounds are made by the app (2026-12-22)
-Like the writing sound, the alarm and calm sounds are made in Dart from filtered noise and tones, so they're the app's own and cost nothing. Android plays a notification's sound only from a file in the app, so `tool/make_timer_sounds.dart` writes each alarm to `android/app/src/main/res/raw`, and a test checks the files still match. Android fixes a notification channel's sound once it's used, so each alarm has its own channel, made the first time it rings. Calm sounds are made when picked, off the screen's thread, and loop every 12 seconds. They play only while the app is open: playing in the background needs a foreground service with its own notification, which can come later if wanted. The focus view keeps the screen on with Android's window flag through `MainActivity.kt`, one line, rather than a plugin.
+The alarm and calm sounds are made in Dart from filtered noise and tones, so they're the app's own and cost nothing. Android plays a notification's sound only from a file in the app, so `tool/make_timer_sounds.dart` writes each alarm to `android/app/src/main/res/raw`, and a test checks the files still match. Android fixes a notification channel's sound once it's used, so each alarm has its own channel, made the first time it rings. Calm sounds are made when picked, off the screen's thread, and loop every 12 seconds. They play only while the app is open: playing in the background needs a foreground service with its own notification, which can come later if wanted. The focus view keeps the screen on with Android's window flag through `MainActivity.kt`, one line, rather than a plugin.
 
 ## The user's own sounds beside them (2026-12-31)
 - **Played by `just_audio`, the phone's own player**, not by SoLoud like the app's sounds: it knows M4A, which voice recorders make, and reads a long file bit by bit instead of holding it in the memory. It has no fading, so the app turns its volume up and down in small steps.
@@ -633,3 +633,28 @@ A notebook's ⋮ menu had more than 30 lines, and people read a list like that f
 - **Not in a notebook.** The page needs the room, and a tap beside it while writing would leave the notebook.
 - **Our own widget, not Flutter's `NavigationRail`**: that can't have parts at the bottom that show where one is, nor get closer together to fit a small tablet on its side.
 - **It's part of each page, and not a frame around all of them** (go_router's `ShellRoute`): sheets, questions and notebooks cover it by themselves, and everything that asks whether its page is in front goes on working. As only what's beside it fades, it looks like one that stays.
+
+## Writing sounds are recordings (2027-01-02)
+- **Not made by the app any more.** Filtered noise never sounds like a tip on paper. A model that names sounds, run on the developer's laptop only, took the old ones for rain or static and never for writing. The new ones it takes for writing, rubbing or scratching.
+- **Only recordings anyone may use for anything (CC0)**, so they can be in an app that isn't open source, and nobody has to be named. Where they're from, in case someone asks:
+
+| Sound | Recording | Made by | From |
+|---|---|---|---|
+| Ballpoint | writing - pen 01 | Anthousai | freesound.org, 337086 |
+| Fineliner | Coloring with a marker | Joseph Sardin | bigsoundbank.com, 1426 |
+| Fountain pen | Writing with Fountain Pen Nib | black_trillium | freesound.org, 397282 |
+| Quill | Quill pen writing on hard paper various speed | marcoman89 | freesound.org, 194905 |
+| Pencil | Pencil #1 | Joseph Sardin | bigsoundbank.com, 0221 |
+| Soft pencil | Pencil Scratch 2 | OwlStorm | freesound.org, 320154 |
+| Crayon | crayon | KaterinaGalasova | freesound.org, 461928 |
+| Charcoal | drawing with charcoal | digital.arts.MA | freesound.org, 729110 |
+| Chalk | Chalk on Blackboard | Joseph Sardin | bigsoundbank.com, 0541 |
+| Brush | painting_1 | ssalo | freesound.org, 482891 |
+| Marker | Permanent marker | Joseph Sardin | bigsoundbank.com, 0220 |
+| Highlighter | 1_Highlighter | 15GPanskaZacekSamuel | freesound.org, 461809 |
+| Eraser | erasing with eraser on paper | 123jorre456 | freesound.org, 46627 |
+
+- **None made by an AI.** One that looked right turned out to be, on its page: it isn't clear who such a sound belongs to.
+- **Each is a loop of 4 seconds**, joined from the parts where the tip moves evenly, without the turns, where it's silent: those come from the user's own hand. All are equally loud.
+- **As MP3s of 128 kbit/s.** SoLoud reads those and WAV, which would be five times the size; its other decoders are left out. An MP3 is exact but for its very edges, so each file has a tenth of a second of the loop's end before it and of its start after it, and only what's between is played.
+- **The pitch stays the same.** Going up and down with the speed, as the old ones did, is what made even real pens sound like a machine. How loud it is follows the speed to the power of 1.5.

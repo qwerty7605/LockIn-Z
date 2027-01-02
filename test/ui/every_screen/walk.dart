@@ -35,6 +35,7 @@ import 'package:lockin_z/data/repositories/settings_repository.dart';
 import 'package:lockin_z/data/repositories/storage_repository.dart';
 import 'package:lockin_z/data/repositories/subject_repository.dart';
 import 'package:lockin_z/data/repositories/version_repository.dart';
+import 'package:lockin_z/data/repositories/writing_sound_repository.dart';
 import 'package:lockin_z/data/services/alarms.dart';
 import 'package:lockin_z/data/services/phone_calendar_service.dart';
 import 'package:lockin_z/data/services/phone_lock.dart';
@@ -109,6 +110,7 @@ import '../../helpers/recording.dart';
 import '../../helpers/reminders.dart';
 import '../../helpers/study_sounds.dart';
 import '../../helpers/wallpapers.dart';
+import '../../helpers/writing_sound.dart';
 
 /// Where to save a picture of every screen, in every look, to go through by
 /// eye: the folder named in build/every_screen.txt. None are saved without
@@ -420,6 +422,9 @@ class _Walk {
             ),
             Provider<PhoneCalendarRepository>(
               create: (_) => PhoneCalendarRepository(db, service: _calendar),
+            ),
+            Provider<WritingSoundRepository>(
+              create: (_) => WritingSoundRepository(FakeWritingSound()),
             ),
             Provider<RecordingRepository>(
               create: (_) => FakeRecordingParts().repository(db),
@@ -1117,6 +1122,16 @@ class _Walk {
     await go(Routes.settingsPath);
     await choose('Writing and gestures');
     await see('writing and gestures');
+    await tap(find.text('Writing sound'));
+    await see('writing and gestures, with sound');
+    await tap(find.text('Sounds'));
+    await see('writing sounds');
+    await tap(find.text('Calligraphy'));
+    await see('calligraphy sound');
+    await toEnd();
+    await see('calligraphy sound, end');
+    await back();
+    await back();
     await toEnd();
     await see('writing and gestures, end');
     await back();

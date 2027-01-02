@@ -1667,24 +1667,26 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
     final sound = _writingSound;
     if (sound == null) return;
     unawaited(open ? sound.open() : sound.close());
+    _readyWritingSounds();
   }
 
-  /// The sound [tool] makes on paper, if it writes.
-  static WritingSoundKind? writingSoundOf(StrokeTool tool) => switch (tool) {
-    StrokeTool.pencil => WritingSoundKind.pencil,
-    StrokeTool.pen ||
-    StrokeTool.fineliner ||
-    StrokeTool.fountain ||
-    StrokeTool.calligraphy => WritingSoundKind.pen,
-    StrokeTool.brush ||
-    StrokeTool.marker ||
-    StrokeTool.highlighter => WritingSoundKind.marker,
-    StrokeTool.line ||
-    StrokeTool.pencilLine ||
-    StrokeTool.highlighterLine ||
-    StrokeTool.tape ||
-    StrokeTool.washi => null,
-  };
+  /// Gets the tools' sounds ready, if writing sounds.
+  void _readyWritingSounds() {
+    if (!_writingSoundOpen) return;
+    final kinds = {
+      for (final tool in SoundingTool.values) ?_tools.writingSoundOf(tool),
+    };
+    unawaited(_writingSound?.prepare(kinds));
+  }
+
+  @override
+  void playWritingSound(WritingSoundKind? sound) {
+    final player = _writingSound;
+    if (player == null || !_writingSoundOpen) return;
+    // A recording would hear it.
+    if (sound == null || _recording != null) return player.stop();
+    unawaited(player.preview(sound, volume: _tools.writingSoundVolume));
+  }
 
   /// How much [tool] steadies its lines: 0, not at all, to 1.
   double steadinessOf(EditorTool tool) => _tools.steadinessOf(tool);
@@ -1937,6 +1939,7 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
       case final ToolPreferences tools:
         _tools = tools.withTool(_tools.tool);
         _openWritingSound(_tools.writingSound);
+        _readyWritingSounds();
       case final ColorPreferences colors:
         _colors = colors;
       case final TextPreferences text:
@@ -3824,8 +3827,10 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
         _dragShape(gesture, Offset(pointer.x, pointer.y), _guide);
         _showShape(gesture);
         _measureLine(gesture, _guide);
+        _moveWritingSound(gesture, pointer);
       case _Erase():
         _eraseTo(gesture, pointer);
+        _moveWritingSound(gesture, pointer);
       case _LassoDraft():
         final at = Offset(pointer.x, pointer.y);
         if ((at - gesture.points.last).distance < _minStep) return;
@@ -4014,6 +4019,7 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
     if (gesture == null || gesture.pointer != pointer.pointer) return;
     _gesture = null;
     _holdTimer?.cancel();
+    _stopWritingSound(gesture);
     final guide = _guide;
     if (guide != null && followed == null) {
       pointer = guide.follow(pointer);
@@ -4027,7 +4033,6 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
     switch (gesture) {
       case _StrokeDraft():
         drawnAlong.value = null;
-        _stopWritingSound(gesture);
         if (gesture.neat == null) {
           // Lift-off often reports zero pressure, so keep the last pressure.
           _addPoint(gesture, pointer, keepPressure: true);
@@ -4347,11 +4352,11 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
     _guide = null;
     drawnAlong.value = null;
     _holdTimer?.cancel();
+    if (gesture != null) _stopWritingSound(gesture);
     switch (gesture) {
       case null:
         return;
       case _StrokeDraft():
-        _stopWritingSound(gesture);
         gesture.page.active.value = const [];
       case _ShapeDraft():
         gesture.page.active.value = const [];
@@ -4502,41 +4507,37 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
     _startWritingSound(draft, pointer);
   }
 
-  /// Starts the sound of [draft]'s tool on paper, if writing sounds; not
-  /// while recording, which would hear it.
-  void _startWritingSound(_StrokeDraft draft, InkPointer pointer) {
+  /// Starts the sound of the tool [gesture] draws or erases with, if writing
+  /// sounds; not while recording, which would hear it.
+  void _startWritingSound(_Gesture gesture, InkPointer pointer) {
     final sound = _writingSound;
-    final kind = writingSoundOf(draft.tool);
-    if (sound == null || kind == null) return;
-    if (!_tools.writingSound || _recording != null) return;
+    if (sound == null || !_tools.writingSound || _recording != null) return;
+    final tool = gesture is _Erase
+        ? SoundingTool.eraser
+        : _tools.soundingToolOf(this.tool);
+    if (tool == null) return;
+    final kind = _tools.writingSoundOf(tool);
+    if (kind == null) return;
     sound.start(kind, volume: _tools.writingSoundVolume);
-    draft
-      ..sounds = true
-      ..soundFrom = Offset(pointer.x, pointer.y)
-      ..soundAt = pointer.timeStamp;
+    gesture.sound = _SoundOfPen(
+      Offset(pointer.x, pointer.y),
+      pointer.timeStamp,
+    );
   }
 
-  /// Tells the sound of [draft] how fast [pointer] moves now.
-  void _moveWritingSound(_StrokeDraft draft, InkPointer pointer) {
-    if (!draft.sounds) return;
-    final at = Offset(pointer.x, pointer.y);
-    final from = draft.soundFrom;
-    final since = draft.soundAt;
-    draft
-      ..soundFrom = at
-      ..soundAt = pointer.timeStamp;
-    if (from == null || since == null) return;
-    final seconds =
-        (pointer.timeStamp - since).inMicroseconds /
-        Duration.microsecondsPerSecond;
-    if (seconds <= 0) return;
+  /// Tells the sound of [gesture] how fast [pointer] moves now.
+  void _moveWritingSound(_Gesture gesture, InkPointer pointer) {
+    final speed = gesture.sound?.speedTo(
+      Offset(pointer.x, pointer.y),
+      pointer.timeStamp,
+    );
     // In logical pixels, so it sounds the same at any zoom.
-    _writingSound?.move((at - from).distance / pointer.pixel / seconds);
+    if (speed != null) _writingSound?.move(speed / pointer.pixel);
   }
 
-  void _stopWritingSound(_StrokeDraft draft) {
-    if (!draft.sounds) return;
-    draft.sounds = false;
+  void _stopWritingSound(_Gesture gesture) {
+    if (gesture.sound == null) return;
+    gesture.sound = null;
     _writingSound?.stop();
   }
 
@@ -4774,6 +4775,7 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
     );
     _gesture = draft;
     _showShape(draft);
+    _startWritingSound(draft, pointer);
   }
 
   /// Drags [draft] to [at], as big as the tool on the page lets it be, which
@@ -4848,6 +4850,7 @@ class EditorViewModel extends ChangeNotifier with WritingSettings {
     );
     _gesture = erase;
     _eraseTo(erase, pointer);
+    _startWritingSound(erase, pointer);
   }
 
   /// Erases along the line from the last eraser position to [pointer],
@@ -5570,6 +5573,35 @@ sealed class _Gesture {
   final PageInk page;
   final int pointer;
   final bool isPen;
+
+  /// How fast it goes, while it makes the sound of writing.
+  _SoundOfPen? sound;
+}
+
+/// Tells how fast the pointer that makes a sound moves.
+class _SoundOfPen {
+  _SoundOfPen(this._at, this._since);
+
+  Offset _at;
+  Duration _since;
+  double _way = 0;
+
+  /// Some screens tell where a pen is hundreds of times a second: from one
+  /// to the next, the smallest shake would look like speed.
+  static const _least = Duration(milliseconds: 8);
+
+  /// How fast it got to [at], in page points a second, or null if that's too
+  /// soon to tell.
+  double? speedTo(Offset at, Duration now) {
+    _way += (at - _at).distance;
+    _at = at;
+    final time = now - _since;
+    if (time < _least) return null;
+    final speed = _way * Duration.microsecondsPerSecond / time.inMicroseconds;
+    _way = 0;
+    _since = now;
+    return speed;
+  }
 }
 
 /// The stroke being drawn.
@@ -5592,12 +5624,6 @@ class _StrokeDraft extends _Gesture {
   /// Smooths the shakes out of the line, if its tool is set to; [points]
   /// stay as drawn.
   final SteadyInk? steady;
-
-  /// Whether it's making the sound of writing, and where and when the
-  /// pointer was last, to tell how fast it moves.
-  bool sounds = false;
-  Offset? soundFrom;
-  Duration? soundAt;
 
   /// For tape, the pattern printed on it.
   final String? pattern;

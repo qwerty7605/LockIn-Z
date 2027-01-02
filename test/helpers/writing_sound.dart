@@ -4,8 +4,15 @@ import 'package:lockin_z/data/services/writing_sound.dart';
 class FakeWritingSound implements WritingSound {
   final events = <String>[];
 
+  /// The sounds got ready. Not in [events], as it's nothing anyone hears.
+  final prepared = <WritingSoundKind>{};
+
   @override
   Future<void> open() async => events.add('open');
+
+  @override
+  Future<void> prepare(Iterable<WritingSoundKind> kinds) async =>
+      prepared.addAll(kinds);
 
   @override
   void start(WritingSoundKind kind, {required double volume}) =>
@@ -16,6 +23,10 @@ class FakeWritingSound implements WritingSound {
 
   @override
   void stop() => events.add('stop');
+
+  @override
+  Future<void> preview(WritingSoundKind kind, {required double volume}) async =>
+      events.add('preview ${kind.name} $volume');
 
   @override
   Future<void> close() async => events.add('close');

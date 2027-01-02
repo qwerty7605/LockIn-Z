@@ -6,6 +6,7 @@ import '../../core/layout/window_size.dart';
 import '../view_models/writing_settings.dart';
 import 'auto_text_sheet.dart';
 import 'tool_bar.dart';
+import 'writing_sounds_sheet.dart';
 
 /// Names for the quick touches.
 extension QuickTouchLabels on QuickTouch {
@@ -76,14 +77,13 @@ class DrawingSettings extends StatelessWidget {
           SwitchListTile(
             title: const Text('Writing sound'),
             subtitle: const Text(
-              'The sound of writing on paper as you write: the pencil, '
-              'the pens and the markers each sound like themselves. Quiet '
-              'while recording.',
+              'The sound of writing on paper as you write. Each tool sounds '
+              'like itself, and so does the eraser. Quiet while recording.',
             ),
             value: viewModel.writingSound,
             onChanged: viewModel.setWritingSound,
           ),
-          if (viewModel.writingSound)
+          if (viewModel.writingSound) ...[
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
@@ -100,11 +100,19 @@ class DrawingSettings extends StatelessWidget {
                       semanticFormatterCallback: (value) =>
                           'Writing sound volume ${(value * 100).round()}%',
                       onChanged: viewModel.setWritingSoundVolume,
+                      onChangeEnd: (_) => viewModel.hearWritingSound(),
                     ),
                   ),
                 ],
               ),
             ),
+            ListTile(
+              title: const Text('Sounds'),
+              subtitle: const Text('What each tool sounds like.'),
+              trailing: const Icon(LucideIcons.chevronRight),
+              onTap: () => showWritingSoundsSheet(context, viewModel),
+            ),
+          ],
           const Divider(indent: 24, endIndent: 24),
           SwitchListTile(
             title: const Text('Hold for a perfect shape'),

@@ -5,6 +5,7 @@ import 'package:lockin_z/data/database/app_database.dart';
 import 'package:lockin_z/data/repositories/handwriting_repository.dart';
 import 'package:lockin_z/data/repositories/notebook_repository.dart';
 import 'package:lockin_z/data/repositories/settings_repository.dart';
+import 'package:lockin_z/data/repositories/writing_sound_repository.dart';
 import 'package:lockin_z/domain/models/text_preferences.dart';
 import 'package:lockin_z/domain/models/tool_preferences.dart';
 import 'package:lockin_z/ui/settings/widgets/writing_settings_sheet.dart';
@@ -15,6 +16,7 @@ import '../../helpers/database.dart';
 import '../../helpers/editor.dart';
 import '../../helpers/fonts.dart';
 import '../../helpers/handwriting.dart';
+import '../../helpers/writing_sound.dart';
 
 void main() {
   /// Opens the settings for writing, with no notebook open.
@@ -23,6 +25,7 @@ void main() {
     AppDatabase db, {
     SettingsRepository? settings,
     FakeHandwritingReader? reader,
+    FakeWritingSound? sound,
   }) async {
     tester.view
       ..physicalSize = const Size(360, 780)
@@ -38,6 +41,9 @@ void main() {
             ),
           ),
           Provider.value(value: fakeFonts()),
+          Provider.value(
+            value: WritingSoundRepository(sound ?? FakeWritingSound()),
+          ),
         ],
         child: MaterialApp(
           home: Scaffold(
@@ -100,6 +106,35 @@ void main() {
     await openDrawingSettings(tester);
     expect(find.text('Volume'), findsOneWidget);
     expect(says(twoFingers, 'Nothing'), findsOneWidget);
+  });
+
+  testWidgetsWithDatabase('sounds can be heard from here as they are picked', (
+    tester,
+    db,
+  ) async {
+    final sound = FakeWritingSound();
+    await open(tester, db, sound: sound);
+    await tapRow(tester, find.widgetWithText(SwitchListTile, 'Writing sound'));
+    // The phone's sound is taken only once something is to be heard.
+    expect(sound.events, isEmpty);
+    final volume = find.byWidgetPredicate(
+      (widget) => widget is Slider && widget.value == 0.7,
+    );
+    await tester.tap(volume);
+    await tester.pumpAndSettle();
+    expect(sound.events, ['open', 'preview ballpoint 0.5']);
+
+    await tapRow(tester, find.widgetWithText(ListTile, 'Sounds'));
+    await tapRow(tester, find.widgetWithText(ListTile, 'Pencil'));
+    for (final name in ['Charcoal', 'Charcoal', 'No sound']) {
+      await tapRow(tester, find.widgetWithText(RadioListTile<String>, name));
+    }
+    expect(sound.events.skip(2), [
+      ...['preview charcoal 0.5', 'preview charcoal 0.5', 'stop'],
+    ]);
+
+    await tester.pumpWidget(const SizedBox());
+    expect(sound.events.last, 'close');
   });
 
   testWidgetsWithDatabase('writing can be turned into text from here, once '

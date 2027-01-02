@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/repositories/handwriting_repository.dart';
 import '../../../data/repositories/settings_repository.dart';
+import '../../../data/repositories/writing_sound_repository.dart';
 import '../../../domain/models/text_preferences.dart';
 import '../../../domain/models/tool_preferences.dart';
 import '../../editor/view_models/writing_settings.dart';
@@ -14,15 +15,20 @@ class WritingSettingsViewModel extends ChangeNotifier with WritingSettings {
   WritingSettingsViewModel({
     required SettingsRepository settingsRepository,
     required this._handwritingRepository,
+    required this._writingSoundRepository,
   }) : _settings = settingsRepository {
     unawaited(_load());
   }
 
   final SettingsRepository _settings;
   final HandwritingRepository _handwritingRepository;
+  final WritingSoundRepository _writingSoundRepository;
   ToolPreferences? _tools;
   TextPreferences? _text;
   bool _isDisposed = false;
+
+  /// Whether this has the phone's sound, to let sounds be heard.
+  bool _hasSound = false;
 
   /// Whether they're still being read, so there's nothing to change yet.
   bool get isLoading => _tools == null || _text == null;
@@ -77,6 +83,21 @@ class WritingSettingsViewModel extends ChangeNotifier with WritingSettings {
     notifyListeners();
   }
 
+  @override
+  void playWritingSound(WritingSoundKind? sound) {
+    if (sound == null) {
+      if (_hasSound) _writingSoundRepository.stop();
+      return;
+    }
+    if (!_hasSound) {
+      _hasSound = true;
+      unawaited(_writingSoundRepository.open());
+    }
+    unawaited(
+      _writingSoundRepository.preview(sound, volume: writingSoundVolume),
+    );
+  }
+
   static void _report(Object error, StackTrace stackTrace) =>
       FlutterError.reportError(
         FlutterErrorDetails(exception: error, stack: stackTrace),
@@ -85,6 +106,7 @@ class WritingSettingsViewModel extends ChangeNotifier with WritingSettings {
   @override
   void dispose() {
     _isDisposed = true;
+    if (_hasSound) unawaited(_writingSoundRepository.close());
     super.dispose();
   }
 }

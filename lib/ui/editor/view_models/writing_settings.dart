@@ -66,6 +66,28 @@ mixin WritingSettings on ChangeNotifier {
   void setWritingSoundVolume(double volume) =>
       setToolPreferences(toolPreferences.withWritingSoundVolume(volume));
 
+  /// The sound [tool] makes, or null for none.
+  WritingSoundKind? writingSoundOf(SoundingTool tool) =>
+      toolPreferences.writingSoundOf(tool);
+
+  /// Makes [tool] sound like [sound], or not at all, and lets it be heard.
+  void setWritingSoundOf(SoundingTool tool, WritingSoundKind? sound) {
+    setToolPreferences(toolPreferences.withWritingSoundOf(tool, sound));
+    playWritingSound(sound);
+  }
+
+  /// Lets the sound of the tool in use be heard, as loud as it's set.
+  void hearWritingSound() {
+    final tool = toolPreferences.soundingToolOf(toolPreferences.tool);
+    playWritingSound(
+      writingSoundOf(tool ?? SoundingTool.ballpoint) ??
+          SoundingTool.ballpoint.ownSound,
+    );
+  }
+
+  /// Plays a little of [sound]; with null, only what's still playing stops.
+  void playWritingSound(WritingSoundKind? sound);
+
   /// What touches with several fingers, or a held finger, do.
   QuickTouches get quickTouches => toolPreferences.quickTouches;
 

@@ -91,6 +91,55 @@ void main() {
     expect(saved.writingSoundVolume, 0);
   });
 
+  testWidgetsWithDatabase('picks the sound of each tool, or none', (
+    tester,
+    db,
+  ) async {
+    await SettingsRepository(db)
+        .setToolPreferences(const ToolPreferences().withWritingSound(true));
+    final notebook = await NotebookRepository(db).createNotebook('Biology');
+    await pumpEditor(tester, db, notebook.id);
+    await openDrawingSettings(tester);
+    Finder row(String tool) => find.widgetWithText(ListTile, tool);
+    Finder says(String tool, String sound) =>
+        find.descendant(of: row(tool), matching: find.text(sound));
+    await tester.tap(row('Sounds'));
+    await tester.pumpAndSettle();
+    expect(find.text('Writing sounds'), findsOneWidget);
+    expect(says('Calligraphy', 'Standard'), findsOneWidget);
+
+    /// Picks [sound] for [tool], in the list that stays open until Back.
+    Future<void> pick(String tool, String sound) async {
+      await tester.ensureVisible(row(tool));
+      await tester.pumpAndSettle();
+      await tester.tap(row(tool));
+      await tester.pumpAndSettle();
+      expect(find.text('$tool sound'), findsOneWidget);
+      final choice = find.widgetWithText(RadioListTile<String>, sound);
+      await tester.ensureVisible(choice);
+      await tester.pumpAndSettle();
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+      // Tapped once more, to hear it again, it stays picked.
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(says(tool, sound), findsOneWidget);
+    }
+
+    await pick('Highlighter', 'Chalk');
+    await pick('Eraser', 'No sound');
+    await pick('Pencil', 'Crayon');
+    await pick('Pencil', 'Standard');
+
+    final saved = await SettingsRepository(db).toolPreferences();
+    expect(saved.writingSounds, {
+      SoundingTool.highlighter: WritingSoundKind.chalk,
+      SoundingTool.eraser: null,
+    });
+  });
+
   testWidgetsWithDatabase("each tool's options can keep it straight", (
     tester,
     db,

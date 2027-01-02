@@ -4,11 +4,13 @@ import 'ruler_unit.dart';
 import 'shape_kind.dart';
 import 'stroke.dart';
 import 'tape_pattern.dart';
+import 'writing_sound_kind.dart';
 
 export 'favorite_pen.dart';
 export 'quick_touches.dart';
 export 'shape_kind.dart';
 export 'tape_pattern.dart';
+export 'writing_sound_kind.dart';
 
 /// The tools the user picks from in the editor. Sizes are in page points.
 /// Stored by name, so values can be added but never renamed.
@@ -156,6 +158,7 @@ class ToolPreferences {
     this.steadiness = const {},
     this.writingSound = false,
     this.writingSoundVolume = defaultWritingSoundVolume,
+    this.writingSounds = const {},
     this.favorites = const [],
     this.quickTouches = const QuickTouches(),
     this.rulerUnit,
@@ -253,6 +256,15 @@ class ToolPreferences {
         final num volume => volume.toDouble().clamp(0, 1),
         _ => defaultWritingSoundVolume,
       },
+      writingSounds: {
+        if (json['writingSounds'] case final Map<String, Object?> sounds)
+          for (final MapEntry(:key, :value) in sounds.entries)
+            if (SoundingTool.values.asNameMap()[key] case final tool?)
+              if (WritingSoundKind.values.asNameMap()[value] case final sound?)
+                tool: sound
+              else if (value == _noSound)
+                tool: null,
+      },
       steadiness: {
         if (json['steadiness'] case final Map<String, Object?> steadiness)
           for (final MapEntry(:key, :value) in steadiness.entries)
@@ -348,6 +360,33 @@ class ToolPreferences {
 
   ToolPreferences withWritingSoundVolume(double volume) =>
       _copy(writingSoundVolume: volume.clamp(0.0, 1.0));
+
+  /// The sounds the user picked for tools, null for none; only those that
+  /// aren't the tool's own.
+  final Map<SoundingTool, WritingSoundKind?> writingSounds;
+
+  /// How no sound is stored.
+  static const _noSound = 'none';
+
+  /// The sound [tool] makes, or null for none.
+  WritingSoundKind? writingSoundOf(SoundingTool tool) =>
+      writingSounds.containsKey(tool) ? writingSounds[tool] : tool.ownSound;
+
+  ToolPreferences withWritingSoundOf(
+    SoundingTool tool,
+    WritingSoundKind? sound,
+  ) => _copy(
+    writingSounds: {
+      for (final MapEntry(:key, :value) in writingSounds.entries)
+        if (key != tool) key: value,
+      if (sound != tool.ownSound) tool: sound,
+    },
+  );
+
+  /// What makes the sound of [tool] as it's set, or null if it makes none.
+  SoundingTool? soundingToolOf(EditorTool tool) => tool == EditorTool.eraser
+      ? SoundingTool.eraser
+      : SoundingTool.of(strokeToolOf(tool));
 
   /// How much each writing tool steadies its lines, from 0 (not at all,
   /// the default) to 1; only those the user set.
@@ -524,6 +563,7 @@ class ToolPreferences {
     Map<EditorTool, double>? steadiness,
     bool? writingSound,
     double? writingSoundVolume,
+    Map<SoundingTool, WritingSoundKind?>? writingSounds,
     List<FavoritePen>? favorites,
     QuickTouches? quickTouches,
     RulerUnit? rulerUnit,
@@ -546,6 +586,7 @@ class ToolPreferences {
     steadiness: steadiness ?? this.steadiness,
     writingSound: writingSound ?? this.writingSound,
     writingSoundVolume: writingSoundVolume ?? this.writingSoundVolume,
+    writingSounds: writingSounds ?? this.writingSounds,
     favorites: favorites ?? this.favorites,
     quickTouches: quickTouches ?? this.quickTouches,
     rulerUnit: rulerUnit ?? this.rulerUnit,
@@ -578,6 +619,11 @@ class ToolPreferences {
     if (writingSound) 'writingSound': true,
     if (writingSoundVolume != defaultWritingSoundVolume)
       'writingSoundVolume': writingSoundVolume,
+    if (writingSounds.isNotEmpty)
+      'writingSounds': {
+        for (final MapEntry(:key, :value) in writingSounds.entries)
+          key.name: value?.name ?? _noSound,
+      },
     if (steadiness.isNotEmpty)
       'steadiness': {
         for (final MapEntry(:key, :value) in steadiness.entries)
